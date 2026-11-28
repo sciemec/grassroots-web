@@ -198,6 +198,7 @@ export default function OwnerCaseDetailPage({ params }: { params: { id: string }
   const [autoAcceptSaving, setAutoAcceptSaving] = useState(false);
 
   // Update composer
+  const [showProofPrompt, setShowProofPrompt] = useState(false);
   const [updateText,    setUpdateText]    = useState("");
   const [updatePosting, setUpdatePosting] = useState(false);
   const [updatePosted,  setUpdatePosted]  = useState(false);
@@ -1001,8 +1002,14 @@ GrassRoots Sports — grassrootssports.live` : "";
         {/* Contribution reporter + proof updates — live + owner/admin only */}
         {caseData.status === "live" && token && isOwnerOrAdmin && (
           <>
-            <ContributionReporter caseId={caseData.id} token={token} needItems={[]} onContributionAdded={() => {}} />
-            <ProofUpdateForm caseId={caseData.id} token={token} needItems={[]} onProofAdded={() => {}} />
+            <ContributionReporter caseId={caseData.id} token={token} needItems={[]} onContributionAdded={() => setShowProofPrompt(true)} />
+            {showProofPrompt && (
+              <div className="bg-emerald-50 border border-emerald-300 rounded-2xl px-4 py-3 text-sm text-emerald-800">
+                <p className="font-semibold mb-1">Support recorded — post proof now</p>
+                <p className="text-xs text-emerald-700">Share a photo or receipt so sponsors and the public can see the support arrived.</p>
+              </div>
+            )}
+            <ProofUpdateForm caseId={caseData.id} token={token} needItems={[]} onProofAdded={() => setShowProofPrompt(false)} />
           </>
         )}
 

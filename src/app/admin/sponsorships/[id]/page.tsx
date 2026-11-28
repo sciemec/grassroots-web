@@ -26,6 +26,8 @@ interface CaseDetail {
   // adminShow / fullData returns 'is_minor', not 'is_minor_beneficiary'
   is_minor: boolean;
   guardian_name: string | null;
+  beneficiary_type?: string | null;
+  beneficiary_name?: string | null;
   introduction_count: number;
   created_at: string;
   // adminShow returns flat owner_name / owner_email, not a nested object
@@ -95,7 +97,12 @@ export default function AdminCaseDetailPage() {
 
   // Payee details
   interface PayeeDetails {
-    method: string; name: string | null; town: string | null;
+    method: string;
+    // send_money_directly
+    provider: string | null; account_name: string | null; account_number: string | null;
+    account_screenshot_url: string | null;
+    // legacy
+    name: string | null; town: string | null;
     contact_name: string | null; contact_phone: string | null;
     payment_method: string | null; payment_instructions: string | null;
     quote_file_url: string | null; verified_by_admin: boolean; verified_at: string | null;
@@ -773,8 +780,26 @@ export default function AdminCaseDetailPage() {
               <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">Pending verification</span>
             )}
           </div>
+          {/* Expected holder — shown to admin for verification */}
+          {payee.method === 'send_money_directly' && (() => {
+            const expectedHolder = c?.beneficiary_type === 'team'
+              ? `Coach / academy account (owner: ${c?.owner_name ?? '—'})`
+              : c?.is_minor
+                ? `Guardian account — NOT the child (guardian: ${c?.guardian_name ?? '—'})`
+                : `Player's own account (${c?.beneficiary_name ?? c?.owner_name ?? '—'})`;
+            return (
+              <div className="mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs">
+                <span className="font-semibold text-amber-800">Expected account holder:</span>
+                <span className="text-amber-700 ml-1">{expectedHolder}</span>
+              </div>
+            );
+          })()}
+
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
             <dt className="text-gray-500">Method</dt><dd className="text-gray-900 font-medium">{payee.method}</dd>
+            {payee.provider && <><dt className="text-gray-500">Provider</dt><dd className="text-gray-900 font-semibold">{payee.provider}</dd></>}
+            {payee.account_name && <><dt className="text-gray-500">Account name</dt><dd className="text-gray-900 font-semibold">{payee.account_name}</dd></>}
+            {payee.account_number && <><dt className="text-gray-500">Account number</dt><dd className="text-gray-900 font-mono">{payee.account_number}</dd></>}
             {payee.name && <><dt className="text-gray-500">Name</dt><dd className="text-gray-900">{payee.name}</dd></>}
             {payee.town && <><dt className="text-gray-500">Town</dt><dd className="text-gray-900">{payee.town}</dd></>}
             {payee.contact_name && <><dt className="text-gray-500">Contact</dt><dd className="text-gray-900">{payee.contact_name}</dd></>}
@@ -787,6 +812,12 @@ export default function AdminCaseDetailPage() {
               </>
             )}
           </dl>
+          {payee.account_screenshot_url && (
+            <a href={payee.account_screenshot_url} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-[#1a5c2a] underline mt-1">
+              View account name screenshot
+            </a>
+          )}
           {payee.quote_file_url && (
             <a href={payee.quote_file_url} target="_blank" rel="noopener noreferrer"
               className="inline-block text-xs text-[#1a5c2a] underline mt-1">View quote / invoice</a>

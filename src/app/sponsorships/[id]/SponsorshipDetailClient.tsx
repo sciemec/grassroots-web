@@ -712,6 +712,11 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
               📚 Financially Literate
             </span>
           )}
+          {(c.updates ?? []).some((u) => u.kind === "proof") && (
+            <span className="bg-emerald-700 text-white text-xs font-bold px-2.5 py-1 rounded-full">
+              🧾 Proof posted ✓
+            </span>
+          )}
         </div>
 
         {/* share kit */}
@@ -1013,6 +1018,11 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
               })()}
             </div>
           )}
+
+          {/* Money notice — always shown on live cases */}
+          <div className="bg-blue-50 border border-blue-200 rounded-2xl px-4 py-3 text-xs text-blue-800 leading-relaxed">
+            You send money directly to the recipient. GRS verifies cases but does not handle or guarantee funds.
+          </div>
 
           {/* Story */}
           {c.story && (

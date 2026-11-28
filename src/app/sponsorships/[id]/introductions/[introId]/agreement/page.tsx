@@ -303,6 +303,11 @@ export default function AgreementPage({ params }: PageProps) {
           </div>
         )}
 
+        {/* Money notice — permanent reminder on all agreement views */}
+        <div className="bg-blue-50 border border-blue-200 rounded-2xl px-4 py-3 text-xs text-blue-800 leading-relaxed">
+          You send money directly to the recipient. GRS verifies cases but does not handle or guarantee funds.
+        </div>
+
         {/* ── CONFIRMED: read-only view (everyone) ── */}
         {isConfirmed && agreement ? (
           <div className="bg-white rounded-2xl border border-green-200 p-6">
