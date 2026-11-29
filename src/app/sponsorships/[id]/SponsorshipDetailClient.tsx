@@ -832,8 +832,11 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
           {!isOwner && (
             <>
               {introSuccess && (
-                <div className="bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 text-sm font-medium">
-                  Your introduction request has been submitted. The athlete will be notified.
+                <div className="bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3">
+                  <span>Your introduction request has been submitted. The athlete will be notified.</span>
+                  <Link href="/sponsor/dashboard" className="text-xs font-semibold underline hover:no-underline whitespace-nowrap">
+                    View dashboard →
+                  </Link>
                 </div>
               )}
               {myIntro && myIntro.status !== "withdrawn" && (

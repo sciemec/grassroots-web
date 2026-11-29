@@ -50,6 +50,7 @@ const GATE_META: Record<string, { label: string; fixHref?: string; fixLabel?: st
   trust_level:       { label: "Vouched by a coach or GRS-verified" },
   minor_consent:     { label: "Guardian consent on file" },
   payee_verified:    { label: "Payee details verified by GRS" },
+  fl_acknowledged:   { label: "Financial literacy acknowledgement" },
   // Level 2 — Strong case badge
   passport_physical: { label: "Physical passport axes",  fixHref: "/player/passport", fixLabel: "AI Physical Test" },
   passport_technical:{ label: "Technical passport axes", fixHref: "/player/passport", fixLabel: "AI Drill Test" },
@@ -65,7 +66,7 @@ const GATE_META: Record<string, { label: string; fixHref?: string; fixLabel?: st
 
 const L1_GATES = new Set([
   "owner_verified", "cover_photo", "story_needs", "trust_level",
-  "minor_consent", "payee_verified",
+  "minor_consent", "payee_verified", "fl_acknowledged",
 ]);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -167,6 +168,7 @@ export default function EligibilityChecklist({
       if (g.gate === "story_needs")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Story & Needs" };
       if (g.gate === "trust_level")     meta = { ...meta, fixHref: `/account/cases/${caseId}#vouch`,         fixLabel: "Request a vouch" };
       if (g.gate === "payee_verified")  meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Payee details" };
+      if (g.gate === "fl_acknowledged") meta = { ...meta, fixHref: `/sponsorships/${caseId}/fl`,             fixLabel: "Read & acknowledge" };
     }
 
     if (!g.passed) {
