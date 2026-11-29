@@ -8,7 +8,7 @@ import {
   Users, ShieldCheck, Search, CreditCard, BarChart3, Megaphone,
   Film, Bell, Database, MessageSquare, Building2, Radio, Activity,
   Smartphone, Sparkles, Trophy, Globe, UserCircle, Target,
-  Settings, Lock, Flag, TrendingUp, Heart, Clock, Handshake, Link2, BadgeCheck,
+  Settings, Lock, Flag, TrendingUp, Heart, Clock, Handshake, Link2, BadgeCheck, CheckCircle2,
 } from "lucide-react";
 
 const GRS_GREEN = "#1a5c2a";
@@ -106,6 +106,7 @@ export default function AdminDashboardPage() {
           <HubCard href="/admin/agreements"             icon={Link2}     label="Agreements"             desc="All sponsorship agreement terms and statuses" />
           <HubCard href="/admin/sponsors"               icon={Heart}     label="Sponsor Profiles"       desc="Verify and manage sponsor accounts" />
           <HubCard href="/admin/payee-details"            icon={BadgeCheck} label="Payee Verification"    desc="Verify payee account details before cases go live" />
+          <HubCard href="/admin/contributions"          icon={CheckCircle2} label="Contributions"       desc="Verify sponsor payments — builds public accountability record" />
           <HubCard href="/admin/disbursements/overdue"  icon={Clock}     label="Overdue Proofs"         desc="Paid disbursements awaiting receipt upload" />
           <HubCard href="/sponsorships"                 icon={Globe}     label="Browse Sponsorships"    desc="View the public sponsorship listing" />
         </div>

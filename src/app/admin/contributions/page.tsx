@@ -2,27 +2,36 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { CheckCircle2, XCircle, ExternalLink, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
-import { useRouter } from "next/navigation";
-import { Loader2, CheckCircle2, ExternalLink } from "lucide-react";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+
+type Filter = "pending" | "verified" | "all";
 
 function fmt(cents: number) {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  in_kind:          "In-kind",
+  in_kind:          "In-kind donation",
   paid_to_supplier: "Paid to supplier",
   cash_to_payee:    "Cash to payee",
-  agreement:        "Agreement",
+  agreement:        "Agreement payment",
+};
+
+const TYPE_COLORS: Record<string, string> = {
+  in_kind:          "bg-purple-50 text-purple-700",
+  paid_to_supplier: "bg-blue-50 text-blue-700",
+  cash_to_payee:    "bg-green-50 text-green-700",
+  agreement:        "bg-[#1a5c2a]/10 text-[#1a5c2a]",
 };
 
 interface ContribRow {
   id: string;
   case_id: string;
   case_title: string;
+  case_status: string;
   type: string;
   description: string;
   value_cents: number;
@@ -32,11 +41,15 @@ interface ContribRow {
   need_item_id: string | null;
   reporter_name: string | null;
   reporter_email: string | null;
+  reporter_role: string | null;
   owner_name: string | null;
+  owner_email: string | null;
+  verified_by_admin: string | null;
+  verified_at: string | null;
   created_at: string;
 }
 
-interface PageData {
+interface PageMeta {
   data: ContribRow[];
   current_page: number;
   last_page: number;
@@ -45,32 +58,32 @@ interface PageData {
 
 export default function AdminContributionsPage() {
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
-  const user        = useAuthStore((s) => s.user);
   const token       = useAuthStore((s) => s.token);
-  const router      = useRouter();
 
-  const [pageData,  setPageData]  = useState<PageData | null>(null);
+  const [filter,    setFilter]    = useState<Filter>("pending");
   const [page,      setPage]      = useState(1);
+  const [pageMeta,  setPageMeta]  = useState<PageMeta | null>(null);
   const [loading,   setLoading]   = useState(true);
+  const [error,     setError]     = useState<string | null>(null);
   const [verifying, setVerifying] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!hasHydrated) return;
-    if (!user || user.role !== "admin") { router.replace("/login"); return; }
-  }, [hasHydrated, user, router]);
-
-  useEffect(() => {
-    if (!token) return;
+    if (!hasHydrated || !token) return;
     setLoading(true);
-    fetch(`${BASE}/admin/contributions/verify-queue?page=${page}`, {
+    setError(null);
+    fetch(`${BASE}/admin/contributions?status=${filter}&page=${page}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
     })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => setPageData(j))
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((j) => setPageMeta(j))
+      .catch(() => setError("Could not load contributions."))
       .finally(() => setLoading(false));
-  }, [token, page]);
+  }, [hasHydrated, token, filter, page]);
 
-  const handleVerify = async (id: string) => {
+  // Reset to page 1 when filter changes
+  const changeFilter = (f: Filter) => { setFilter(f); setPage(1); };
+
+  const verify = async (id: string) => {
     if (!token) return;
     setVerifying(id);
     try {
@@ -79,136 +92,196 @@ export default function AdminContributionsPage() {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       });
       if (res.ok) {
-        setPageData((prev) =>
-          prev ? { ...prev, data: prev.data.filter((r) => r.id !== id) } : prev
+        const j = await res.json();
+        setPageMeta((prev) =>
+          prev
+            ? {
+                ...prev,
+                total: filter === "pending" ? prev.total - 1 : prev.total,
+                data: filter === "pending"
+                  ? prev.data.filter((r) => r.id !== id)
+                  : prev.data.map((r) =>
+                      r.id === id
+                        ? { ...r, verified_at: j.data?.verified_at ?? new Date().toISOString(), verified_by_admin: j.data?.verified_by_admin ?? "admin" }
+                        : r
+                    ),
+              }
+            : prev
         );
       }
-    } finally {
-      setVerifying(null);
-    }
+    } catch { /* silent */ }
+    finally { setVerifying(null); }
   };
 
-  if (!hasHydrated || !user) return null;
-
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        <div className="mb-6 flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <Link href="/admin" className="text-sm text-[#1a5c2a] hover:underline block mb-1">
-              ← Admin
-            </Link>
-            <h1 className="text-xl font-bold text-gray-900">Contribution Verify Queue</h1>
-            <p className="text-sm text-gray-500 mt-0.5">
-              Owner-reported contributions — verify to include in progress bar.
-            </p>
-          </div>
-          {pageData && (
-            <span className="text-sm text-gray-500">
-              {pageData.total} pending
-            </span>
-          )}
+    <div className="p-6 max-w-5xl mx-auto">
+      {/* Header */}
+      <div className="mb-6">
+        <Link href="/admin" className="text-xs text-gray-500 hover:underline">← Admin</Link>
+        <h1 className="text-xl font-bold text-gray-900 mt-1">Contributions</h1>
+        <p className="text-sm text-gray-500 mt-0.5">
+          All sponsor payments and in-kind support reported across cases. Verify to make them public.
+        </p>
+      </div>
+
+      {/* Accountability note */}
+      <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-800 mb-5">
+        GRS does not handle money. Only verify after reviewing evidence (receipt, screenshot, or confirmation from the case owner).
+        Verified contributions appear publicly on the case page and in the sponsor&apos;s dashboard.
+      </div>
+
+      {/* Filter tabs */}
+      <div className="flex gap-2 mb-5 flex-wrap">
+        {(["pending", "verified", "all"] as Filter[]).map((f) => (
+          <button
+            key={f}
+            onClick={() => changeFilter(f)}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full border transition-colors ${
+              filter === f
+                ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
+                : "bg-white text-gray-600 border-gray-200 hover:border-gray-300"
+            }`}
+          >
+            {f === "pending"  ? "Pending verification" :
+             f === "verified" ? "Verified" : "All"}
+            {pageMeta && filter === f ? ` (${pageMeta.total})` : ""}
+          </button>
+        ))}
+      </div>
+
+      {loading && (
+        <div className="flex items-center gap-2 text-sm text-gray-500 py-8">
+          <Loader2 size={16} className="animate-spin" /> Loading…
         </div>
+      )}
+      {error && <p className="text-sm text-red-600">{error}</p>}
 
-        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-800 mb-5">
-          GRS records support. It does not handle money. Only verify after reviewing evidence.
-        </div>
+      {!loading && !error && pageMeta?.data.length === 0 && (
+        <p className="text-sm text-gray-500 italic">
+          {filter === "pending" ? "No contributions pending verification." : "No contributions found."}
+        </p>
+      )}
 
-        {loading && (
-          <div className="flex items-center gap-2 text-sm text-gray-500 py-8">
-            <Loader2 size={16} className="animate-spin" />
-            Loading verify queue…
-          </div>
-        )}
-
-        {!loading && pageData && pageData.data.length === 0 && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-sm text-gray-400">
-            No pending contributions to verify.
-          </div>
-        )}
-
-        {!loading && pageData && pageData.data.length > 0 && (
-          <div className="space-y-3">
-            {pageData.data.map((row) => (
-              <div key={row.id} className="bg-white rounded-2xl border border-gray-200 p-5">
-                <div className="flex items-start justify-between gap-4 flex-wrap">
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
-                        {TYPE_LABELS[row.type] ?? row.type}
+      {!loading && !error && pageMeta && pageMeta.data.length > 0 && (
+        <div className="space-y-3">
+          {pageMeta.data.map((row) => (
+            <div
+              key={row.id}
+              className={`bg-white rounded-2xl border p-5 ${
+                row.verified_at ? "border-gray-200" : "border-amber-200"
+              }`}
+            >
+              {/* Row header */}
+              <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${TYPE_COLORS[row.type] ?? "bg-gray-100 text-gray-600"}`}>
+                      {TYPE_LABELS[row.type] ?? row.type}
+                    </span>
+                    <span className="text-sm font-bold text-[#1a5c2a]">{fmt(row.value_cents)}</span>
+                    {row.verified_at ? (
+                      <span className="flex items-center gap-1 text-xs font-medium text-green-700">
+                        <CheckCircle2 size={12} /> Verified
                       </span>
-                      <span className="text-sm font-bold text-[#1a5c2a]">{fmt(row.value_cents)}</span>
-                    </div>
-                    <p className="text-sm text-gray-800 mt-1">{row.description}</p>
-                    {row.source_name && (
-                      <p className="text-xs text-gray-500">Source: {row.is_anonymous ? "(anonymous)" : row.source_name}</p>
-                    )}
-                    <p className="text-xs text-gray-400">
-                      Case:{" "}
-                      <Link
-                        href={`/account/cases/${row.case_id}`}
-                        className="text-[#1a5c2a] hover:underline"
-                        target="_blank"
-                      >
-                        {row.case_title}
-                      </Link>
-                    </p>
-                    <p className="text-xs text-gray-400">
-                      Reported by: {row.reporter_name ?? "—"} ({row.reporter_email ?? "—"})
-                      {" · "}Owner: {row.owner_name ?? "—"}
-                    </p>
-                    {row.evidence_url && (
-                      <a
-                        href={row.evidence_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-[#1a5c2a] hover:underline mt-1"
-                      >
-                        <ExternalLink size={11} />
-                        View evidence
-                      </a>
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs font-medium text-amber-600">
+                        <XCircle size={12} /> Pending
+                      </span>
                     )}
                   </div>
+                  <p className="text-sm text-gray-800">{row.description}</p>
+                </div>
+
+                {!row.verified_at && (
                   <button
-                    onClick={() => handleVerify(row.id)}
+                    onClick={() => verify(row.id)}
                     disabled={verifying === row.id}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-4 py-2 transition-colors flex-shrink-0"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#145222] disabled:opacity-50 rounded-xl px-4 py-2 transition-colors shrink-0"
                   >
-                    {verifying === row.id
-                      ? <Loader2 size={12} className="animate-spin" />
-                      : <CheckCircle2 size={12} />
-                    }
+                    {verifying === row.id ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
                     Verify
                   </button>
-                </div>
+                )}
               </div>
-            ))}
-          </div>
-        )}
 
-        {/* Pagination */}
-        {pageData && pageData.last_page > 1 && (
-          <div className="flex justify-center gap-2 mt-6">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page === 1}
-              className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg disabled:opacity-40"
-            >
-              Prev
-            </button>
-            <span className="px-3 py-1.5 text-xs text-gray-500">
-              {page} / {pageData.last_page}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(pageData.last_page, p + 1))}
-              disabled={page === pageData.last_page}
-              className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        )}
-      </div>
+              {/* Detail grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs text-gray-600 mb-3">
+                <div>
+                  <span className="font-medium text-gray-500">Case: </span>
+                  <Link href={`/admin/sponsorships/${row.case_id}`} className="text-[#1a5c2a] hover:underline font-medium">
+                    {row.case_title}
+                  </Link>
+                  <span className="ml-1.5 text-gray-400 capitalize">({row.case_status?.replace(/_/g, " ")})</span>
+                </div>
+
+                <div>
+                  <span className="font-medium text-gray-500">Player / owner: </span>
+                  <span className="text-gray-900">{row.owner_name ?? row.owner_email ?? "—"}</span>
+                </div>
+
+                <div>
+                  <span className="font-medium text-gray-500">Reported by: </span>
+                  <span className="text-gray-900">
+                    {row.is_anonymous ? "(anonymous)" : (row.source_name ?? row.reporter_name ?? "—")}
+                  </span>
+                  {row.reporter_role && (
+                    <span className="ml-1 text-gray-400 capitalize">({row.reporter_role})</span>
+                  )}
+                </div>
+
+                <div>
+                  <span className="font-medium text-gray-500">Submitted: </span>
+                  <span className="text-gray-900">
+                    {new Date(row.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                  </span>
+                </div>
+
+                {row.verified_at && (
+                  <div>
+                    <span className="font-medium text-gray-500">Verified on: </span>
+                    <span className="text-green-700 font-medium">
+                      {new Date(row.verified_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Evidence link */}
+              {row.evidence_url && (
+                <a
+                  href={row.evidence_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1a5c2a] hover:underline border border-[#1a5c2a]/30 rounded-lg px-3 py-1.5"
+                >
+                  <ExternalLink size={12} /> View evidence (receipt / screenshot)
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {pageMeta && pageMeta.last_page > 1 && (
+        <div className="flex justify-center gap-2 mt-6">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page === 1}
+            className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50"
+          >
+            Prev
+          </button>
+          <span className="px-3 py-1.5 text-xs text-gray-500">{page} / {pageMeta.last_page}</span>
+          <button
+            onClick={() => setPage((p) => Math.min(pageMeta.last_page, p + 1))}
+            disabled={page === pageMeta.last_page}
+            className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50"
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }
