@@ -790,6 +790,9 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
                             Private
                           </div>
                         )}
+                        <div className="absolute top-0.5 left-0.5 bg-black/60 text-white text-[9px] px-1 rounded">
+                          {new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        </div>
                         {p.duration_sec != null && (
                           <div className="absolute top-0.5 right-0.5 bg-black/60 text-white text-[9px] px-1 rounded">
                             {Math.floor(p.duration_sec / 60)}:{String(p.duration_sec % 60).padStart(2, "0")}
