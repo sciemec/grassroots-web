@@ -51,7 +51,7 @@ interface Props {
 export default function MediaManager({ caseId, token, isTeam = false, onCoverChange }: Props) {
   const [items,         setItems]         = useState<MediaItem[]>([]);
   const [loading,       setLoading]       = useState(true);
-  const [addMode,       setAddMode]       = useState<"photo" | "arena" | "youtube" | null>(null);
+  const [addMode,       setAddMode]       = useState<"photo" | "video" | "arena" | "youtube" | null>(null);
   const [saving,        setSaving]        = useState(false);
   const [error,         setError]         = useState<string | null>(null);
   const [success,       setSuccess]       = useState<string | null>(null);
@@ -59,6 +59,13 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
   // Photo upload
   const fileRef = useRef<HTMLInputElement>(null);
   const [photoCaption, setPhotoCaption] = useState("");
+
+  // Video upload
+  const videoFileRef = useRef<HTMLInputElement>(null);
+  const [videoCaption,   setVideoCaption]   = useState("");
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoProgress,  setVideoProgress]  = useState(0);
+  const [videoQueued,    setVideoQueued]    = useState(false);
 
   // Arena / Vault picker — tabbed
   const [arenaOwn,     setArenaOwn]     = useState<ArenaPost[]>([]);
@@ -211,6 +218,103 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
       notify((j as { message?: string }).message ?? "Upload failed.", true);
     }
     setSaving(false);
+  };
+
+  // ── Upload video (Arena pipeline — presigned URL → R2 → /arena/posts) ───
+
+  const uploadVideo = async (file: File) => {
+    if (file.size > 100 * 1024 * 1024) {
+      notify("Video must be under 100 MB.", true);
+      return;
+    }
+
+    // Detect slow connection → show queued banner
+    const conn = (navigator as unknown as { connection?: { effectiveType?: string } }).connection;
+    const isSlowConn = conn?.effectiveType === "slow-2g" || conn?.effectiveType === "2g";
+    if (isSlowConn) setVideoQueued(true);
+
+    setVideoUploading(true);
+    setVideoProgress(0);
+    setError(null);
+
+    // Wake lock — keep screen on during upload
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    try {
+      wakeLock = await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } })
+        .wakeLock?.request("screen") ?? null;
+    } catch { /* optional — not supported on all browsers */ }
+
+    try {
+      // Step 1: Presigned URL from Next.js API route
+      const presignRes = await fetch("/api/upload/presigned", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ filename: file.name, contentType: file.type }),
+      });
+      if (!presignRes.ok) throw new Error("Could not start upload.");
+      const { uploadUrl, publicUrl } = await presignRes.json();
+
+      // Step 2: XHR PUT to R2 with progress
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.upload.addEventListener("progress", (e) => {
+          if (e.lengthComputable) setVideoProgress(Math.round((e.loaded / e.total) * 100));
+        });
+        xhr.addEventListener("load", () => (xhr.status < 300 ? resolve() : reject(new Error("Upload failed"))));
+        xhr.addEventListener("error", () => reject(new Error("Network error")));
+        xhr.addEventListener("timeout", () => reject(new Error("Upload timed out")));
+        xhr.timeout = 120_000;
+        xhr.open("PUT", uploadUrl);
+        xhr.setRequestHeader("Content-Type", file.type);
+        xhr.send(file);
+      });
+
+      // Step 3: Create Arena post
+      const postRes = await fetch(`${BASE}/arena/posts`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          body: videoCaption.trim() || "🎥",
+          post_type: "standard",
+          video_url: publicUrl,
+        }),
+      });
+      if (!postRes.ok) throw new Error("Could not save video to Arena.");
+      const postJson = await postRes.json();
+      const postId: string = postJson.data?.id ?? postJson.id;
+
+      // Step 4: Link Arena post to this case's media
+      setSaving(true);
+      const linkBody: Record<string, string> = { arena_post_id: postId };
+      if (videoCaption.trim()) linkBody.caption = videoCaption.trim();
+      const linkRes = await fetch(`${BASE}/sponsorships/${caseId}/media/arena`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(linkBody),
+      });
+      const linkJson = await linkRes.json().catch(() => ({}));
+      setSaving(false);
+
+      if (linkRes.ok && linkJson.data) {
+        setItems((prev) => [...prev, linkJson.data]);
+        notify("Video uploaded and added.");
+      } else {
+        notify((linkJson as { message?: string }).message ?? "Video uploaded but could not link to case.", true);
+      }
+
+      setAddMode(null);
+      setVideoCaption("");
+      setVideoQueued(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Video upload failed.";
+      notify(msg + " Please try again.", true);
+      setVideoQueued(false);
+      setSaving(false);
+    } finally {
+      setVideoUploading(false);
+      setVideoProgress(0);
+      wakeLock?.release().catch(() => {});
+    }
   };
 
   // ── Add Arena video ───────────────────────────────────────────────────────
@@ -606,19 +710,25 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
             onClick={() => setAddMode("photo")}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 border border-gray-300 rounded-lg px-3 py-1.5 hover:border-[#1a5c2a] hover:text-[#1a5c2a]"
           >
-            <Upload size={13} /> Photo
+            <Upload size={13} /> Upload photo
+          </button>
+          <button
+            onClick={() => setAddMode("video")}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 border border-gray-300 rounded-lg px-3 py-1.5 hover:border-[#1a5c2a] hover:text-[#1a5c2a]"
+          >
+            <Film size={13} /> Upload video
           </button>
           <button
             onClick={() => { setAddMode("arena"); loadArenaPicker(); }}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 border border-gray-300 rounded-lg px-3 py-1.5 hover:border-[#1a5c2a] hover:text-[#1a5c2a]"
           >
-            <Film size={13} /> Arena Video
+            <Film size={13} /> Choose from my videos
           </button>
           <button
             onClick={() => setAddMode("youtube")}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 border border-gray-300 rounded-lg px-3 py-1.5 hover:border-[#1a5c2a] hover:text-[#1a5c2a]"
           >
-            <Youtube size={13} /> YouTube
+            <Youtube size={13} /> YouTube link
           </button>
         </div>
       )}
@@ -661,6 +771,78 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
             {saving ? "Uploading…" : <><Plus size={15} /> Choose Photo</>}
           </button>
           <p className="text-xs text-gray-400">JPG or PNG. Max 20 MB. EXIF stripped automatically.</p>
+        </div>
+      )}
+
+      {addMode === "video" && (
+        <div className="mt-3 border border-gray-200 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-gray-700">Upload Video</span>
+            <button
+              onClick={() => { setAddMode(null); setVideoCaption(""); setVideoQueued(false); }}
+              disabled={videoUploading}
+              className="text-gray-400 hover:text-gray-700 disabled:opacity-40"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          {/* Queued / uploading banner */}
+          {videoQueued && videoUploading && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-800">
+              Uploading on a slow connection… it will appear here when done.
+            </div>
+          )}
+
+          {/* Progress bar */}
+          {videoUploading && videoProgress > 0 && (
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs text-gray-500">
+                <span>Uploading…</span>
+                <span>{videoProgress}%</span>
+              </div>
+              <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#1a5c2a] rounded-full transition-all duration-300"
+                  style={{ width: `${videoProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <input
+            type="text"
+            placeholder="Caption (optional)"
+            value={videoCaption}
+            onChange={(e) => setVideoCaption(e.target.value)}
+            maxLength={200}
+            disabled={videoUploading}
+            className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 disabled:opacity-50"
+          />
+          <input
+            ref={videoFileRef}
+            type="file"
+            accept="video/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) uploadVideo(f);
+              e.target.value = "";
+            }}
+          />
+          <button
+            onClick={() => videoFileRef.current?.click()}
+            disabled={videoUploading}
+            className="w-full bg-[#1a5c2a] text-white text-sm font-semibold py-2 rounded-lg hover:bg-[#145222] disabled:opacity-60 flex items-center justify-center gap-2"
+          >
+            {videoUploading
+              ? (videoProgress > 0 ? `Uploading ${videoProgress}%…` : "Starting…")
+              : <><Film size={15} /> Choose Video File</>
+            }
+          </button>
+          <p className="text-xs text-gray-400">
+            MP4, MOV, or WebM. Max 100 MB. Video is saved to your Arena and linked to this case.
+          </p>
         </div>
       )}
 
