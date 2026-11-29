@@ -213,6 +213,14 @@ function NewSponsorshipWizardInner() {
     if (!user) router.replace("/login");
   }, [hydrated, user, router]);
 
+  // Pre-select "team" when arriving from Coach Hub with ?type=team and no draft to resume
+  useEffect(() => {
+    if (searchParamsHook?.get('type') === 'team' && !resumeId) {
+      setBeneficiaryType('team');
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParamsHook]);
+
   // ── Resume from ?case={id} or pendingResumeId ────────────────────────────
   // Req 8: fires FIRST as soon as effectiveResumeId is known.
   // Req 7: 15 s hard timeout — AbortController so cleanup cancels in-flight request.

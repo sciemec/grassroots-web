@@ -35,6 +35,7 @@ type Case = {
   created_at: string;
   updated_at: string;
   wizard_step: number;
+  beneficiary_type?: string;
 };
 
 type StatusCfg = { label: string; color: string; bg: string; icon: React.ReactNode };
@@ -85,6 +86,7 @@ export default function MyCasesPage() {
   const [cases,   setCases]   = useState<Case[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState<string | null>(null);
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
 
   const loadCases = () => {
     setLoading(true);
@@ -102,18 +104,25 @@ export default function MyCasesPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasHydrated, user, router]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('type');
+    if (t) setTypeFilter(t);
+  }, []);
+
   if (!hasHydrated || !user) return null;
 
-  const liveCount  = cases.filter((c) => c.status === "live").length;
-  const reviewCount = cases.filter((c) => c.status === "in_review").length;
-  const totalCount = cases.length;
+  const displayedCases = typeFilter ? cases.filter((c) => c.beneficiary_type === typeFilter) : cases;
+  const liveCount  = displayedCases.filter((c) => c.status === "live").length;
+  const reviewCount = displayedCases.filter((c) => c.status === "in_review").length;
+  const totalCount = displayedCases.length;
 
   // Build grouped list; overflow bucket for unexpected statuses
   const grouped = GROUPS.map((g) => ({
     ...g,
-    items: cases.filter((c) => g.statuses.includes(c.status)),
+    items: displayedCases.filter((c) => g.statuses.includes(c.status)),
   }));
-  const overflow = cases.filter((c) => !ALL_GROUPED_STATUSES.has(c.status as CaseStatus));
+  const overflow = displayedCases.filter((c) => !ALL_GROUPED_STATUSES.has(c.status as CaseStatus));
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
@@ -124,11 +133,11 @@ export default function MyCasesPage() {
             <ArrowLeft size={20} />
           </button>
           <div>
-            <h1 className="text-lg font-bold text-gray-900">My Cases</h1>
+            <h1 className="text-lg font-bold text-gray-900">{typeFilter === 'team' ? 'My Team Cases' : 'My Cases'}</h1>
             <p className="text-sm text-gray-500">Sponsorship cases you have posted</p>
           </div>
           <Link
-            href="/sponsorships/new?new=1"
+            href={typeFilter === 'team' ? '/sponsorships/new?type=team' : '/sponsorships/new?new=1'}
             className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white"
             style={{ backgroundColor: "#1a5c2a" }}
           >
@@ -178,7 +187,7 @@ export default function MyCasesPage() {
         )}
 
         {/* Empty */}
-        {!loading && !error && cases.length === 0 && (
+        {!loading && !error && displayedCases.length === 0 && (
           <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center">
             <Briefcase size={36} className="mx-auto mb-3 text-gray-300" />
             <p className="font-semibold text-gray-700">No cases posted yet</p>

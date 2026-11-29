@@ -113,6 +113,7 @@ export default function CoachHubPage() {
   const token = useAuthStore((s) => s.token);
   const [moreOpen, setMoreOpen] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
+  const [vouchCount, setVouchCount] = useState(0);
 
   // Write coach profile snapshot so THUTO can give personalised advice
   useEffect(() => {
@@ -142,6 +143,16 @@ export default function CoachHubPage() {
         const missingPhone = !raw.phone && !raw.whatsapp_number;
         const phoneDismissed = localStorage.getItem("grs_coach_phone_nudge_dismissed");
         if (!phoneDismissed && missingPhone) setShowPhoneBanner(true);
+      })
+      .catch(() => {});
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    api.get('/vouch-requests')
+      .then((res) => {
+        const list: Array<{ status: string }> = res.data?.data ?? res.data ?? [];
+        if (Array.isArray(list)) setVouchCount(list.filter((v) => v.status === 'pending').length);
       })
       .catch(() => {});
   }, [token]);
@@ -288,8 +299,6 @@ export default function CoachHubPage() {
           <HubCard href="/arena/recruitment"         icon={UserSearch}   iconBg="#ede9fe" iconColor="#7c3aed" label="Talent Board"     desc="Open positions & talent wants"                    />
           <HubCard href="/coach/match-videos"        icon={Clapperboard} iconBg="#f0fdf4" iconColor="#1a5c2a" label="Video Hub"        desc="Upload · library · share with parents & players"  badge="new" />
           <HubCard href="/coach/marketplace-profile" icon={ShoppingBag}  iconBg="#fef3c7" iconColor="#d97706" label="My Coach Profile" desc="Rates · credentials · assessment requests"        badge="new" />
-          <HubCard href="/sponsorships"              icon={Heart}        iconBg="#fce7f3" iconColor="#be185d" label="Athlete Sponsorships" desc="Help your players get connected with sponsors"    badge="new" />
-          <HubCard href="/coach/vouch-requests"    icon={UserCheck}    iconBg="#f0fdf4" iconColor="#1a5c2a" label="Vouch Requests"      desc="Cases where players have asked you to vouch"      />
           <HubCard href="/coach/claim-club"         icon={Shield}       iconBg="#dcfce7" iconColor="#1a5c2a" label="Claim My Club"       desc="Link your account to your club in the directory"  badge="new" />
         </div>
 
@@ -297,6 +306,15 @@ export default function CoachHubPage() {
         <SectionLabel>5 · School Programme</SectionLabel>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
           <HubCard href="/school-hub" icon={School} iconBg="#f0fdf4" iconColor="#1a5c2a" label="School Hub" desc="Teams · fixtures · NASH leagues · notices" badge="nash" />
+        </div>
+
+        {/* ── 6. Sponsorship ─────────────────────────────────────────────── */}
+        <SectionLabel>6 · Sponsorship</SectionLabel>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
+          <HubCard href="/sponsorships/new?type=team"  icon={Heart}     iconBg="#fce7f3" iconColor="#be185d" label="Create Team Case"  desc="Start a new team sponsorship case"               badge="new" />
+          <HubCard href="/account/cases?type=team"     icon={Layers}    iconBg="#ede9fe" iconColor="#7c3aed" label="My Team's Cases"   desc="Draft &amp; live — continue editing"                     />
+          <HubCard href="/coach/vouch-requests"        icon={UserCheck} iconBg="#f0fdf4" iconColor="#1a5c2a" label="Vouch Requests"    desc="Cases where players asked you to vouch"          badge={vouchCount > 0 ? String(vouchCount) : undefined} />
+          <HubCard href="/coach/tag-videos"            icon={Film}      iconBg="#fef3c7" iconColor="#d97706" label="Tag Videos"        desc="Tag your Arena videos for sponsorship use"               />
         </div>
 
         {/* ── More Tools ─────────────────────────────────────────────── */}
