@@ -258,8 +258,14 @@ function NewSponsorshipWizardInner() {
         setGuardianName(d.guardian_name ?? "");
         setGuardianRelationship(d.guardian_relationship ?? "");
         setGuardianWhatsapp(d.guardian_whatsapp ?? "");
-        // Never move the step backwards — take the larger of current and resumed step.
-        setStep((prev) => Math.max(prev, Math.min(d.wizard_step ?? 1, TOTAL_STEPS)));
+        // If a ?step=N param is in the URL (e.g. from an eligibility fix link), honour it
+        // so the user lands on the right step. Otherwise never move backwards.
+        const urlStep = Number(searchParamsHook?.get("step") ?? "0");
+        if (urlStep >= 1 && urlStep <= TOTAL_STEPS) {
+          setStep(urlStep);
+        } else {
+          setStep((prev) => Math.max(prev, Math.min(d.wizard_step ?? 1, TOTAL_STEPS)));
+        }
 
         // Secondary fetches — non-blocking, own 15 s timeouts
         api.get(`/sponsorships/${effectiveResumeId}/needs`, { signal: AbortSignal.timeout(15_000) })
@@ -321,7 +327,13 @@ function NewSponsorshipWizardInner() {
             if (d.guardianWhatsapp)     setGuardianWhatsapp(String(d.guardianWhatsapp));
             setDraftId(effectiveResumeId);
             // Bug 5: Never move the step backwards (match the API resume path at line ~233)
-            setStep((prev) => Math.max(prev, Math.min(Number(d.step) || 1, TOTAL_STEPS)));
+            // Exception: ?step=N from a fix link is allowed to jump back
+            const urlStepLs = Number(searchParamsHook?.get("step") ?? "0");
+            if (urlStepLs >= 1 && urlStepLs <= TOTAL_STEPS) {
+              setStep(urlStepLs);
+            } else {
+              setStep((prev) => Math.max(prev, Math.min(Number(d.step) || 1, TOTAL_STEPS)));
+            }
             return; // restored from cache — no error shown
           }
         } catch { /* silent */ }

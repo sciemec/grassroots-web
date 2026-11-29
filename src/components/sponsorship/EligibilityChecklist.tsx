@@ -167,7 +167,7 @@ export default function EligibilityChecklist({
       if (g.gate === "cover_photo")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Photos & Video" };
       if (g.gate === "story_needs")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Story & Needs" };
       if (g.gate === "trust_level")     meta = { ...meta, fixHref: `/account/cases/${caseId}#vouch`,         fixLabel: "Request a vouch" };
-      if (g.gate === "payee_verified")  meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Payee details" };
+      if (g.gate === "payee_verified")  meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}&step=3`, fixLabel: "Update payee details → awaiting GRS verification" };
       if (g.gate === "fl_acknowledged") meta = { ...meta, fixHref: `/sponsorships/${caseId}/fl`,             fixLabel: "Read & acknowledge" };
     }
 
