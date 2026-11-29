@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams, useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -170,9 +170,10 @@ function ProgressChecklist({ caseData }: { caseData: CaseData }) {
   );
 }
 
-export default function OwnerCaseDetailPage({ params }: { params: { id: string } }) {
+export default function OwnerCaseDetailPage() {
   const router       = useRouter();
   const searchParams = useSearchParams();
+  const params       = useParams<{ id: string }>();
   const submitted    = searchParams?.get("submitted") === "1"; // Bug 1: null-safe
 
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
