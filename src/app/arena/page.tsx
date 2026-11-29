@@ -224,6 +224,13 @@ export default function ArenaPage() {
   const [tagPlayerId,       setTagPlayerId]        = useState("");
   const [tagSaving,         setTagSaving]          = useState(false);
 
+  // ── Add to sponsorship case state ─────────────────────────────────────────
+  const [addToCasePostId,  setAddToCasePostId]  = useState<string | null>(null);
+  const [userCases,        setUserCases]        = useState<{ id: string; title: string; status: string; beneficiary_type: string }[]>([]);
+  const [userCasesLoading, setUserCasesLoading] = useState(false);
+  const [addingToCase,     setAddingToCase]     = useState(false);
+  const [addedToCases,     setAddedToCases]     = useState<Record<string, string>>({}); // postId → case title
+
   // ── Tab state ────────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<"for-you" | "following" | "connections" | "videos" | "pathways">("for-you");
 
@@ -825,6 +832,46 @@ export default function ArenaPage() {
     setTagSaving(false);
   };
 
+  const openAddToCase = async (postId: string) => {
+    setAddToCasePostId(postId);
+    setPostMenuOpen(null);
+    if (userCases.length === 0) {
+      setUserCasesLoading(true);
+      try {
+        const res = await fetch(`${API}/sponsorships/mine`, {
+          headers: { Authorization: `Bearer ${authToken}`, Accept: "application/json" },
+        });
+        const j = await res.json();
+        const all: { id: string; title: string; status: string; beneficiary_type: string }[] = j.data ?? [];
+        // Coaches see only their team cases; players/others see all draft+live cases
+        const filtered = user?.role === "coach"
+          ? all.filter((c) => c.beneficiary_type === "team")
+          : all.filter((c) => c.status === "draft" || c.status === "live");
+        setUserCases(filtered);
+      } catch { /* silent */ }
+      setUserCasesLoading(false);
+    }
+  };
+
+  const handleAddToCase = async (caseId: string, caseTitle: string) => {
+    if (!addToCasePostId) return;
+    setAddingToCase(true);
+    const postId = addToCasePostId;
+    try {
+      const res = await fetch(`${API}/sponsorships/${caseId}/media/arena`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ arena_post_id: postId }),
+      });
+      if (!res.ok) throw new Error();
+      setAddedToCases((prev) => ({ ...prev, [postId]: caseTitle }));
+      setAddToCasePostId(null);
+    } catch {
+      alert("Could not add to case. Please try again.");
+    }
+    setAddingToCase(false);
+  };
+
   const handleShare = async (postId: string) => {
     // If the post already has a share_token cached locally, use it immediately
     const cached = posts.find(p => p.id === postId)?.share_token;
@@ -1017,6 +1064,65 @@ export default function ArenaPage() {
                 Cancel
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add-to-case picker modal */}
+      {addToCasePostId && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40"
+          onClick={() => setAddToCasePostId(null)}
+        >
+          <div
+            className="bg-white w-full sm:w-96 rounded-t-2xl sm:rounded-2xl p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-semibold text-gray-900 mb-1">Add video to a sponsorship case</h3>
+            <p className="text-xs text-gray-500 mb-4">
+              {user?.role === "coach"
+                ? "Pick one of your team&apos;s cases to add this video to."
+                : "Pick one of your cases to add this video to."}
+            </p>
+            {userCasesLoading ? (
+              <p className="text-sm text-gray-400 py-2">Loading cases…</p>
+            ) : userCases.length === 0 ? (
+              <div className="text-sm text-gray-500 py-2 space-y-2">
+                <p>No cases found.</p>
+                <a
+                  href={user?.role === "coach" ? "/sponsorships/new?type=team" : "/sponsorships/new"}
+                  className="inline-block text-xs font-semibold text-[#1a5c2a] underline"
+                >
+                  Create a sponsorship case →
+                </a>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto mb-4">
+                {userCases.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => handleAddToCase(c.id, c.title)}
+                    disabled={addingToCase}
+                    className="w-full flex items-center justify-between gap-3 border border-gray-200 rounded-xl px-3 py-2.5 text-left hover:border-[#1a5c2a] hover:bg-green-50 transition-colors disabled:opacity-50"
+                  >
+                    <span className="text-sm font-medium text-gray-800 truncate">{c.title}</span>
+                    <span className={`flex-shrink-0 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${
+                      c.status === "live"
+                        ? "bg-green-100 text-green-700"
+                        : "bg-gray-100 text-gray-500"
+                    }`}>
+                      {c.status}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              onClick={() => setAddToCasePostId(null)}
+              className="w-full border border-gray-200 text-gray-700 text-sm font-medium py-2.5 rounded-xl hover:bg-gray-50 transition-colors"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}
@@ -1694,6 +1800,13 @@ export default function ArenaPage() {
                                   Tag for sponsorship
                                 </button>
                               )}
+                              {post.video_url && (user?.role === "coach" || user?.role === "admin") && (
+                                <button
+                                  onClick={() => openAddToCase(post.id)}
+                                  className="w-full flex items-center gap-2 px-3 py-2 text-[#1a5c2a] hover:bg-green-50 transition">
+                                  <Briefcase size={14} /> Add to case
+                                </button>
+                              )}
                               <button onClick={() => handleDeletePost(post.id)}
                                 disabled={isDeleting}
                                 className="w-full flex items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50 transition disabled:opacity-50">
@@ -1747,6 +1860,23 @@ export default function ArenaPage() {
                           <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
                           Tagged for sponsorship
                         </span>
+                      </div>
+                    )}
+                    {/* Inline "Add to case" button — for all owners with a video post */}
+                    {isOwner && post.video_url && (
+                      <div className="px-4 pt-2">
+                        {addedToCases[post.id] ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1a5c2a] bg-green-50 border border-[#1a5c2a]/20 rounded-full px-2.5 py-1">
+                            <Check size={10} /> Added to &ldquo;{addedToCases[post.id]}&rdquo;
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => openAddToCase(post.id)}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1a5c2a] border border-[#1a5c2a]/40 rounded-full px-2.5 py-1 hover:bg-green-50 transition-colors"
+                          >
+                            <Briefcase size={11} /> Add to my sponsorship case
+                          </button>
+                        )}
                       </div>
                     )}
                     {post.image_url && !post.video_url && (
