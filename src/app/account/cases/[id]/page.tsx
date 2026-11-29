@@ -723,6 +723,7 @@ GrassRoots Sports — grassrootssports.live` : "";
 
         {/* VouchPanel — owner/admin only, draft/pending_vouch only; rejected hides it */}
         {needsVouch && (
+          <div id="vouch">
           <VouchPanel
             caseId={caseData.id}
             caseStatus={caseData.status}
@@ -750,6 +751,7 @@ GrassRoots Sports — grassrootssports.live` : "";
             onOpenForm={() => { setShowVouchForm(true); setVouchSuccess(false); setVouchError(null); }}
             requestVouch={requestVouch}
           />
+          </div>
         )}
 
         {/* THUTO/Amara report */}

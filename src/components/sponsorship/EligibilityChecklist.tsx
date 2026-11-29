@@ -157,8 +157,17 @@ export default function EligibilityChecklist({
   const l2Gates = result.gates.filter((g) => !L1_GATES.has(g.gate));
 
   function renderGate(g: Gate) {
-    const meta = GATE_META[g.gate] ?? { label: g.gate.replace(/_/g, " ") };
+    let meta = GATE_META[g.gate] ?? { label: g.gate.replace(/_/g, " ") };
     let extra: React.ReactNode = null;
+
+    // Dynamic fix links for L1 gates (require caseId context)
+    if (!g.passed) {
+      if (g.gate === "owner_verified")  meta = { ...meta, fixHref: "/settings",                              fixLabel: "Add WhatsApp in Settings" };
+      if (g.gate === "cover_photo")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Photos & Video" };
+      if (g.gate === "story_needs")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Story & Needs" };
+      if (g.gate === "trust_level")     meta = { ...meta, fixHref: `/account/cases/${caseId}#vouch`,         fixLabel: "Request a vouch" };
+      if (g.gate === "payee_verified")  meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Payee details" };
+    }
 
     if (!g.passed) {
       if (g.gate === "arena_videos") {

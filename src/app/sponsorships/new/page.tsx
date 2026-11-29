@@ -7,7 +7,7 @@ import { PublicNavbar } from "@/components/layout/public-navbar";
 import StrongCaseTip from "@/components/sponsorship/StrongCaseTip";
 import MediaManager from "@/components/sponsorship/MediaManager";
 import EligibilityChecklist from "@/components/sponsorship/EligibilityChecklist";
-import { CheckCircle2, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import api from "@/lib/api";
 import type { AxiosError } from "axios";
 
@@ -554,7 +554,13 @@ function NewSponsorshipWizardInner() {
         category,
         beneficiary_type: beneficiaryType,
         wizard_step:      2,
-        ...(selectedChildId ? { player_id: selectedChildId } : {}),
+        // Belt-and-suspenders: also set server-side, but explicit here fixes
+        // cases where the idempotency cache returns an older null-player_id draft.
+        ...(selectedChildId
+          ? { player_id: selectedChildId }
+          : (user?.role === "player" || user?.role === "athlete") && beneficiaryType === "player"
+          ? { player_id: user.id }
+          : {}),
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const json = res.data as any;
@@ -1004,6 +1010,16 @@ function NewSponsorshipWizardInner() {
                   </div>
                 </div>
               )}
+              {/* Gentle prompt when title suggests a team but type is Individual */}
+              {isCoach && beneficiaryType === "player" && /\b(team|club|squad|academy)\b/i.test(title.trim()) && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5 text-xs text-blue-800">
+                  Your title mentions a team or group — did you mean <strong>Team / Squad</strong>?{" "}
+                  <button type="button" onClick={() => setBeneficiaryType("team")}
+                    className="font-semibold underline hover:no-underline">
+                    Switch to Team / Squad
+                  </button>
+                </div>
+              )}
 
               {/* Guardian child picker — only shown when user has active guardian_links */}
               {guardianChildrenLoading && (
@@ -1204,36 +1220,38 @@ function NewSponsorshipWizardInner() {
 
                 {needDeleteError && <p className="text-xs text-red-600">{needDeleteError}</p>}
 
-                {/* Add row */}
+                {/* Add row — stacked on mobile: item full-width, then qty + cost + button */}
                 <p className="text-xs text-gray-400">Add one item per row.</p>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2">
                   <input type="text" value={newNeedItem} onChange={(e) => setNewNeedItem(e.target.value)} placeholder="e.g. Football boots" maxLength={200}
-                    className="flex-1 border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                  <input type="number" value={newNeedQty} onChange={(e) => setNewNeedQty(e.target.value)} min={1} max={9999} placeholder="Qty"
-                    className="w-14 border border-gray-300 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 text-center" />
-                  <input type="number" value={newNeedUsd} onChange={(e) => setNewNeedUsd(e.target.value)} min={0.01} step={0.01} placeholder="Unit $"
-                    className={`w-20 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!newNeedUsd && newNeedItem.trim() ? "border-amber-400 bg-amber-50" : "border-gray-300"}`} />
-                  <button type="button"
-                    onClick={() => {
-                      if (!newNeedItem.trim()) return;
-                      // Comma-split path — no price needed; each row gets priced inline
-                      const parts = newNeedItem.includes(",")
-                        ? newNeedItem.split(",").map((s) => s.trim()).filter(Boolean)
-                        : null;
-                      if (parts && parts.length > 1) {
-                        setNeedItems((p) => [...p, ...parts.map((part) => ({ tempId: `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`, item: part, qty: 1, unit_cost_cents: 0, needs_pricing: true }))]);
+                    className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  <div className="flex gap-2">
+                    <input type="number" value={newNeedQty} onChange={(e) => setNewNeedQty(e.target.value)} min={1} max={9999} placeholder="Qty"
+                      className="w-14 border border-gray-300 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 text-center" />
+                    <input type="number" value={newNeedUsd} onChange={(e) => setNewNeedUsd(e.target.value)} min={0.01} step={0.01} placeholder="Unit $"
+                      className={`flex-1 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!newNeedUsd && newNeedItem.trim() ? "border-amber-400 bg-amber-50" : "border-gray-300"}`} />
+                    <button type="button"
+                      onClick={() => {
+                        if (!newNeedItem.trim()) return;
+                        // Comma-split path — no price needed; each row gets priced inline
+                        const parts = newNeedItem.includes(",")
+                          ? newNeedItem.split(",").map((s) => s.trim()).filter(Boolean)
+                          : null;
+                        if (parts && parts.length > 1) {
+                          setNeedItems((p) => [...p, ...parts.map((part) => ({ tempId: `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`, item: part, qty: 1, unit_cost_cents: 0, needs_pricing: true }))]);
+                          setNewNeedItem(""); setNewNeedQty("1"); setNewNeedUsd("");
+                          return;
+                        }
+                        const uc = Math.round(parseFloat(newNeedUsd || "0") * 100);
+                        if (uc <= 0) return;
+                        setNeedItems((p) => [...p, { tempId: `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`, item: newNeedItem.trim(), qty: parseInt(newNeedQty, 10) || 1, unit_cost_cents: uc }]);
                         setNewNeedItem(""); setNewNeedQty("1"); setNewNeedUsd("");
-                        return;
-                      }
-                      const uc = Math.round(parseFloat(newNeedUsd || "0") * 100);
-                      if (uc <= 0) return;
-                      setNeedItems((p) => [...p, { tempId: `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`, item: newNeedItem.trim(), qty: parseInt(newNeedQty, 10) || 1, unit_cost_cents: uc }]);
-                      setNewNeedItem(""); setNewNeedQty("1"); setNewNeedUsd("");
-                    }}
-                    disabled={!newNeedItem.trim() || (!newNeedUsd && !newNeedItem.includes(","))}
-                    className="shrink-0 flex items-center gap-1 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-3 py-1.5 transition-colors">
-                    <Plus size={12} /> {newNeedItem.includes(",") ? "Split & add" : "Add"}
-                  </button>
+                      }}
+                      disabled={!newNeedItem.trim() || (!newNeedUsd && !newNeedItem.includes(","))}
+                      className="shrink-0 flex items-center gap-1 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-3 py-1.5 transition-colors">
+                      <Plus size={12} /> {newNeedItem.includes(",") ? "Split & add" : "Add"}
+                    </button>
+                  </div>
                 </div>
                 {newNeedItem.includes(",") && (
                   <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
@@ -1284,14 +1302,20 @@ function NewSponsorshipWizardInner() {
                       {MONEY_PROVIDERS.map((p) => <option key={p} value={p}>{p}</option>)}
                     </select>
                   </div>
-                  <input type="text" value={payeeAccountName} onChange={(e) => setPayeeAccountName(e.target.value)}
-                    placeholder="Account holder name *"
-                    className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!payeeAccountName.trim() ? "border-amber-400" : "border-gray-300"}`} />
-                  {!payeeAccountName.trim() && <p className="text-xs text-amber-700 -mt-2">Required</p>}
-                  <input type="text" value={payeeAccountNumber} onChange={(e) => setPayeeAccountNumber(e.target.value)}
-                    placeholder="Account number or phone number *"
-                    className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!payeeAccountNumber.trim() ? "border-amber-400" : "border-gray-300"}`} />
-                  {!payeeAccountNumber.trim() && <p className="text-xs text-amber-700 -mt-2">Required</p>}
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Account holder name <span className="text-red-500">*</span></label>
+                    <input type="text" value={payeeAccountName} onChange={(e) => setPayeeAccountName(e.target.value)}
+                      placeholder="e.g. Tendai Moyo"
+                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!payeeAccountName.trim() ? "border-amber-400" : "border-gray-300"}`} />
+                    {!payeeAccountName.trim() && <p className="text-xs text-amber-700 mt-0.5">Required</p>}
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Account / phone number <span className="text-red-500">*</span></label>
+                    <input type="text" value={payeeAccountNumber} onChange={(e) => setPayeeAccountNumber(e.target.value)}
+                      placeholder="e.g. 0771 234 567"
+                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!payeeAccountNumber.trim() ? "border-amber-400" : "border-gray-300"}`} />
+                    {!payeeAccountNumber.trim() && <p className="text-xs text-amber-700 mt-0.5">Required</p>}
+                  </div>
                   <SectionNote>These details are kept private and only shared with an accepted sponsor after GRS verification.</SectionNote>
                 </div>
               )}
@@ -1302,14 +1326,26 @@ function NewSponsorshipWizardInner() {
                   {MINOR_GROUPS.has(ageGroup) && (
                     <SectionNote>For minor athletes, do not share a home address. Use a school or community centre.</SectionNote>
                   )}
-                  <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="Drop-off location name (e.g. Harare Academy)"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                  <input type="text" value={payeeTown} onChange={(e) => setPayeeTown(e.target.value)} placeholder="Town / suburb"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                  <input type="text" value={payeeContact} onChange={(e) => setPayeeContact(e.target.value)} placeholder="Contact person name"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                  <input type="text" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="Contact phone / WhatsApp"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Drop-off location name</label>
+                    <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="e.g. Harare Academy"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Town / suburb</label>
+                    <input type="text" value={payeeTown} onChange={(e) => setPayeeTown(e.target.value)} placeholder="e.g. Harare CBD"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Contact person name</label>
+                    <input type="text" value={payeeContact} onChange={(e) => setPayeeContact(e.target.value)} placeholder="e.g. Coach Mujuru"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Contact phone / WhatsApp</label>
+                    <input type="text" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="e.g. 0771 234 567"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
                 </div>
               )}
 
@@ -1317,12 +1353,16 @@ function NewSponsorshipWizardInner() {
                 <div className="space-y-3 border border-gray-100 rounded-xl p-4 bg-gray-50">
                   <p className="text-xs font-semibold text-gray-700">Supplier details</p>
                   <div>
-                    <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="Shop / supplier name *"
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Shop / supplier name <span className="text-red-500">*</span></label>
+                    <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="e.g. ProSports Harare"
                       className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!payeeName.trim() ? "border-amber-400" : "border-gray-300"}`} />
-                    {!payeeName.trim() && <p className="text-xs text-amber-700 mt-0.5">Required for pay_supplier</p>}
+                    {!payeeName.trim() && <p className="text-xs text-amber-700 mt-0.5">Required</p>}
                   </div>
-                  <input type="text" value={payeeTown} onChange={(e) => setPayeeTown(e.target.value)} placeholder="Town"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Town</label>
+                    <input type="text" value={payeeTown} onChange={(e) => setPayeeTown(e.target.value)} placeholder="e.g. Harare"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Payment method</label>
                     <select value={payeePaymentMethod} onChange={(e) => setPayeePaymentMethod(e.target.value)}
@@ -1333,9 +1373,12 @@ function NewSponsorshipWizardInner() {
                       <option value="counter">Pay at counter</option>
                     </select>
                   </div>
-                  <textarea value={payeeInstructions} onChange={(e) => setPayeeInstructions(e.target.value)} rows={3}
-                    placeholder="Payment instructions (account numbers, reference, etc.) — no personal accounts"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Payment instructions</label>
+                    <textarea value={payeeInstructions} onChange={(e) => setPayeeInstructions(e.target.value)} rows={3}
+                      placeholder="Account numbers, reference, etc. — no personal accounts"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                  </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">
                       Quote / invoice <span className="text-gray-400 font-normal">(required — upload before submitting)</span>
@@ -1372,15 +1415,27 @@ function NewSponsorshipWizardInner() {
               {supportMethod === "pay_institution" && (
                 <div className="space-y-3 border border-gray-100 rounded-xl p-4 bg-gray-50">
                   <p className="text-xs font-semibold text-gray-700">Institution details</p>
-                  <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="Institution name (e.g. Harare Academy FC)"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                  <input type="text" value={payeeContact} onChange={(e) => setPayeeContact(e.target.value)} placeholder="Finance contact name"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                  <input type="text" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="Contact phone"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                  <textarea value={payeeInstructions} onChange={(e) => setPayeeInstructions(e.target.value)} rows={3}
-                    placeholder="Payment details (bank name, account number, branch) — no personal accounts"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Institution name</label>
+                    <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="e.g. Harare Academy FC"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Finance contact name</label>
+                    <input type="text" value={payeeContact} onChange={(e) => setPayeeContact(e.target.value)} placeholder="e.g. Mrs Chigwanda"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Contact phone</label>
+                    <input type="text" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="e.g. 0712 345 678"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">Payment details</label>
+                    <textarea value={payeeInstructions} onChange={(e) => setPayeeInstructions(e.target.value)} rows={3}
+                      placeholder="Bank name, account number, branch — no personal accounts"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                  </div>
                 </div>
               )}
 
@@ -1527,7 +1582,7 @@ function NewSponsorshipWizardInner() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Category</span>
-                  <span className="font-medium text-gray-900 capitalize">{category.replace(/_/g, " ")}</span>
+                  <span className="font-medium text-gray-900">{CATEGORIES.find((c) => c.value === category)?.label ?? category.replace(/_/g, " ")}</span>
                 </div>
                 {ageGroup && (
                   <div className="flex justify-between">
@@ -1560,6 +1615,17 @@ function NewSponsorshipWizardInner() {
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Eligibility — what&apos;s needed to go live</p>
                 {token && <EligibilityChecklist caseId={draftId} token={token} />}
               </div>
+
+              {draftId && (
+                <a
+                  href={`/sponsorships/${draftId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 border border-gray-300 text-gray-700 text-sm font-medium py-2.5 rounded-xl hover:bg-gray-50 transition-colors"
+                >
+                  <ExternalLink size={14} /> Preview public page
+                </a>
+              )}
 
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800">
                 <strong>What happens next:</strong> Your case is saved as a draft. To go live, ask a coach, teacher, school head, or community leader to vouch for it — or GRS can verify directly. GRS reviews it before it appears for sponsors.
