@@ -506,7 +506,7 @@ GrassRoots Sports — grassrootssports.live` : "";
         ? { voucher_user_id: vouchUserId, voucher_role: vouchRole }
         : { invite_whatsapp: vouchWhatsapp, voucher_role: vouchRole };
 
-      const res = await api.post<{ data: VouchRecord }>(`/sponsorships/${caseData.id}/vouches`, body);
+      const res = await api.post<{ data: VouchRecord }>(`/sponsorships/${caseData.id}/vouch/request`, body);
       const newVouch: VouchRecord = res.data.data ?? (res.data as unknown as VouchRecord);
       setCaseData((prev) =>
         prev ? { ...prev, vouches: [...prev.vouches, newVouch], status: prev.status === "draft" ? "pending_vouch" : prev.status } : prev
