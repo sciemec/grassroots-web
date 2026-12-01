@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { useAuthStore } from "@/lib/auth-store";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 
@@ -21,6 +22,10 @@ interface EligibilityResult {
   strong_case: boolean;
   l2_required: boolean;
   gates: Gate[];
+  /** UUID of the beneficiary player — may differ from the case owner for guardian/coach cases. */
+  player_id?: string | null;
+  /** First name of the beneficiary player, resolved server-side. */
+  beneficiary_first_name?: string | null;
 }
 
 interface AdvisoryItem {
@@ -52,11 +57,12 @@ const GATE_META: Record<string, { label: string; fixHref?: string; fixLabel?: st
   minor_consent:     { label: "Guardian consent on file" },
   payee_verified:    { label: "Payee details verified by GRS" },
   fl_acknowledged:   { label: "Financial literacy acknowledgement" },
-  // Level 2 — Strong case badge
-  passport_physical: { label: "Physical passport axes",  fixHref: "/player/passport", fixLabel: "AI Physical Test" },
-  passport_technical:{ label: "Technical passport axes", fixHref: "/player/passport", fixLabel: "AI Drill Test" },
+  // Level 2 — Strong case badge (passport_physical, passport_technical, match_eye_report
+  // get dynamic hrefs inside renderGate depending on whether the viewer is the beneficiary player)
+  passport_physical: { label: "Physical passport axes" },
+  passport_technical:{ label: "Technical passport axes" },
   arena_videos:      { label: "Arena / Vault videos",    fixHref: "/arena",           fixLabel: "Upload to Arena" },
-  match_eye_report:  { label: "Match Eye analysis done", fixHref: "/player/analyse",  fixLabel: "Run Match Eye" },
+  match_eye_report:  { label: "Match Eye analysis done" },
   thuto_report:      { label: "THUTO/Amara scouting report" },
   // Team gates
   squad_min:         { label: "Active squad members" },
@@ -110,7 +116,8 @@ export default function EligibilityChecklist({
   onOverrideReasonChange,
   onResult,
 }: Props) {
-  const pathname = usePathname();
+  const pathname      = usePathname();
+  const currentUserId = useAuthStore((s) => s.user?.id);
   const [result, setResult]     = useState<EligibilityResult | null>(null);
   const [loading, setLoading]   = useState(true);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
@@ -171,6 +178,38 @@ export default function EligibilityChecklist({
       if (g.gate === "trust_level")     meta = { ...meta, fixHref: `/account/cases/${caseId}#vouch`,         fixLabel: "Request a vouch" };
       if (g.gate === "payee_verified")  meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}&step=3`, fixLabel: "Update payee details → awaiting GRS verification" };
       if (g.gate === "fl_acknowledged") meta = { ...meta, fixHref: `/sponsorships/${caseId}/fl`,             fixLabel: "Read & acknowledge" };
+    }
+
+    // Dynamic fix links for L2 player-profile gates.
+    // If the viewer is the beneficiary player → link to their own profile / Match Eye page.
+    // If the viewer is a guardian or coach → link to the beneficiary's public profile
+    // and label as an instruction to pass on.
+    if (!g.passed && result) {
+      const pid   = result.player_id;
+      const pname = result.beneficiary_first_name ?? "the player";
+      const isOwnProfile = pid && pid === currentUserId;
+
+      if (g.gate === "passport_physical") {
+        meta = isOwnProfile
+          ? { ...meta, fixHref: "/player/profile", fixLabel: "Add Physical DNA on your profile" }
+          : pid
+            ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to complete this on their profile` }
+            : meta;
+      }
+      if (g.gate === "passport_technical") {
+        meta = isOwnProfile
+          ? { ...meta, fixHref: "/player/profile", fixLabel: "Add Drill Tests on your profile" }
+          : pid
+            ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to complete this on their profile` }
+            : meta;
+      }
+      if (g.gate === "match_eye_report") {
+        meta = isOwnProfile
+          ? { ...meta, fixHref: "/player/match-eye", fixLabel: "Run Match Eye" }
+          : pid
+            ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to run Match Eye` }
+            : meta;
+      }
     }
 
     if (!g.passed) {
