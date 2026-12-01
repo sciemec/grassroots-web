@@ -12,6 +12,7 @@ import {
   UserSearch, Globe, Bell, Layers,
   ChevronRight, ArrowRight, Play, Eye, School, GraduationCap, UserCheck, Clapperboard, ShoppingBag, Star, ClipboardList,
   ChevronDown, ChevronUp, Film, Zap, ListOrdered, Heart, Shield,
+  BadgeCheck, FolderOpen,
 } from "lucide-react";
 
 const GRS_GREEN = "#1a5c2a";
@@ -113,7 +114,7 @@ export default function CoachHubPage() {
   const token = useAuthStore((s) => s.token);
   const [moreOpen, setMoreOpen] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
-  const [vouchCount, setVouchCount] = useState(0);
+  const [vouchPending, setVouchPending] = useState(0);
 
   // Write coach profile snapshot so THUTO can give personalised advice
   useEffect(() => {
@@ -149,10 +150,11 @@ export default function CoachHubPage() {
 
   useEffect(() => {
     if (!token) return;
-    api.get('/vouch-requests')
+    api.get('/coach/vouch-requests')
       .then((res) => {
-        const list: Array<{ status: string }> = res.data?.data ?? res.data ?? [];
-        if (Array.isArray(list)) setVouchCount(list.filter((v) => v.status === 'pending').length);
+        const _r = res.data?.data ?? res.data;
+        const list = Array.isArray(_r) ? _r : [];
+        setVouchPending(list.filter((v: { status?: string }) => v.status === 'pending').length);
       })
       .catch(() => {});
   }, [token]);
@@ -311,10 +313,9 @@ export default function CoachHubPage() {
         {/* ── 6. Sponsorship ─────────────────────────────────────────────── */}
         <SectionLabel>6 · Sponsorship</SectionLabel>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
-          <HubCard href="/sponsorships/new?type=team"  icon={Heart}     iconBg="#fce7f3" iconColor="#be185d" label="Create Team Case"  desc="Start a new team sponsorship case"               badge="new" />
-          <HubCard href="/account/cases?type=team"     icon={Layers}    iconBg="#ede9fe" iconColor="#7c3aed" label="My Team's Cases"   desc="Draft &amp; live — continue editing"                     />
-          <HubCard href="/coach/vouch-requests"        icon={UserCheck} iconBg="#f0fdf4" iconColor="#1a5c2a" label="Vouch Requests"    desc="Cases where players asked you to vouch"          badge={vouchCount > 0 ? String(vouchCount) : undefined} />
-          <HubCard href="/coach/tag-videos"            icon={Film}      iconBg="#fef3c7" iconColor="#d97706" label="Tag Videos"        desc="Tag your Arena videos for sponsorship use"               />
+          <HubCard href="/sponsorships/new?type=team" icon={Heart}      iconBg="#fce7f3" iconColor="#be185d" label="Create Team Case" desc="Start a new team sponsorship case"                              badge="new" />
+          <HubCard href="/account/cases"             icon={FolderOpen} iconBg="#f0fdf4" iconColor="#1a5c2a" label="My Cases"          desc="Draft · live · continue editing your open cases"                     />
+          <HubCard href="/coach/vouch-requests"      icon={BadgeCheck} iconBg="#fef3c7" iconColor="#d97706" label="Vouch Requests"    desc="Players who asked you to vouch for their case"  badge={vouchPending > 0 ? `${vouchPending} pending` : undefined} />
         </div>
 
         {/* ── More Tools ─────────────────────────────────────────────── */}

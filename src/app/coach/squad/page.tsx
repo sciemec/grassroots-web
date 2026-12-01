@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   Users, Search, Activity, Zap, AlertTriangle,
   ShieldCheck, AlertCircle, Clock, RotateCcw, Filter,
-  BarChart2, CalendarCheck, Printer, Plus, Trash2, X,
+  BarChart2, CalendarCheck, Printer, Plus, Trash2, X, ExternalLink,
 } from "lucide-react";
 import api from "@/lib/api";
 
@@ -193,12 +193,22 @@ function SquadCard({
             )}
           </div>
         ) : (
-          <Link
-            href={`/coach/squad/${m.id}`}
-            className="text-xs font-medium text-gray-400 hover:text-gray-700 transition-colors"
-          >
-            View →
-          </Link>
+          <div className="flex items-center gap-2">
+            {m.player_user_id && (
+              <Link
+                href={`/player/public/${m.player_user_id}`}
+                className="flex items-center gap-0.5 text-xs font-medium text-[#1a5c2a] hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" /> Profile
+              </Link>
+            )}
+            <Link
+              href={`/coach/squad/${m.id}`}
+              className="text-xs font-medium text-gray-400 hover:text-gray-700 transition-colors"
+            >
+              View →
+            </Link>
+          </div>
         )}
       </div>
     </div>
@@ -871,12 +881,22 @@ function SquadPageInner() {
                               )}
                             </div>
                           ) : (
-                            <Link
-                              href={`/coach/squad/${m.id}`}
-                              className="rounded-lg px-2.5 py-1 text-xs font-medium text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors"
-                            >
-                              View →
-                            </Link>
+                            <div className="flex items-center gap-1">
+                              {m.player_user_id && (
+                                <Link
+                                  href={`/player/public/${m.player_user_id}`}
+                                  className="flex items-center gap-0.5 rounded-lg px-2.5 py-1 text-xs font-medium text-[#1a5c2a] hover:bg-green-50 transition-colors"
+                                >
+                                  <ExternalLink className="h-3 w-3" /> Profile
+                                </Link>
+                              )}
+                              <Link
+                                href={`/coach/squad/${m.id}`}
+                                className="rounded-lg px-2.5 py-1 text-xs font-medium text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors"
+                              >
+                                View →
+                              </Link>
+                            </div>
                           )}
                         </td>
                       </tr>
