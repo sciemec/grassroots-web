@@ -1,24 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useSearchParams, useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
 import type { AxiosError } from "axios";
-import {
-  ArrowLeft, CheckCircle2, Circle, Clock, Eye, AlertCircle,
-} from "lucide-react";
+import { ArrowLeft, Eye, AlertCircle } from "lucide-react";
 import VouchPanel from "@/components/sponsorship/VouchPanel";
-import StrongCaseTip from "@/components/sponsorship/StrongCaseTip";
 import EligibilityChecklist from "@/components/sponsorship/EligibilityChecklist";
-import MediaManager from "@/components/sponsorship/MediaManager";
-import NeedsManager from "@/components/sponsorship/NeedsManager";
 import ContributionReporter from "@/components/sponsorship/ContributionReporter";
 import ProofUpdateForm from "@/components/sponsorship/ProofUpdateForm";
 
-// BASE is kept only for the VouchPanel `base` prop — all direct API calls use the `api` client
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+
+// ── Types ──────────────────────────────────────────────────────────────────────
 
 interface VouchRecord {
   id: string;
@@ -64,24 +60,6 @@ interface DraftReport {
   flag_note?: string | null;
 }
 
-interface SponsorPackage {
-  id: string;
-  name: string;
-  suggested_value_cents: number | null;
-  description: string | null;
-  sort_order: number;
-}
-
-interface RecognitionTier {
-  id: string;
-  title: string;
-  min_value_cents: number;
-  description: string | null;
-  photo_url: string | null;
-  quantity_limit: number | null;
-  claimed_count: number;
-}
-
 interface PromisedSupporter {
   id: string;
   name: string;
@@ -91,90 +69,273 @@ interface PromisedSupporter {
   wame_link: string | null;
 }
 
-function StepIcon({ done, active }: { done: boolean; active: boolean }) {
-  if (done) return <CheckCircle2 size={18} className="text-green-600" />;
-  if (active) return <Clock size={18} className="text-amber-500" />;
-  return <Circle size={18} className="text-gray-300" />;
-}
+// ── Status helpers ─────────────────────────────────────────────────────────────
 
-// Statuses that mean vouching is done (they come after in_review in the pipeline)
-const PAST_VOUCH: readonly string[]  = ["in_review", "live", "paused", "closed", "rejected", "funded"];
-// Statuses that mean GRS review is done
-const PAST_REVIEW: readonly string[] = ["live", "paused", "closed", "rejected", "funded"];
+const STATUS_LABEL: Record<string, string> = {
+  draft:         "Draft",
+  pending_vouch: "Pending Vouch",
+  in_review:     "Under Review",
+  live:          "Live",
+  paused:        "Paused",
+  closed:        "Closed",
+  rejected:      "Not Approved",
+  funded:        "Funded",
+};
 
-function ProgressChecklist({ caseData }: { caseData: CaseData }) {
-  const flDone     = caseData.fl_passed;
-  const vouchedDone = caseData.vouched || PAST_VOUCH.includes(caseData.status);
-  const reviewDone  = PAST_REVIEW.includes(caseData.status);
-  const isLive      = caseData.status === "live";
+const STATUS_COLOUR: Record<string, string> = {
+  draft:         "bg-gray-100 text-gray-700",
+  pending_vouch: "bg-amber-100 text-amber-800",
+  in_review:     "bg-blue-100 text-blue-800",
+  live:          "bg-green-100 text-green-800",
+  paused:        "bg-orange-100 text-orange-800",
+  closed:        "bg-gray-100 text-gray-700",
+  rejected:      "bg-red-100 text-red-700",
+  funded:        "bg-purple-100 text-purple-800",
+};
+
+// ── Progress tracker ───────────────────────────────────────────────────────────
+
+function ProgressTracker({ status, vouched }: { status: CaseData["status"]; vouched: boolean }) {
+  const PAST_VOUCH  = ["in_review", "live", "paused", "closed", "funded", "rejected"];
+  const PAST_REVIEW = ["live", "paused", "closed", "funded", "rejected"];
 
   const steps = [
-    {
-      label: "Financial Literacy Completed",
-      desc: "Complete the short financial literacy quiz",
-      done: flDone,
-      active: !flDone,
-      action: !flDone ? (
-        <Link href={`/sponsorships/${caseData.id}/fl`} className="text-xs font-medium text-[#1a5c2a] hover:underline">
-          Complete now →
-        </Link>
-      ) : null,
-    },
-    {
-      label: "Vouch Received",
-      desc: "A coach, teacher, or club official must vouch for this case",
-      done: vouchedDone,
-      active: flDone && !vouchedDone,
-      action: null,
-    },
-    {
-      label: "GRS Review",
-      desc: "GRS reviews the case before it goes live",
-      done: reviewDone,
-      active: vouchedDone && !reviewDone,
-      action: null,
-    },
-    {
-      label: "Live for Sponsors",
-      desc: "Sponsors can discover and support this case",
-      done: isLive,
-      active: false,
-      action: isLive && caseData.public_code ? (
-        <Link href={`/sponsorships/${caseData.public_code}`} className="text-xs font-medium text-[#1a5c2a] hover:underline">
-          View public page →
-        </Link>
-      ) : null,
-    },
+    { label: "Draft",      done: true,                                    active: status === "draft" },
+    { label: "Vouch",      done: vouched || PAST_VOUCH.includes(status),  active: status === "pending_vouch" },
+    { label: "GRS Review", done: PAST_REVIEW.includes(status),            active: status === "in_review" },
+    { label: "Live",       done: status === "live" || status === "funded", active: false },
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5">
-      <h2 className="font-semibold text-gray-900 mb-4 text-sm">Case Progress</h2>
-      <ol className="space-y-4">
-        {steps.map((step, i) => (
-          <li key={i} className="flex items-start gap-3">
-            <span className="mt-0.5 flex-shrink-0">
-              <StepIcon done={step.done} active={step.active} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className={`text-sm font-medium ${step.done ? "text-gray-900 line-through" : step.active ? "text-gray-900" : "text-gray-400"}`}>
-                {step.label}
-              </p>
-              {!step.done && <p className="text-xs text-gray-500 mt-0.5">{step.desc}</p>}
-              {step.action && <div className="mt-1">{step.action}</div>}
+    <div className="flex items-start">
+      {steps.map((step, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <div className={`mt-3 h-0.5 flex-1 transition-colors ${steps[i - 1].done ? "bg-[#1a5c2a]" : "bg-gray-200"}`} />
+          )}
+          <div className="flex flex-col items-center">
+            <div className={`flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors ${
+              step.done   ? "border-[#1a5c2a] bg-[#1a5c2a] text-white"
+              : step.active ? "border-[#1a5c2a] bg-white text-[#1a5c2a]"
+              : "border-gray-300 bg-white text-gray-400"
+            }`}>
+              {step.done ? "✓" : i + 1}
             </div>
-          </li>
-        ))}
-      </ol>
+            <p className={`mt-1.5 text-center text-[10px] font-medium leading-tight ${
+              step.done ? "text-[#1a5c2a]" : step.active ? "text-gray-800" : "text-gray-400"
+            }`}>
+              {step.label}
+            </p>
+          </div>
+        </Fragment>
+      ))}
     </div>
   );
 }
+
+// ── Next-step card ─────────────────────────────────────────────────────────────
+
+function NextStepCard({
+  caseData,
+  onScrollToVouch,
+}: {
+  caseData: CaseData;
+  onScrollToVouch: () => void;
+}) {
+  const { status, vouches, public_code } = caseData;
+  const hasPendingVouch = vouches.some((v) => v.status === "requested");
+
+  if (status === "draft") {
+    return (
+      <div className="rounded-2xl bg-[#1a5c2a] p-5 text-white">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide opacity-70">Next step</p>
+        <p className="mb-3 text-base font-semibold">Continue building your case</p>
+        <Link
+          href={`/sponsorships/new?case=${caseData.id}`}
+          className="inline-block rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#1a5c2a] transition-colors hover:bg-green-50"
+        >
+          Continue editing →
+        </Link>
+      </div>
+    );
+  }
+
+  if (status === "pending_vouch") {
+    if (hasPendingVouch) {
+      return (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Vouch requested</p>
+          <p className="mb-1 text-sm font-semibold text-gray-900">Waiting for your voucher to confirm</p>
+          <p className="text-xs text-gray-600">Once they confirm, GRS will begin reviewing your case.</p>
+        </div>
+      );
+    }
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Next step</p>
+        <p className="mb-1 text-sm font-semibold text-gray-900">Request a vouch to move forward</p>
+        <p className="mb-3 text-xs text-gray-600">A coach, teacher, or community leader must vouch for your case before GRS can review it.</p>
+        <button
+          onClick={onScrollToVouch}
+          className="rounded-xl bg-[#1a5c2a] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#145222]"
+        >
+          Request a vouch ↓
+        </button>
+      </div>
+    );
+  }
+
+  if (status === "in_review") {
+    return (
+      <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-blue-700">Under GRS review</p>
+        <p className="mb-1 text-sm font-semibold text-gray-900">Your case has been vouched and is under review</p>
+        <p className="text-xs text-gray-600">Review typically takes 3–5 business days. We'll notify you when it goes live.</p>
+      </div>
+    );
+  }
+
+  if (status === "live") {
+    return (
+      <div className="rounded-2xl border border-green-200 bg-green-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Your case is live!</p>
+        <p className="mb-3 text-sm font-semibold text-gray-900">Share it to attract sponsors and community support.</p>
+        {public_code && (
+          <Link
+            href={`/sponsorships/${public_code}`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1a5c2a] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#145222]"
+          >
+            <Eye size={14} /> View public page →
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  if (status === "paused") {
+    return (
+      <div className="rounded-2xl border border-orange-200 bg-orange-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-orange-700">Case paused</p>
+        <p className="text-sm text-gray-700">Your case has been temporarily paused by GRS. Check your notifications or contact support.</p>
+      </div>
+    );
+  }
+
+  if (status === "rejected") {
+    return (
+      <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-700">Not approved</p>
+        <p className="text-sm text-gray-700">Your case was not approved by GRS. Check your notifications for more information.</p>
+      </div>
+    );
+  }
+
+  if (status === "funded") {
+    return (
+      <div className="rounded-2xl border border-purple-200 bg-purple-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-purple-700">Funded!</p>
+        <p className="text-sm text-gray-700">Congratulations — your case has been funded!</p>
+      </div>
+    );
+  }
+
+  if (status === "closed") {
+    return (
+      <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Closed</p>
+        <p className="text-sm text-gray-700">This case is now closed.</p>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+// ── Case summary (read-only) ───────────────────────────────────────────────────
+
+function CaseSummaryCard({ caseData }: { caseData: CaseData }) {
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-5">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-gray-900">Case Details</h2>
+        <Link
+          href={`/sponsorships/new?case=${caseData.id}`}
+          className="text-xs font-medium text-[#1a5c2a] hover:underline"
+        >
+          Edit case →
+        </Link>
+      </div>
+
+      <div className="mb-4 flex gap-3">
+        {caseData.cover_image_url ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={caseData.cover_image_url}
+            alt={caseData.title}
+            className="h-16 w-16 flex-shrink-0 rounded-xl object-cover"
+          />
+        ) : (
+          <div
+            className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-xl text-xl font-bold text-white"
+            style={{ backgroundColor: "#1a5c2a" }}
+          >
+            {caseData.title.charAt(0).toUpperCase() || "?"}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-gray-900">{caseData.title}</p>
+          <p className="text-xs capitalize text-gray-500">{caseData.sport} · {caseData.category}</p>
+          {caseData.province && <p className="text-xs text-gray-400">{caseData.province}</p>}
+        </div>
+      </div>
+
+      {caseData.story_short && (
+        <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-gray-600">{caseData.story_short}</p>
+      )}
+
+      {(caseData.target_cents != null || caseData.deadline_at) && (
+        <div className="mb-4 grid grid-cols-2 gap-2">
+          {caseData.target_cents != null && (
+            <div className="rounded-xl bg-gray-50 px-3 py-2">
+              <p className="text-xs text-gray-500">Target</p>
+              <p className="text-sm font-semibold text-gray-900">
+                ${(caseData.target_cents / 100).toLocaleString("en-US")}
+              </p>
+            </div>
+          )}
+          {caseData.deadline_at && (
+            <div className="rounded-xl bg-gray-50 px-3 py-2">
+              <p className="text-xs text-gray-500">Deadline</p>
+              <p className="text-sm font-semibold text-gray-900">
+                {new Date(caseData.deadline_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" })}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-1.5 border-t border-gray-100 pt-3">
+        <Link href={`/sponsorships/new?case=${caseData.id}&step=3`} className="text-xs font-medium text-[#1a5c2a] hover:underline">
+          Story &amp; Needs →
+        </Link>
+        <Link href={`/sponsorships/new?case=${caseData.id}&step=4`} className="text-xs font-medium text-[#1a5c2a] hover:underline">
+          Photos &amp; Video →
+        </Link>
+        <Link href={`/sponsorships/new?case=${caseData.id}&step=5`} className="text-xs font-medium text-[#1a5c2a] hover:underline">
+          Packages &amp; Tiers →
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// ── Main page ──────────────────────────────────────────────────────────────────
 
 export default function OwnerCaseDetailPage() {
   const router       = useRouter();
   const searchParams = useSearchParams();
   const params       = useParams<{ id: string }>();
-  const submitted    = searchParams?.get("submitted") === "1"; // Bug 1: null-safe
+  const submitted    = searchParams?.get("submitted") === "1";
 
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
   const user        = useAuthStore((s) => s.user);
@@ -189,9 +350,7 @@ export default function OwnerCaseDetailPage() {
   const [showVouchForm,    setShowVouchForm]    = useState(false);
   const [eligibleCoaches,  setEligibleCoaches]  = useState<{ id: string; name: string; phone: string | null }[]>([]);
   const [eligibleLoading,  setEligibleLoading]  = useState(false);
-  const [vouchMode,        setVouchMode]        = useState<"platform" | "whatsapp">("platform");
   const [vouchUserId,      setVouchUserId]      = useState("");
-  const [vouchWhatsapp,    setVouchWhatsapp]    = useState("");
   const [vouchRole,        setVouchRole]        = useState("");
   const [vouchSubmitting,  setVouchSubmitting]  = useState(false);
   const [vouchError,       setVouchError]       = useState<string | null>(null);
@@ -200,12 +359,12 @@ export default function OwnerCaseDetailPage() {
 
   // Update composer
   const [showProofPrompt, setShowProofPrompt] = useState(false);
-  const [updateText,    setUpdateText]    = useState("");
-  const [updatePosting, setUpdatePosting] = useState(false);
-  const [updatePosted,  setUpdatePosted]  = useState(false);
-  const [updateCopied,  setUpdateCopied]  = useState(false);
-  const [updateError,   setUpdateError]   = useState<string | null>(null); // Bug 5
-  const [shareCopied,   setShareCopied]   = useState(false);
+  const [updateText,      setUpdateText]      = useState("");
+  const [updatePosting,   setUpdatePosting]   = useState(false);
+  const [updatePosted,    setUpdatePosted]    = useState(false);
+  const [updateCopied,    setUpdateCopied]    = useState(false);
+  const [updateError,     setUpdateError]     = useState<string | null>(null);
+  const [shareCopied,     setShareCopied]     = useState(false);
 
   const UPDATE_TEMPLATES = [
     { label: "Weekly update",  text: "Week X update: Training hard and making good progress. [Add your detail here.]" },
@@ -240,7 +399,7 @@ export default function OwnerCaseDetailPage() {
     });
   };
 
-  // Report draft
+  // Draft report
   const [report,         setReport]         = useState<DraftReport | null>(null);
   const [reportLoaded,   setReportLoaded]   = useState(false);
   const [showFlagForm,   setShowFlagForm]   = useState(false);
@@ -248,159 +407,61 @@ export default function OwnerCaseDetailPage() {
   const [flagSubmitting, setFlagSubmitting] = useState(false);
   const [flagSuccess,    setFlagSuccess]    = useState(false);
 
-  // Sponsor packages
-  const [packages,       setPackages]       = useState<SponsorPackage[]>([]);
-  const [pkgLoading,     setPkgLoading]     = useState(false);
-  const [pkgSaving,      setPkgSaving]      = useState(false);
-  const [pkgError,       setPkgError]       = useState<string | null>(null);
-  const [pkgDeleteError, setPkgDeleteError] = useState<string | null>(null); // Bug 3
-  const [newPkgName,     setNewPkgName]     = useState("");
-  const [newPkgValue,    setNewPkgValue]    = useState("");
-  const [newPkgDesc,     setNewPkgDesc]     = useState("");
+  // Promised supporters
+  const [supporters,      setLocalSupporters] = useState<PromisedSupporter[]>([]);
+  const [suppLoading,     setSuppLoading]     = useState(false);
+  const [suppSaving,      setSuppSaving]      = useState(false);
+  const [suppError,       setSuppError]       = useState<string | null>(null);
+  const [suppDeleteError, setSuppDeleteError] = useState<string | null>(null);
+  const [newSuppName,     setNewSuppName]     = useState("");
+  const [newSuppWhatsapp, setNewSuppWhatsapp] = useState("");
+  const [newSuppNote,     setNewSuppNote]     = useState("");
+
+  // Media help request
+  const [mediaReqSent,    setMediaReqSent]    = useState(false);
+  const [mediaReqSending, setMediaReqSending] = useState(false);
+  const [mediaReqError,   setMediaReqError]   = useState<string | null>(null);
+  const [mediaReqAngle,   setMediaReqAngle]   = useState("");
+  const [mediaReqWhy,     setMediaReqWhy]     = useState("");
+  const [showMediaForm,   setShowMediaForm]   = useState(false);
+  const [mediaReqCopied,  setMediaReqCopied]  = useState(false);
+
+  // ── Load case ────────────────────────────────────────────────────────────────
 
   useEffect(() => {
     if (!hasHydrated) return;
-
     const fetchCase = async () => {
       setLoading(true);
       setError(null);
       setAccessDenied(false);
-
       try {
         const res = await api.get<{ data: CaseData }>(`/sponsorships/${params.id}/detail`);
         const rawJson = res.data as { data?: CaseData } & CaseData;
         const data: CaseData = rawJson.data ?? rawJson;
 
-        // Draft: only the owner can view
         if (data.status === "draft" && (!user || user.id !== data.owner_user_id)) {
-          setAccessDenied(true);
-          return;
+          setAccessDenied(true); return;
         }
-
-        // Non-owner, non-admin → redirect to public page
         const userRole = (user as { id: string; role?: string } | null)?.role;
         if (user && user.id !== data.owner_user_id && userRole !== "admin" && data.status !== "draft") {
           router.replace(data.public_code ? `/sponsorships/${data.public_code}` : `/sponsorships/${data.id}`);
           return;
         }
-
         setCaseData(data);
       } catch (err) {
         const ax = err as AxiosError<{ message?: string }>;
         if (ax.response?.status === 401 || ax.response?.status === 403) {
-          setAccessDenied(true);
-          return;
+          setAccessDenied(true); return;
         }
         setError(ax.response?.data?.message ?? "Could not load this case.");
       } finally {
         setLoading(false);
       }
     };
-
     fetchCase();
   }, [hasHydrated, token, params.id, user, router]);
 
-  // Load sponsor packages
-  useEffect(() => {
-    if (!caseData) return;
-    setPkgLoading(true);
-    api.get<{ data: SponsorPackage[] }>(`/sponsorships/${caseData.id}/packages`)
-      .then((r) => { if (r.data?.data) setPackages(r.data.data); })
-      .catch(() => {})
-      .finally(() => setPkgLoading(false));
-  }, [caseData?.id]);
-
-  const addPackage = async () => {
-    if (!caseData || !newPkgName.trim()) return;
-    setPkgSaving(true);
-    setPkgError(null);
-    try {
-      const res = await api.post<{ data: SponsorPackage }>(`/sponsorships/${caseData.id}/packages`, {
-        name: newPkgName.trim(),
-        suggested_value_cents: newPkgValue ? Math.round(parseFloat(newPkgValue) * 100) : null,
-        description: newPkgDesc.trim() || null,
-        sort_order: packages.length,
-      });
-      setPackages((prev) => [...prev, res.data.data ?? (res.data as unknown as SponsorPackage)]);
-      setNewPkgName(""); setNewPkgValue(""); setNewPkgDesc("");
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setPkgError(ax.response?.data?.message ?? "Could not add package.");
-    } finally { setPkgSaving(false); }
-  };
-
-  const deletePackage = async (pkgId: string) => {
-    if (!caseData) return;
-    setPkgDeleteError(null);
-    try {
-      await api.delete(`/sponsorships/${caseData.id}/packages/${pkgId}`);
-      setPackages((prev) => prev.filter((p) => p.id !== pkgId));
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setPkgDeleteError(ax.response?.data?.message ?? "Could not remove package.");
-    }
-  };
-
-  // Recognition tiers
-  const [tiers,           setTiers]           = useState<RecognitionTier[]>([]);
-  const [tierLoading,     setTierLoading]     = useState(false);
-  const [tierSaving,      setTierSaving]      = useState(false);
-  const [tierError,       setTierError]       = useState<string | null>(null);
-  const [tierDeleteError, setTierDeleteError] = useState<string | null>(null); // Bug 3
-  const [newTierTitle,    setNewTierTitle]    = useState("");
-  const [newTierMin,      setNewTierMin]      = useState("");
-  const [newTierDesc,     setNewTierDesc]     = useState("");
-  const [newTierQty,      setNewTierQty]      = useState("");
-
-  useEffect(() => {
-    if (!caseData) return;
-    setTierLoading(true);
-    api.get<{ data: RecognitionTier[] }>(`/sponsorships/${caseData.id}/tiers`)
-      .then((r) => { if (r.data?.data) setTiers(r.data.data); })
-      .catch(() => {})
-      .finally(() => setTierLoading(false));
-  }, [caseData?.id]);
-
-  const addTier = async () => {
-    if (!caseData || !newTierTitle.trim() || !newTierMin) return;
-    setTierSaving(true); setTierError(null);
-    try {
-      const res = await api.post<{ data: RecognitionTier }>(`/sponsorships/${caseData.id}/tiers`, {
-        title: newTierTitle.trim(),
-        min_value_cents: Math.round(parseFloat(newTierMin) * 100),
-        description: newTierDesc.trim() || null,
-        quantity_limit: newTierQty ? parseInt(newTierQty) : null,
-      });
-      setTiers((prev) => [...prev, res.data.data ?? (res.data as unknown as RecognitionTier)]);
-      setNewTierTitle(""); setNewTierMin(""); setNewTierDesc(""); setNewTierQty("");
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setTierError(ax.response?.data?.message ?? "Could not add tier.");
-    } finally { setTierSaving(false); }
-  };
-
-  const deleteTier = async (tierId: string) => {
-    if (!caseData) return;
-    setTierDeleteError(null);
-    try {
-      await api.delete(`/sponsorships/${caseData.id}/tiers/${tierId}`);
-      setTiers((prev) => prev.filter((t) => t.id !== tierId));
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setTierDeleteError(ax.response?.data?.message ?? "Could not remove tier.");
-    }
-  };
-
-  // Promised supporters
-  const [supporters,      setLocalSupporters] = useState<PromisedSupporter[]>([]);
-  const [suppLoading,     setSuppLoading]     = useState(false);
-  const [suppSaving,      setSuppSaving]      = useState(false);
-  const [suppError,       setSuppError]       = useState<string | null>(null);
-  const [suppDeleteError, setSuppDeleteError] = useState<string | null>(null); // Bug 3
-  const [newSuppName,     setNewSuppName]     = useState("");
-  const [newSuppWhatsapp, setNewSuppWhatsapp] = useState("");
-  const [newSuppNote,     setNewSuppNote]     = useState("");
-
+  // Load promised supporters
   useEffect(() => {
     if (!caseData) return;
     setSuppLoading(true);
@@ -409,6 +470,15 @@ export default function OwnerCaseDetailPage() {
       .catch(() => {})
       .finally(() => setSuppLoading(false));
   }, [caseData?.id]);
+
+  // Load draft report
+  useEffect(() => {
+    if (!caseData || reportLoaded) return;
+    setReportLoaded(true);
+    api.get<{ data: DraftReport }>(`/sponsorships/${caseData.id}/report/draft`)
+      .then((r) => { if (r.data?.data) setReport(r.data.data); })
+      .catch(() => {});
+  }, [caseData, reportLoaded]);
 
   const addSupporter = async () => {
     if (!caseData || !newSuppName.trim()) return;
@@ -437,15 +507,6 @@ export default function OwnerCaseDetailPage() {
     }
   };
 
-  // Media help request
-  const [mediaReqSent,    setMediaReqSent]    = useState(false);
-  const [mediaReqSending, setMediaReqSending] = useState(false);
-  const [mediaReqError,   setMediaReqError]   = useState<string | null>(null);
-  const [mediaReqAngle,   setMediaReqAngle]   = useState("");
-  const [mediaReqWhy,     setMediaReqWhy]     = useState("");
-  const [showMediaForm,   setShowMediaForm]   = useState(false);
-  const [mediaReqCopied,  setMediaReqCopied]  = useState(false);
-
   const sendMediaRequest = async () => {
     if (!caseData || !mediaReqAngle.trim()) return;
     setMediaReqSending(true); setMediaReqError(null);
@@ -460,37 +521,16 @@ export default function OwnerCaseDetailPage() {
     } finally { setMediaReqSending(false); }
   };
 
-  const pressPitchTemplate = caseData ? `PRESS PITCH — ${caseData.title}
-
-Sport: ${caseData.sport}
-Province: ${caseData.province ?? "Zimbabwe"}
-
-The story:
-${caseData.story_short ?? "[Short description of the case]"}
-
-Why now:
-${mediaReqWhy || "[Add why this story is timely]"}
-
-For more information or to arrange an interview, please contact:
-GrassRoots Sports — grassrootssports.live` : "";
-
-  // Load draft report
-  useEffect(() => {
-    if (!caseData || reportLoaded) return;
-    setReportLoaded(true);
-    api.get<{ data: DraftReport }>(`/sponsorships/${caseData.id}/report/draft`)
-      .then((r) => { if (r.data?.data) setReport(r.data.data); })
-      .catch(() => {});
-  }, [caseData, reportLoaded]);
+  const pressPitchTemplate = caseData
+    ? `PRESS PITCH — ${caseData.title}\n\nSport: ${caseData.sport}\nProvince: ${caseData.province ?? "Zimbabwe"}\n\nThe story:\n${caseData.story_short ?? "[Short description of the case]"}\n\nWhy now:\n${mediaReqWhy || "[Add why this story is timely]"}\n\nFor more information or to arrange an interview, please contact:\nGrassRoots Sports — grassrootssports.live`
+    : "";
 
   const flagReport = async () => {
     if (!caseData) return;
     setFlagSubmitting(true);
     try {
       await api.post(`/sponsorships/${caseData.id}/report/flag`, { flag_note: flagNote.trim() });
-      setFlagSuccess(true);
-      setShowFlagForm(false);
-      setFlagNote("");
+      setFlagSuccess(true); setShowFlagForm(false); setFlagNote("");
       setReport((prev) => prev ? { ...prev, status: "flagged" } : prev);
     } catch { /* silent */ } finally {
       setFlagSubmitting(false);
@@ -499,21 +539,18 @@ GrassRoots Sports — grassrootssports.live` : "";
 
   const requestVouch = async () => {
     if (!caseData) return;
-    setVouchSubmitting(true);
-    setVouchError(null);
+    setVouchSubmitting(true); setVouchError(null);
     try {
-      const body = vouchMode === "platform"
-        ? { voucher_user_id: vouchUserId, voucher_role: vouchRole }
-        : { invite_whatsapp: vouchWhatsapp, voucher_role: vouchRole };
-
-      const res = await api.post<{ data: VouchRecord }>(`/sponsorships/${caseData.id}/vouch/request`, body);
+      const res = await api.post<{ data: VouchRecord }>(`/sponsorships/${caseData.id}/vouch/request`, {
+        voucher_user_id: vouchUserId,
+        voucher_role:    vouchRole,
+      });
       const newVouch: VouchRecord = res.data.data ?? (res.data as unknown as VouchRecord);
       setCaseData((prev) =>
         prev ? { ...prev, vouches: [...prev.vouches, newVouch], status: prev.status === "draft" ? "pending_vouch" : prev.status } : prev
       );
-      setVouchSuccess(true);
-      setShowVouchForm(false);
-      setVouchUserId(""); setVouchWhatsapp(""); setVouchRole("");
+      setVouchSuccess(true); setShowVouchForm(false);
+      setVouchUserId(""); setVouchRole("");
     } catch (err) {
       const ax = err as AxiosError<{ message?: string }>;
       setVouchError(ax.response?.data?.message ?? "Could not send vouch request.");
@@ -522,11 +559,17 @@ GrassRoots Sports — grassrootssports.live` : "";
     }
   };
 
-  // ── Early returns ──────────────────────────────────────────────────────────
+  const scrollToVouch = () => {
+    document.getElementById("vouch")?.scrollIntoView({ behavior: "smooth" });
+    setShowVouchForm(true);
+    setVouchSuccess(false);
+    setVouchError(null);
+  };
+
+  // ── Early returns ────────────────────────────────────────────────────────────
 
   if (!hasHydrated) return null;
 
-  // Bug 2: redirect unauthenticated users
   if (!user) {
     router.replace(`/login?next=/account/cases/${params.id}`);
     return null;
@@ -545,9 +588,13 @@ GrassRoots Sports — grassrootssports.live` : "";
         </div>
         <div className="mx-auto max-w-2xl px-4 py-12 text-center">
           <AlertCircle size={40} className="mx-auto mb-3 text-gray-400" />
-          <p className="font-semibold text-gray-700 mb-2">Sign in as the owner to view this draft</p>
-          <p className="text-sm text-gray-500 mb-6">This case is not yet public. Only the case owner can view it.</p>
-          <Link href={`/login?next=/account/cases/${params.id}`} className="inline-block rounded-lg px-5 py-2 text-sm font-semibold text-white" style={{ backgroundColor: "#1a5c2a" }}>
+          <p className="mb-2 font-semibold text-gray-700">Sign in as the owner to view this draft</p>
+          <p className="mb-6 text-sm text-gray-500">This case is not yet public. Only the case owner can view it.</p>
+          <Link
+            href={`/login?next=/account/cases/${params.id}`}
+            className="inline-block rounded-lg px-5 py-2 text-sm font-semibold text-white"
+            style={{ backgroundColor: "#1a5c2a" }}
+          >
             Sign In
           </Link>
         </div>
@@ -560,12 +607,14 @@ GrassRoots Sports — grassrootssports.live` : "";
       <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
         <div className="sticky top-0 z-10 border-b border-gray-200 bg-white px-4 py-4">
           <div className="mx-auto flex max-w-2xl items-center gap-3">
-            <button onClick={() => router.back()} className="text-gray-500 hover:text-gray-900"><ArrowLeft size={20} /></button>
+            <button onClick={() => router.back()} className="text-gray-500 hover:text-gray-900">
+              <ArrowLeft size={20} />
+            </button>
             <h1 className="text-lg font-bold text-gray-900">My Case</h1>
           </div>
         </div>
-        <div className="mx-auto max-w-2xl px-4 py-6 space-y-4">
-          {[1, 2, 3].map((n) => <div key={n} className="h-28 rounded-2xl bg-white animate-pulse" />)}
+        <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
+          {[1, 2, 3].map((n) => <div key={n} className="h-28 animate-pulse rounded-2xl bg-white" />)}
         </div>
       </div>
     );
@@ -576,7 +625,9 @@ GrassRoots Sports — grassrootssports.live` : "";
       <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
         <div className="sticky top-0 z-10 border-b border-gray-200 bg-white px-4 py-4">
           <div className="mx-auto flex max-w-2xl items-center gap-3">
-            <button onClick={() => router.back()} className="text-gray-500 hover:text-gray-900"><ArrowLeft size={20} /></button>
+            <button onClick={() => router.back()} className="text-gray-500 hover:text-gray-900">
+              <ArrowLeft size={20} />
+            </button>
             <h1 className="text-lg font-bold text-gray-900">My Case</h1>
           </div>
         </div>
@@ -589,14 +640,11 @@ GrassRoots Sports — grassrootssports.live` : "";
     );
   }
 
-  // Bug 2: gate owner controls — user and caseData are both non-null here
   const isOwner        = user.id === caseData.owner_user_id;
   const isAdmin        = (user as { id: string; role?: string }).role === "admin";
   const isOwnerOrAdmin = isOwner || isAdmin;
-
-  // VouchPanel: only for draft/pending_vouch AND owner/admin; rejected hides it
-  const needsVouch = isOwnerOrAdmin &&
-    (caseData.status === "draft" || caseData.status === "pending_vouch");
+  const needsVouch     = isOwnerOrAdmin && (caseData.status === "draft" || caseData.status === "pending_vouch");
+  const isLive         = caseData.status === "live";
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
@@ -607,101 +655,104 @@ GrassRoots Sports — grassrootssports.live` : "";
             <ArrowLeft size={20} />
           </Link>
           <div className="min-w-0 flex-1">
-            <h1 className="text-base font-bold text-gray-900 truncate">{caseData.title}</h1>
-            <p className="text-xs text-gray-500 capitalize">{caseData.sport} · {caseData.category}</p>
+            <h1 className="truncate text-base font-bold text-gray-900">{caseData.title}</h1>
+            <p className="text-xs capitalize text-gray-500">{caseData.sport} · {caseData.category}</p>
           </div>
-          {caseData.status === "draft" && (
-            <Link
-              href={`/sponsorships/new?case=${caseData.id}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1a5c2a] px-3 py-1.5 text-xs font-semibold text-[#1a5c2a] hover:bg-[#f0fdf4]"
-            >
-              Continue editing
-            </Link>
-          )}
-          {caseData.status === "live" && caseData.public_code && (
-            <Link
-              href={`/sponsorships/${caseData.public_code}`}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white"
-              style={{ backgroundColor: "#1a5c2a" }}
-            >
-              <Eye size={13} />
-              Public Page
-            </Link>
-          )}
+          <span className={`flex-shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_COLOUR[caseData.status] ?? "bg-gray-100 text-gray-700"}`}>
+            {STATUS_LABEL[caseData.status] ?? caseData.status}
+          </span>
         </div>
       </div>
 
-      <div className="mx-auto max-w-2xl px-4 py-6 space-y-4">
+      <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
+
         {submitted && (
           <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
             Your case has been submitted! Check your progress below.
           </div>
         )}
 
-        {/* Bug 7: show checklist for draft, pending_vouch, and in_review */}
-        {(caseData.status === "draft" || caseData.status === "pending_vouch" || caseData.status === "in_review") && token && (
+        {/* 1 — Progress tracker */}
+        <div className="rounded-2xl border border-gray-200 bg-white p-5">
+          <ProgressTracker status={caseData.status} vouched={caseData.vouched} />
+        </div>
+
+        {/* 2 — Next step card */}
+        {isOwnerOrAdmin && (
+          <NextStepCard caseData={caseData} onScrollToVouch={scrollToVouch} />
+        )}
+
+        {/* 3 — Eligibility checklist */}
+        {isOwnerOrAdmin && ["draft", "pending_vouch", "in_review"].includes(caseData.status) && token && (
           <EligibilityChecklist caseId={caseData.id} token={token} />
         )}
 
-        {/* Case summary card */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5">
-          <div className="flex items-start gap-3">
-            {caseData.cover_image_url ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={caseData.cover_image_url} alt={caseData.title} className="w-14 h-14 rounded-xl object-cover flex-shrink-0" />
-            ) : (
-              <div className="w-14 h-14 rounded-xl flex-shrink-0 flex items-center justify-center text-white text-xl font-bold" style={{ backgroundColor: "#1a5c2a" }}>
-                {/* Bug 8: safe avatar initial */}
-                {caseData.title.charAt(0).toUpperCase() || "?"}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <h2 className="font-semibold text-gray-900 text-sm">{caseData.title}</h2>
-              {caseData.story_short && (
-                <p className="text-xs text-gray-500 mt-1 line-clamp-2">{caseData.story_short}</p>
-              )}
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                {caseData.target_cents != null && (
-                  <span>Target: ${(caseData.target_cents / 100).toLocaleString("en-US")}</span>
-                )}
-                {caseData.deadline_at && (
-                  <span>· Deadline: {new Date(caseData.deadline_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        {/* 4 — Case summary (read-only, edit via wizard) */}
+        {isOwnerOrAdmin && (
+          <CaseSummaryCard caseData={caseData} />
+        )}
 
-        {/* Share your case */}
-        {caseData.public_code && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <h2 className="font-semibold text-gray-900 text-sm mb-3">Share your case</h2>
-            <p className="text-xs text-gray-500 mb-3 font-mono break-all select-all">
+        {/* 5 — Vouch panel */}
+        {needsVouch && (
+          <div id="vouch">
+            <VouchPanel
+              caseId={caseData.id}
+              caseStatus={caseData.status}
+              vouches={caseData.vouches}
+              token={token}
+              base={BASE}
+              showVouchForm={showVouchForm}
+              setShowVouchForm={setShowVouchForm}
+              eligibleCoaches={eligibleCoaches}
+              setEligibleCoaches={setEligibleCoaches}
+              eligibleLoading={eligibleLoading}
+              setEligibleLoading={setEligibleLoading}
+              vouchUserId={vouchUserId}
+              setVouchUserId={setVouchUserId}
+              vouchRole={vouchRole}
+              setVouchRole={setVouchRole}
+              vouchSubmitting={vouchSubmitting}
+              vouchError={vouchError}
+              setVouchError={setVouchError}
+              vouchSuccess={vouchSuccess}
+              onOpenForm={() => { setShowVouchForm(true); setVouchSuccess(false); setVouchError(null); }}
+              requestVouch={requestVouch}
+            />
+          </div>
+        )}
+
+        {/* 6 — Share kit */}
+        {caseData.public_code && isOwnerOrAdmin && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <h2 className="mb-3 text-sm font-semibold text-gray-900">Share your case</h2>
+            <p className="mb-3 select-all break-all font-mono text-xs text-gray-500">
               https://www.grassrootssports.live/sponsorships/{caseData.public_code}
             </p>
             {caseData.status !== "live" && (
-              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
-                Only you can open this link until GRS publishes your case. Others will see an error.
+              <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                Only you can open this link until GRS publishes your case.
               </p>
             )}
             <div className="flex gap-2">
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(`https://www.grassrootssports.live/sponsorships/${caseData.public_code}`).then(() => {
+                  navigator.clipboard.writeText(
+                    `https://www.grassrootssports.live/sponsorships/${caseData.public_code}`
+                  ).then(() => {
                     setShareCopied(true);
                     setTimeout(() => setShareCopied(false), 2000);
                   });
                 }}
-                className="flex-1 border border-[#1a5c2a] text-[#1a5c2a] text-xs font-semibold py-2 rounded-xl hover:bg-[#1a5c2a]/5 transition-colors"
+                className="flex-1 rounded-xl border border-[#1a5c2a] py-2 text-xs font-semibold text-[#1a5c2a] transition-colors hover:bg-[#1a5c2a]/5"
               >
-                {shareCopied ? "Copied!" : "Copy case link"}
+                {shareCopied ? "Copied!" : "Copy link"}
               </button>
-              {caseData.status === "live" && (
+              {isLive && (
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(`Support ${caseData.owner_name ?? "this athlete"} — ${caseData.title}\n\nhttps://www.grassrootssports.live/sponsorships/${caseData.public_code}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 bg-[#25D366] text-white text-xs font-semibold py-2 rounded-xl hover:bg-[#1ebe5d] transition-colors text-center"
+                  className="flex-1 rounded-xl bg-[#25D366] py-2 text-center text-xs font-semibold text-white transition-colors hover:bg-[#1ebe5d]"
                 >
                   Share on WhatsApp
                 </a>
@@ -710,76 +761,57 @@ GrassRoots Sports — grassrootssports.live` : "";
           </div>
         )}
 
-        <NeedsManager caseId={caseData.id} token={token ?? ""} isLive={caseData.status === "live"} />
-
-        <ProgressChecklist caseData={caseData} />
-
-        {(caseData.status === "draft" || caseData.status === "pending_vouch") && <StrongCaseTip />}
-
-        {/* VouchPanel — owner/admin only, draft/pending_vouch only; rejected hides it */}
-        {needsVouch && (
-          <div id="vouch">
-          <VouchPanel
-            caseId={caseData.id}
-            caseStatus={caseData.status}
-            vouches={caseData.vouches}
-            token={token}
-            base={BASE}
-            showVouchForm={showVouchForm}
-            setShowVouchForm={setShowVouchForm}
-            eligibleCoaches={eligibleCoaches}
-            setEligibleCoaches={setEligibleCoaches}
-            eligibleLoading={eligibleLoading}
-            setEligibleLoading={setEligibleLoading}
-            vouchUserId={vouchUserId}
-            setVouchUserId={setVouchUserId}
-            vouchRole={vouchRole}
-            setVouchRole={setVouchRole}
-            vouchSubmitting={vouchSubmitting}
-            vouchError={vouchError}
-            setVouchError={setVouchError}
-            vouchSuccess={vouchSuccess}
-            onOpenForm={() => { setShowVouchForm(true); setVouchSuccess(false); setVouchError(null); }}
-            requestVouch={requestVouch}
-          />
-          </div>
-        )}
-
-        {/* THUTO/Amara report */}
+        {/* 7 — THUTO / Amara report */}
         {report && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <div className="flex items-start justify-between gap-3 mb-3">
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <div className="mb-3 flex items-start justify-between gap-3">
               <div>
-                <h2 className="font-semibold text-gray-900 text-sm">
+                <h2 className="text-sm font-semibold text-gray-900">
                   {report.writer === "amara" ? "Amara" : "THUTO"} Assessment
-                  {report.status === "draft" && <span className="ml-2 text-xs font-normal text-gray-400">(draft — not public yet)</span>}
+                  {report.status === "draft"   && <span className="ml-2 text-xs font-normal text-gray-400">(draft — not public yet)</span>}
                   {report.status === "flagged" && <span className="ml-2 text-xs font-semibold text-red-600">Flagged for review</span>}
                 </h2>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="mt-0.5 text-xs text-gray-400">
                   Generated {new Date(report.generated_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.
                   Admin must approve before it appears on your public page.
                 </p>
               </div>
               {report.level_band && (
-                <span className="flex-shrink-0 text-xs font-semibold bg-[#1a5c2a]/10 text-[#1a5c2a] px-2.5 py-1 rounded-full capitalize">
+                <span className="flex-shrink-0 rounded-full bg-[#1a5c2a]/10 px-2.5 py-1 text-xs font-semibold capitalize text-[#1a5c2a]">
                   {report.level_band}
                 </span>
               )}
             </div>
-            <p className="text-sm text-gray-700 leading-relaxed mb-4">{report.public_summary}</p>
+            <p className="mb-4 text-sm leading-relaxed text-gray-700">{report.public_summary}</p>
             {report.status !== "flagged" && !flagSuccess && (
               <div className="border-t border-gray-100 pt-3">
                 {!showFlagForm ? (
-                  <button onClick={() => setShowFlagForm(true)} className="text-xs text-gray-500 hover:text-red-600 transition-colors">
-                    Something wrong? Flag this report for review →
+                  <button onClick={() => setShowFlagForm(true)} className="text-xs text-gray-500 transition-colors hover:text-red-600">
+                    Something wrong? Flag this report →
                   </button>
                 ) : (
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-gray-700 block">What needs to be corrected?</label>
-                    <textarea value={flagNote} onChange={(e) => setFlagNote(e.target.value)} maxLength={500} rows={3} placeholder="Describe the issue…" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    <label className="block text-xs font-medium text-gray-700">What needs to be corrected?</label>
+                    <textarea
+                      value={flagNote}
+                      onChange={(e) => setFlagNote(e.target.value)}
+                      maxLength={500}
+                      rows={3}
+                      placeholder="Describe the issue…"
+                      className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                    />
                     <div className="flex gap-2">
-                      <button onClick={() => { setShowFlagForm(false); setFlagNote(""); }} className="flex-1 border border-gray-300 text-gray-600 text-xs font-medium py-1.5 rounded-lg hover:bg-gray-50">Cancel</button>
-                      <button onClick={flagReport} disabled={flagSubmitting || flagNote.trim().length < 10} className="flex-1 bg-red-600 text-white text-xs font-semibold py-1.5 rounded-lg hover:bg-red-700 disabled:opacity-60">
+                      <button
+                        onClick={() => { setShowFlagForm(false); setFlagNote(""); }}
+                        className="flex-1 rounded-lg border border-gray-300 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={flagReport}
+                        disabled={flagSubmitting || flagNote.trim().length < 10}
+                        className="flex-1 rounded-lg bg-red-600 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                      >
                         {flagSubmitting ? "Sending…" : "Flag for review"}
                       </button>
                     </div>
@@ -788,235 +820,23 @@ GrassRoots Sports — grassrootssports.live` : "";
               </div>
             )}
             {(flagSuccess || report.status === "flagged") && (
-              <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
                 Flagged — GRS admin will review and regenerate this report.
               </p>
             )}
           </div>
         )}
 
-        <MediaManager caseId={params.id} token={token} isTeam={caseData.beneficiary_type === "team"} />
-
-        {/* Sponsor packages — owner/admin only */}
+        {/* 8 — Introduction settings */}
         {isOwnerOrAdmin && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <h2 className="font-semibold text-gray-900 text-sm">Sponsor Packages</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Up to 3 packages sponsors can choose when connecting. Selecting one pre-fills their offer amount.</p>
-              </div>
-            </div>
-            {pkgLoading ? (
-              <p className="text-xs text-gray-400">Loading…</p>
-            ) : (
-              <div className="space-y-2 mb-4">
-                {packages.map((pkg) => (
-                  <div key={pkg.id} className="flex items-start justify-between gap-3 border border-gray-100 rounded-xl px-3 py-2.5 bg-gray-50">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-900 truncate">{pkg.name}</p>
-                      {pkg.suggested_value_cents != null && <p className="text-xs text-[#1a5c2a] font-medium mt-0.5">Suggested: ${(pkg.suggested_value_cents / 100).toFixed(0)}</p>}
-                      {pkg.description && <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{pkg.description}</p>}
-                    </div>
-                    <button onClick={() => deletePackage(pkg.id)} className="text-xs text-red-500 hover:text-red-700 shrink-0 mt-0.5" aria-label="Remove package">Remove</button>
-                  </div>
-                ))}
-                {packages.length === 0 && <p className="text-xs text-gray-400 italic">No packages yet. Add one below.</p>}
-              </div>
-            )}
-            {pkgDeleteError && <p className="text-xs text-red-600 mb-2">{pkgDeleteError}</p>}
-            {packages.length < 3 && (
-              <div className="border border-dashed border-gray-300 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-medium text-gray-700">Add a package</p>
-                <input type="text" value={newPkgName} onChange={(e) => setNewPkgName(e.target.value)} placeholder="Name (e.g. Kit Sponsor)" maxLength={100} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                <input type="number" value={newPkgValue} onChange={(e) => setNewPkgValue(e.target.value)} placeholder="Suggested amount in USD (optional)" min="1" step="1" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                <textarea value={newPkgDesc} onChange={(e) => setNewPkgDesc(e.target.value)} placeholder="What the sponsor receives (optional)" maxLength={300} rows={2} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
-                {pkgError && <p className="text-xs text-red-600">{pkgError}</p>}
-                <button onClick={addPackage} disabled={pkgSaving || !newPkgName.trim()} className="w-full bg-[#1a5c2a] text-white text-xs font-semibold py-2 rounded-xl hover:bg-[#145222] disabled:opacity-50 transition-colors">
-                  {pkgSaving ? "Adding…" : "Add Package"}
-                </button>
-                <p className="text-xs text-gray-400">Ideas: Community Supporter ($25–50), Team Partner ($100–250), Kit Sponsor ($500+)</p>
-              </div>
-            )}
-            {packages.length >= 3 && <p className="text-xs text-gray-500 italic">Maximum 3 packages reached. Remove one to add another.</p>}
-          </div>
-        )}
-
-        {/* Recognition tiers — owner/admin only */}
-        {isOwnerOrAdmin && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <div className="mb-3">
-              <h2 className="font-semibold text-gray-900 text-sm">Recognition Tiers</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Define what sponsors receive based on support level. Shown publicly on the case page.</p>
-            </div>
-            {tierLoading ? (
-              <p className="text-xs text-gray-400">Loading…</p>
-            ) : (
-              <div className="space-y-2 mb-4">
-                {tiers.map((tier) => (
-                  <div key={tier.id} className="flex items-start justify-between gap-3 border border-gray-100 rounded-xl px-3 py-2.5 bg-gray-50">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium text-gray-900">{tier.title}</p>
-                        <span className="text-xs font-medium text-[#1a5c2a]">${(tier.min_value_cents / 100).toFixed(0)}+</span>
-                      </div>
-                      {tier.description && <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{tier.description}</p>}
-                      <p className="text-xs text-gray-400 mt-0.5">
-                        {tier.quantity_limit != null ? `${tier.claimed_count}/${tier.quantity_limit} claimed` : "Unlimited"}
-                      </p>
-                    </div>
-                    <button onClick={() => deleteTier(tier.id)} className="text-xs text-red-500 hover:text-red-700 shrink-0 mt-0.5">Remove</button>
-                  </div>
-                ))}
-                {tiers.length === 0 && <p className="text-xs text-gray-400 italic">No tiers yet.</p>}
-              </div>
-            )}
-            {tierDeleteError && <p className="text-xs text-red-600 mb-2">{tierDeleteError}</p>}
-            <div className="border border-dashed border-gray-300 rounded-xl p-3 space-y-2">
-              <p className="text-xs font-medium text-gray-700">Add a tier</p>
-              <input type="text" value={newTierTitle} onChange={(e) => setNewTierTitle(e.target.value)} placeholder="Title (e.g. Community Supporter)" maxLength={100} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-              <input type="number" value={newTierMin} onChange={(e) => setNewTierMin(e.target.value)} placeholder="Minimum support level in USD" min="1" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-              <textarea value={newTierDesc} onChange={(e) => setNewTierDesc(e.target.value)} placeholder="What the sponsor receives (optional)" maxLength={300} rows={2} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
-              <input type="number" value={newTierQty} onChange={(e) => setNewTierQty(e.target.value)} placeholder="Quantity limit (blank = unlimited)" min="1" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-              {tierError && <p className="text-xs text-red-600">{tierError}</p>}
-              <button onClick={addTier} disabled={tierSaving || !newTierTitle.trim() || !newTierMin} className="w-full bg-[#1a5c2a] text-white text-xs font-semibold py-2 rounded-xl hover:bg-[#145222] disabled:opacity-50 transition-colors">
-                {tierSaving ? "Adding…" : "Add Tier"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Promised supporters — owner/admin only */}
-        {isOwnerOrAdmin && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <div className="mb-3">
-              <h2 className="font-semibold text-gray-900 text-sm">Promised Supporters</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Log people who have verbally committed. When the case goes live, one-tap WhatsApp links appear.</p>
-            </div>
-            {suppLoading ? (
-              <p className="text-xs text-gray-400">Loading…</p>
-            ) : (
-              <div className="space-y-2 mb-4">
-                {supporters.map((s) => (
-                  <div key={s.id} className="flex items-start justify-between gap-3 border border-gray-100 rounded-xl px-3 py-2.5 bg-gray-50">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-900">{s.name}</p>
-                      {s.whatsapp && <p className="text-xs text-gray-400">{s.whatsapp}</p>}
-                      {s.note && <p className="text-xs text-gray-500 truncate">{s.note}</p>}
-                      <span className={`inline-block mt-0.5 text-xs px-1.5 py-0.5 rounded-full font-medium ${s.status === "connected" ? "bg-green-100 text-green-700" : s.status === "messaged" ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{s.status}</span>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      {s.wame_link && (
-                        <a href={s.wame_link} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-green-700 hover:underline">WhatsApp →</a>
-                      )}
-                      <button onClick={() => deleteSupporter(s.id)} className="text-xs text-red-500 hover:text-red-700">Remove</button>
-                    </div>
-                  </div>
-                ))}
-                {supporters.length === 0 && <p className="text-xs text-gray-400 italic">No promised supporters yet.</p>}
-              </div>
-            )}
-            {suppDeleteError && <p className="text-xs text-red-600 mb-2">{suppDeleteError}</p>}
-            <div className="border border-dashed border-gray-300 rounded-xl p-3 space-y-2">
-              <p className="text-xs font-medium text-gray-700">Add a supporter</p>
-              <input type="text" value={newSuppName} onChange={(e) => setNewSuppName(e.target.value)} placeholder="Name" maxLength={100} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-              <input type="text" value={newSuppWhatsapp} onChange={(e) => setNewSuppWhatsapp(e.target.value)} placeholder="WhatsApp number (optional)" maxLength={30} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-              <input type="text" value={newSuppNote} onChange={(e) => setNewSuppNote(e.target.value)} placeholder="Note (optional)" maxLength={200} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-              {suppError && <p className="text-xs text-red-600">{suppError}</p>}
-              <button onClick={addSupporter} disabled={suppSaving || !newSuppName.trim()} className="w-full bg-[#1a5c2a] text-white text-xs font-semibold py-2 rounded-xl hover:bg-[#145222] disabled:opacity-50 transition-colors">
-                {suppSaving ? "Adding…" : "Add Supporter"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Ask GRS for media help — live + owner/admin only */}
-        {caseData.status === "live" && isOwnerOrAdmin && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <div className="flex items-start justify-between gap-3 mb-2">
-              <div>
-                <h2 className="font-semibold text-gray-900 text-sm">Ask GRS for Media Help</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Request coverage — GRS will reach out to journalists and community media on your behalf.</p>
-              </div>
-              {!showMediaForm && !mediaReqSent && (
-                <button onClick={() => setShowMediaForm(true)} className="text-xs font-medium text-[#1a5c2a] hover:underline shrink-0">Request →</button>
-              )}
-            </div>
-            {mediaReqSent && <p className="text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2">Request sent! GRS will review and follow up.</p>}
-            {showMediaForm && !mediaReqSent && (
-              <div className="space-y-2 mt-2">
-                <textarea value={mediaReqAngle} onChange={(e) => setMediaReqAngle(e.target.value)} placeholder="Describe the story angle (what makes this case newsworthy?)" rows={3} maxLength={2000} className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
-                <textarea value={mediaReqWhy} onChange={(e) => setMediaReqWhy(e.target.value)} placeholder="Why now? (optional — upcoming event, deadline, etc.)" rows={2} maxLength={1000} className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
-                <div className="border border-gray-200 rounded-xl p-3 bg-gray-50">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-xs font-medium text-gray-700">Copyable press pitch</p>
-                    <button onClick={() => { navigator.clipboard.writeText(pressPitchTemplate); setMediaReqCopied(true); setTimeout(() => setMediaReqCopied(false), 2000); }} className="text-xs text-[#1a5c2a] hover:underline font-medium">
-                      {mediaReqCopied ? "Copied!" : "Copy"}
-                    </button>
-                  </div>
-                  <pre className="text-xs text-gray-500 whitespace-pre-wrap leading-relaxed">{pressPitchTemplate}</pre>
-                </div>
-                {mediaReqError && <p className="text-xs text-red-600">{mediaReqError}</p>}
-                <div className="flex gap-2">
-                  <button onClick={() => { setShowMediaForm(false); setMediaReqAngle(""); setMediaReqWhy(""); }} className="flex-1 border border-gray-300 text-gray-600 text-xs font-medium py-1.5 rounded-lg hover:bg-gray-50">Cancel</button>
-                  <button onClick={sendMediaRequest} disabled={mediaReqSending || mediaReqAngle.trim().length < 10} className="flex-1 bg-[#1a5c2a] text-white text-xs font-semibold py-1.5 rounded-lg hover:bg-[#145222] disabled:opacity-50">
-                    {mediaReqSending ? "Sending…" : "Send Request"}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Update composer — live + owner/admin only */}
-        {caseData.status === "live" && isOwnerOrAdmin && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <h2 className="font-semibold text-gray-900 text-sm mb-3">Post an Update</h2>
-            <div className="flex flex-wrap gap-1.5 mb-3">
-              {UPDATE_TEMPLATES.map((t) => (
-                <button key={t.label} onClick={() => setUpdateText(t.text)} className="text-xs px-2.5 py-1 rounded-full border border-[#1a5c2a]/30 text-[#1a5c2a] hover:bg-[#1a5c2a]/5 transition-colors">
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <textarea value={updateText} onChange={(e) => setUpdateText(e.target.value)} placeholder="Share a progress update with your sponsors…" rows={4} maxLength={1000} className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
-            {/* Bug 5: show error on failure */}
-            {updateError && <p className="text-xs text-red-600 mt-1">{updateError}</p>}
-            <div className="flex gap-2 mt-2">
-              <button onClick={copyUpdateForWhatsApp} disabled={!updateText.trim()} className="flex-1 border border-[#1a5c2a] text-[#1a5c2a] text-xs font-semibold py-2 rounded-xl hover:bg-[#1a5c2a]/5 disabled:opacity-40 transition-colors">
-                {updateCopied ? "Copied!" : "Copy for WhatsApp"}
-              </button>
-              <button onClick={postUpdate} disabled={updatePosting || !updateText.trim()} className="flex-1 bg-[#1a5c2a] text-white text-xs font-semibold py-2 rounded-xl hover:bg-[#145222] disabled:opacity-50 transition-colors">
-                {updatePosting ? "Posting…" : updatePosted ? "Posted!" : "Post Update"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Contribution reporter + proof updates — live + owner/admin only */}
-        {caseData.status === "live" && token && isOwnerOrAdmin && (
-          <>
-            <ContributionReporter caseId={caseData.id} token={token} needItems={[]} onContributionAdded={() => setShowProofPrompt(true)} />
-            {showProofPrompt && (
-              <div className="bg-emerald-50 border border-emerald-300 rounded-2xl px-4 py-3 text-sm text-emerald-800">
-                <p className="font-semibold mb-1">Support recorded — post proof now</p>
-                <p className="text-xs text-emerald-700">Share a photo or receipt so sponsors and the public can see the support arrived.</p>
-              </div>
-            )}
-            <ProofUpdateForm caseId={caseData.id} token={token} needItems={[]} onProofAdded={() => setShowProofPrompt(false)} />
-          </>
-        )}
-
-        {/* Introduction settings — owner/admin only */}
-        {isOwnerOrAdmin && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <h2 className="font-semibold text-gray-900 text-sm mb-3">Introduction Settings</h2>
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex-1">
-                <p className="text-sm text-gray-700 font-medium">Auto-accept introductions</p>
-                <p className="text-xs text-gray-500 mt-0.5">When on, sponsor connection requests are accepted immediately without your review.</p>
+                <h2 className="text-sm font-semibold text-gray-900">Introduction Settings</h2>
+                <p className="mt-0.5 text-xs text-gray-500">Auto-accept sponsor connection requests without your review.</p>
                 {caseData.is_minor && caseData.auto_accept_introductions && (
                   <p className="mt-2 text-xs font-medium text-amber-700">
-                    ⚠ Minor case — consider keeping this off so you can review each sponsor before they connect.
+                    ⚠ Minor case — consider keeping this off so you can review each sponsor.
                   </p>
                 )}
               </div>
@@ -1030,18 +850,209 @@ GrassRoots Sports — grassrootssports.live` : "";
                   try {
                     await api.patch(`/sponsorships/${caseData.id}/settings`, { auto_accept_introductions: next });
                     setCaseData((prev) => prev ? { ...prev, auto_accept_introductions: next } : prev);
-                  } catch { /* silent — toggle reverts visually on next reload */ }
-                  finally {
-                    setAutoAcceptSaving(false);
-                  }
+                  } catch { /* silent */ } finally { setAutoAcceptSaving(false); }
                 }}
-                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out ${caseData.auto_accept_introductions ? "bg-[#1a5c2a]" : "bg-gray-200"} ${autoAcceptSaving ? "opacity-50 cursor-not-allowed" : ""}`}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ${caseData.auto_accept_introductions ? "bg-[#1a5c2a]" : "bg-gray-200"} ${autoAcceptSaving ? "cursor-not-allowed opacity-50" : ""}`}
               >
-                <span className={`inline-block h-5 w-5 mt-0.5 ml-0.5 transform rounded-full bg-white shadow transition-transform duration-200 ease-in-out ${caseData.auto_accept_introductions ? "translate-x-5" : "translate-x-0"}`} />
+                <span className={`mt-0.5 ml-0.5 inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${caseData.auto_accept_introductions ? "translate-x-5" : "translate-x-0"}`} />
               </button>
             </div>
           </div>
         )}
+
+        {/* 9 — Post an update (live only) */}
+        {isLive && isOwnerOrAdmin && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <h2 className="mb-3 text-sm font-semibold text-gray-900">Post an Update</h2>
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {UPDATE_TEMPLATES.map((t) => (
+                <button
+                  key={t.label}
+                  onClick={() => setUpdateText(t.text)}
+                  className="rounded-full border border-[#1a5c2a]/30 px-2.5 py-1 text-xs text-[#1a5c2a] transition-colors hover:bg-[#1a5c2a]/5"
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={updateText}
+              onChange={(e) => setUpdateText(e.target.value)}
+              placeholder="Share a progress update with your sponsors…"
+              rows={4}
+              maxLength={1000}
+              className="w-full resize-none rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+            />
+            {updateError && <p className="mt-1 text-xs text-red-600">{updateError}</p>}
+            <div className="mt-2 flex gap-2">
+              <button
+                onClick={copyUpdateForWhatsApp}
+                disabled={!updateText.trim()}
+                className="flex-1 rounded-xl border border-[#1a5c2a] py-2 text-xs font-semibold text-[#1a5c2a] transition-colors hover:bg-[#1a5c2a]/5 disabled:opacity-40"
+              >
+                {updateCopied ? "Copied!" : "Copy for WhatsApp"}
+              </button>
+              <button
+                onClick={postUpdate}
+                disabled={updatePosting || !updateText.trim()}
+                className="flex-1 rounded-xl bg-[#1a5c2a] py-2 text-xs font-semibold text-white transition-colors hover:bg-[#145222] disabled:opacity-50"
+              >
+                {updatePosting ? "Posting…" : updatePosted ? "Posted!" : "Post Update"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 10 — Contributions + proof (live only) */}
+        {isLive && token && isOwnerOrAdmin && (
+          <>
+            <ContributionReporter
+              caseId={caseData.id}
+              token={token}
+              needItems={[]}
+              onContributionAdded={() => setShowProofPrompt(true)}
+            />
+            {showProofPrompt && (
+              <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                <p className="mb-1 font-semibold">Support recorded — post proof now</p>
+                <p className="text-xs text-emerald-700">Share a photo or receipt so sponsors and the public can see the support arrived.</p>
+              </div>
+            )}
+            <ProofUpdateForm
+              caseId={caseData.id}
+              token={token}
+              needItems={[]}
+              onProofAdded={() => setShowProofPrompt(false)}
+            />
+          </>
+        )}
+
+        {/* 11 — Promised supporters */}
+        {isOwnerOrAdmin && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <div className="mb-3">
+              <h2 className="text-sm font-semibold text-gray-900">Promised Supporters</h2>
+              <p className="mt-0.5 text-xs text-gray-500">Log people who have verbally committed. When the case goes live, one-tap WhatsApp links appear.</p>
+            </div>
+            {suppLoading ? (
+              <p className="text-xs text-gray-400">Loading…</p>
+            ) : (
+              <div className="mb-4 space-y-2">
+                {supporters.map((s) => (
+                  <div key={s.id} className="flex items-start justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-900">{s.name}</p>
+                      {s.whatsapp && <p className="text-xs text-gray-400">{s.whatsapp}</p>}
+                      {s.note    && <p className="truncate text-xs text-gray-500">{s.note}</p>}
+                      <span className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-xs font-medium ${
+                        s.status === "connected" ? "bg-green-100 text-green-700"
+                        : s.status === "messaged" ? "bg-blue-50 text-blue-700"
+                        : "bg-gray-100 text-gray-600"
+                      }`}>
+                        {s.status}
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      {s.wame_link && (
+                        <a href={s.wame_link} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-green-700 hover:underline">
+                          WhatsApp →
+                        </a>
+                      )}
+                      <button onClick={() => deleteSupporter(s.id)} className="text-xs text-red-500 hover:text-red-700">Remove</button>
+                    </div>
+                  </div>
+                ))}
+                {supporters.length === 0 && <p className="text-xs italic text-gray-400">No promised supporters yet.</p>}
+              </div>
+            )}
+            {suppDeleteError && <p className="mb-2 text-xs text-red-600">{suppDeleteError}</p>}
+            <div className="space-y-2 rounded-xl border border-dashed border-gray-300 p-3">
+              <p className="text-xs font-medium text-gray-700">Add a supporter</p>
+              <input type="text" value={newSuppName} onChange={(e) => setNewSuppName(e.target.value)} placeholder="Name" maxLength={100} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+              <input type="text" value={newSuppWhatsapp} onChange={(e) => setNewSuppWhatsapp(e.target.value)} placeholder="WhatsApp number (optional)" maxLength={30} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+              <input type="text" value={newSuppNote} onChange={(e) => setNewSuppNote(e.target.value)} placeholder="Note (optional)" maxLength={200} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+              {suppError && <p className="text-xs text-red-600">{suppError}</p>}
+              <button
+                onClick={addSupporter}
+                disabled={suppSaving || !newSuppName.trim()}
+                className="w-full rounded-xl bg-[#1a5c2a] py-2 text-xs font-semibold text-white transition-colors hover:bg-[#145222] disabled:opacity-50"
+              >
+                {suppSaving ? "Adding…" : "Add Supporter"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 12 — Ask GRS for media help (live only) */}
+        {isLive && isOwnerOrAdmin && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <div className="mb-2 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">Ask GRS for Media Help</h2>
+                <p className="mt-0.5 text-xs text-gray-500">Request coverage — GRS will reach out to journalists on your behalf.</p>
+              </div>
+              {!showMediaForm && !mediaReqSent && (
+                <button onClick={() => setShowMediaForm(true)} className="shrink-0 text-xs font-medium text-[#1a5c2a] hover:underline">
+                  Request →
+                </button>
+              )}
+            </div>
+            {mediaReqSent && (
+              <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs font-medium text-green-700">
+                Request sent! GRS will review and follow up.
+              </p>
+            )}
+            {showMediaForm && !mediaReqSent && (
+              <div className="mt-2 space-y-2">
+                <textarea
+                  value={mediaReqAngle}
+                  onChange={(e) => setMediaReqAngle(e.target.value)}
+                  placeholder="Describe the story angle (what makes this case newsworthy?)"
+                  rows={3}
+                  maxLength={2000}
+                  className="w-full resize-none rounded-xl border border-gray-300 px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                />
+                <textarea
+                  value={mediaReqWhy}
+                  onChange={(e) => setMediaReqWhy(e.target.value)}
+                  placeholder="Why now? (optional — upcoming event, deadline, etc.)"
+                  rows={2}
+                  maxLength={1000}
+                  className="w-full resize-none rounded-xl border border-gray-300 px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                />
+                <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                  <div className="mb-1 flex items-center justify-between">
+                    <p className="text-xs font-medium text-gray-700">Copyable press pitch</p>
+                    <button
+                      onClick={() => { navigator.clipboard.writeText(pressPitchTemplate); setMediaReqCopied(true); setTimeout(() => setMediaReqCopied(false), 2000); }}
+                      className="text-xs font-medium text-[#1a5c2a] hover:underline"
+                    >
+                      {mediaReqCopied ? "Copied!" : "Copy"}
+                    </button>
+                  </div>
+                  <pre className="whitespace-pre-wrap text-xs leading-relaxed text-gray-500">{pressPitchTemplate}</pre>
+                </div>
+                {mediaReqError && <p className="text-xs text-red-600">{mediaReqError}</p>}
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => { setShowMediaForm(false); setMediaReqAngle(""); setMediaReqWhy(""); }}
+                    className="flex-1 rounded-lg border border-gray-300 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={sendMediaRequest}
+                    disabled={mediaReqSending || mediaReqAngle.trim().length < 10}
+                    className="flex-1 rounded-lg bg-[#1a5c2a] py-1.5 text-xs font-semibold text-white hover:bg-[#145222] disabled:opacity-50"
+                  >
+                    {mediaReqSending ? "Sending…" : "Send Request"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
       </div>
     </div>
   );
