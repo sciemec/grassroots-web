@@ -638,12 +638,6 @@ GrassRoots Sports — grassrootssports.live` : "";
           </div>
         )}
 
-        {vouchSuccess && !showVouchForm && (
-          <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
-            Vouch request sent!
-          </div>
-        )}
-
         {/* Bug 7: show checklist for draft, pending_vouch, and in_review */}
         {(caseData.status === "draft" || caseData.status === "pending_vouch" || caseData.status === "in_review") && token && (
           <EligibilityChecklist caseId={caseData.id} token={token} />
@@ -737,12 +731,8 @@ GrassRoots Sports — grassrootssports.live` : "";
             setEligibleCoaches={setEligibleCoaches}
             eligibleLoading={eligibleLoading}
             setEligibleLoading={setEligibleLoading}
-            vouchMode={vouchMode}
-            setVouchMode={setVouchMode}
             vouchUserId={vouchUserId}
             setVouchUserId={setVouchUserId}
-            vouchWhatsapp={vouchWhatsapp}
-            setVouchWhatsapp={setVouchWhatsapp}
             vouchRole={vouchRole}
             setVouchRole={setVouchRole}
             vouchSubmitting={vouchSubmitting}

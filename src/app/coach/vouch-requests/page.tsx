@@ -21,7 +21,6 @@ interface VouchRequest {
   beneficiary_name: string | null;
   beneficiary_type: string;
   owner_name: string | null;
-  owner_email: string;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -194,7 +193,7 @@ function VouchCard({
         )}
 
         <div className="text-xs text-gray-400 mt-2">
-          Submitted by <span className="font-medium text-gray-600">{v.owner_name ?? v.owner_email}</span>
+          Submitted by <span className="font-medium text-gray-600">{v.owner_name ?? "Case owner"}</span>
         </div>
       </div>
 
