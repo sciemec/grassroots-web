@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 
@@ -109,6 +110,7 @@ export default function EligibilityChecklist({
   onOverrideReasonChange,
   onResult,
 }: Props) {
+  const pathname = usePathname();
   const [result, setResult]     = useState<EligibilityResult | null>(null);
   const [loading, setLoading]   = useState(true);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
@@ -203,14 +205,29 @@ export default function EligibilityChecklist({
             {meta.label}
           </span>
           {extra}
-          {!g.passed && meta.fixHref && (
-            <Link
-              href={meta.fixHref}
-              className="ml-2 text-xs text-[#1a5c2a] hover:underline font-medium"
-            >
-              {meta.fixLabel ?? "Fix →"}
-            </Link>
-          )}
+          {!g.passed && meta.fixHref && (() => {
+            const hashIdx = meta.fixHref!.indexOf("#");
+            const samePageAnchor =
+              hashIdx !== -1 && pathname === meta.fixHref!.slice(0, hashIdx)
+                ? meta.fixHref!.slice(hashIdx + 1)
+                : null;
+            return samePageAnchor ? (
+              <button
+                type="button"
+                onClick={() => document.getElementById(samePageAnchor)?.scrollIntoView({ behavior: "smooth" })}
+                className="ml-2 text-xs text-[#1a5c2a] hover:underline font-medium"
+              >
+                {meta.fixLabel ?? "Fix →"}
+              </button>
+            ) : (
+              <Link
+                href={meta.fixHref!}
+                className="ml-2 text-xs text-[#1a5c2a] hover:underline font-medium"
+              >
+                {meta.fixLabel ?? "Fix →"}
+              </Link>
+            );
+          })()}
         </div>
       </li>
     );
