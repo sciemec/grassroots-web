@@ -52,13 +52,27 @@ const MINOR_GROUPS = new Set(["under_13", "13_17"]);
 
 interface NeedRow { tempId: string; id?: string; item: string; qty: number; unit_cost_cents: number; needs_pricing?: boolean }
 
-interface SponsorPackage {
-  id: string; name: string; suggested_value_cents: number | null; description: string | null;
+interface Reward {
+  id: string; title: string; description: string | null; amount_cents: number | null;
+  quantity_limit: number | null; claimed_count: number; needs_address: boolean;
+  photo_url: string | null; sort_order: number;
 }
 
-interface RecognitionTier {
-  id: string; title: string; min_value_cents: number; description: string | null; quantity_limit: number | null;
-}
+const REWARD_TEMPLATES = [
+  { label: 'WhatsApp thank-you voice note',           title: 'WhatsApp thank-you voice note',                            description: 'A personal thank-you voice note sent to you on WhatsApp from the team.',                                                                   amount: 2 },
+  { label: 'Shout-out on team WhatsApp/Facebook',     title: 'Shout-out on team WhatsApp status/Facebook',              description: 'Your name or business mentioned in a shout-out on our WhatsApp status and Facebook page.',                                              amount: 5 },
+  { label: 'Name on the Wall of Supporters',          title: 'Name on the Wall of Supporters',                          description: 'Your name added to our Wall of Supporters — a permanent record of everyone who helped make this happen.',                               amount: 5 },
+  { label: 'Signed team photo (digital)',             title: 'Signed team photo (digital)',                             description: 'A digital photo of the team, signed by the players, sent to you by email or WhatsApp.',                                                 amount: 10 },
+  { label: 'Mention in a Match Eye highlight video',  title: 'Mention in a Match Eye highlight video',                  description: 'Your name or business mentioned in a highlight video posted on GrassRoots Match Eye.',                                                   amount: 15 },
+  { label: 'Signed team photo (printed)',             title: 'Signed team photo (printed)',                             description: 'A printed and signed team photo posted to your address.',                                                                               amount: 20 },
+  { label: 'Invite to watch a home match',            title: 'Invite to watch a home match',                            description: 'An invitation to attend one of our home matches as our guest.',                                                                         amount: 25 },
+  { label: 'Present the man-of-the-match award',      title: 'Present the man-of-the-match award',                      description: 'The honour of presenting the man-of-the-match award at one of our home games.',                                                         amount: 50 },
+  { label: 'Name on the team banner for the season',  title: 'Name on the team banner for the season',                  description: "Your name or business logo displayed on the team's banner at every home match for the full season.",                                    amount: 50 },
+  { label: 'Business logo on bibs/training kit',      title: 'Business logo on bibs/training kit',                      description: "Your business logo printed on the team's training bibs or training kit for the season.",                                               amount: 100 },
+  { label: 'Group coaching clinic',                   title: "Group coaching clinic for the supporter's community",     description: 'A group coaching clinic run by our coaches for your community, school, or organisation.',                                               amount: 150 },
+  { label: 'Kit Sponsor',                             title: 'Kit Sponsor (logo on match kit + team photo)',            description: 'Your business logo on the official match kit for the season, plus a framed team photo to display in your business.',                    amount: 250 },
+  { label: 'Custom',                                  title: '',                                                        description: '',                                                                                                                                      amount: 0 },
+] as const;
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -176,23 +190,20 @@ function NewSponsorshipWizardInner() {
   // latest-draft sets this so the resume effect can fire even if router.replace is a no-op.
   const [pendingResumeId, setPendingResumeId] = useState<string | null>(null);
 
-  // Step 5 — Packages & tiers
-  const [packages,     setPackages]     = useState<SponsorPackage[]>([]);
-  const [pkgLoading,   setPkgLoading]   = useState(false);
-  const [newPkgName,   setNewPkgName]   = useState("");
-  const [newPkgValue,  setNewPkgValue]  = useState("");
-  const [newPkgDesc,   setNewPkgDesc]   = useState("");
-  const [pkgSaving,    setPkgSaving]    = useState(false);
-  const [pkgAddError,  setPkgAddError]  = useState<string | null>(null);
-  const [pkgDeleteError, setPkgDeleteError] = useState<string | null>(null);
-  const [tiers,        setTiers]        = useState<RecognitionTier[]>([]);
-  const [tiersLoading, setTiersLoading] = useState(false);
-  const [newTierTitle, setNewTierTitle] = useState("");
-  const [newTierMin,   setNewTierMin]   = useState("");
-  const [newTierDesc,  setNewTierDesc]  = useState("");
-  const [tierSaving,   setTierSaving]   = useState(false);
-  const [tierAddError,    setTierAddError]    = useState<string | null>(null);
-  const [tierDeleteError, setTierDeleteError] = useState<string | null>(null);
+  // Step 5 — Rewards
+  const [rewards,          setRewards]          = useState<Reward[]>([]);
+  const [rewardsLoading,   setRewardsLoading]   = useState(false);
+  const [rewardTemplate,   setRewardTemplate]   = useState("");
+  const [rewardTitle,      setRewardTitle]      = useState("");
+  const [rewardDesc,       setRewardDesc]       = useState("");
+  const [rewardAmount,     setRewardAmount]     = useState("");
+  const [rewardLimitOn,    setRewardLimitOn]    = useState(false);
+  const [rewardLimit,      setRewardLimit]      = useState("");
+  const [rewardNeedsAddr,  setRewardNeedsAddr]  = useState(false);
+  const [rewardSaving,     setRewardSaving]     = useState(false);
+  const [rewardAddError,   setRewardAddError]   = useState<string | null>(null);
+  const [rewardDeleteError,setRewardDeleteError]= useState<string | null>(null);
+  const [rewardPhotoUploading, setRewardPhotoUploading] = useState<Record<string, boolean>>({});
   const [needDeleteError, setNeedDeleteError] = useState<string | null>(null);
 
   const isCoach = user?.role === "coach" || user?.role === "admin";
@@ -634,91 +645,97 @@ function NewSponsorshipWizardInner() {
     }
   };
 
-  // ── Package helpers ───────────────────────────────────────────────────────
+  // ── Reward helpers ────────────────────────────────────────────────────────
 
-  const loadPackages = (id: string) => {
-    setPkgLoading(true);
-    api.get<{ data: SponsorPackage[] }>(`/sponsorships/${id}/packages`)
-      .then((r) => { if (r.data?.data) setPackages(r.data.data); })
-      .catch(() => {})
-      .finally(() => setPkgLoading(false));
+  const SAFEGUARDING_WORDS = ['private', 'one-on-one', '1-on-1', 'personal session'];
+
+  const checkRewardSafeguarding = (title: string, desc: string): string | null => {
+    const isProtected = isMinor || beneficiaryType === 'team';
+    if (!isProtected) return null;
+    const text = (title + ' ' + desc).toLowerCase();
+    for (const word of SAFEGUARDING_WORDS) {
+      if (text.includes(word)) {
+        return 'This reward appears to offer private or one-to-one contact. For safeguarding reasons this is not permitted for cases involving minors or groups — please rephrase.';
+      }
+    }
+    return null;
   };
 
-  const addPackage = async () => {
-    if (!draftId || !newPkgName.trim()) return;
-    setPkgSaving(true);
-    setPkgAddError(null);
+  const loadRewards = (id: string) => {
+    setRewardsLoading(true);
+    api.get<{ data: Reward[] }>(`/sponsorships/${id}/rewards`)
+      .then((r) => { if (r.data?.data) setRewards(r.data.data); })
+      .catch(() => {})
+      .finally(() => setRewardsLoading(false));
+  };
+
+  const applyTemplate = (label: string) => {
+    const tpl = REWARD_TEMPLATES.find((t) => t.label === label);
+    if (!tpl) return;
+    setRewardTitle(tpl.title);
+    setRewardDesc(tpl.description);
+    setRewardAmount(tpl.amount > 0 ? String(tpl.amount) : '');
+  };
+
+  const addReward = async () => {
+    if (!draftId || !rewardTitle.trim()) return;
+    const safeguardMsg = checkRewardSafeguarding(rewardTitle, rewardDesc);
+    if (safeguardMsg) { setRewardAddError(safeguardMsg); return; }
+    setRewardSaving(true);
+    setRewardAddError(null);
     try {
-      const res = await api.post<{ data: SponsorPackage }>(`/sponsorships/${draftId}/packages`, {
-        name:                  newPkgName.trim(),
-        suggested_value_cents: newPkgValue ? Math.round(parseFloat(newPkgValue) * 100) : null,
-        description:           newPkgDesc.trim() || null,
+      const res = await api.post<{ data: Reward }>(`/sponsorships/${draftId}/rewards`, {
+        title:          rewardTitle.trim(),
+        description:    rewardDesc.trim() || null,
+        amount_cents:   rewardAmount ? Math.round(parseFloat(rewardAmount) * 100) : null,
+        quantity_limit: rewardLimitOn && rewardLimit ? parseInt(rewardLimit, 10) : null,
+        needs_address:  rewardNeedsAddr,
       });
       if (res.data?.data) {
-        setPackages((p) => [...p, res.data.data]);
-        setNewPkgName(""); setNewPkgValue(""); setNewPkgDesc("");
+        setRewards((r) => [...r, res.data.data]);
+        setRewardTemplate(""); setRewardTitle(""); setRewardDesc("");
+        setRewardAmount(""); setRewardLimitOn(false); setRewardLimit("");
+        setRewardNeedsAddr(false);
       }
     } catch (err) {
       const ax = err as AxiosError<{ message?: string }>;
-      setPkgAddError(ax.response?.data?.message ?? "Could not add package. Please try again.");
+      setRewardAddError(ax.response?.data?.message ?? "Could not add reward. Please try again.");
     } finally {
-      setPkgSaving(false);
+      setRewardSaving(false);
     }
   };
 
-  const deletePackage = async (pkgId: string) => {
+  const deleteReward = async (rewardId: string) => {
     if (!draftId) return;
-    setPkgDeleteError(null);
+    setRewardDeleteError(null);
     try {
-      await api.delete(`/sponsorships/${draftId}/packages/${pkgId}`);
-      setPackages((p) => p.filter((x) => x.id !== pkgId));
+      await api.delete(`/sponsorships/${draftId}/rewards/${rewardId}`);
+      setRewards((r) => r.filter((x) => x.id !== rewardId));
     } catch (err) {
       const ax = err as AxiosError<{ message?: string }>;
-      setPkgDeleteError(ax.response?.data?.message ?? "Could not remove package. Please try again.");
+      setRewardDeleteError(ax.response?.data?.message ?? "Could not remove reward. Please try again.");
     }
   };
 
-  // ── Tier helpers ──────────────────────────────────────────────────────────
-
-  const loadTiers = (id: string) => {
-    setTiersLoading(true);
-    api.get<{ data: RecognitionTier[] }>(`/sponsorships/${id}/tiers`)
-      .then((r) => { if (r.data?.data) setTiers(r.data.data); })
-      .catch(() => {})
-      .finally(() => setTiersLoading(false));
-  };
-
-  const addTier = async () => {
-    if (!draftId || !newTierTitle.trim() || !newTierMin) return;
-    setTierSaving(true);
-    setTierAddError(null);
+  const uploadRewardPhoto = async (rewardId: string, file: File) => {
+    if (!draftId) return;
+    setRewardPhotoUploading((prev) => ({ ...prev, [rewardId]: true }));
     try {
-      const res = await api.post<{ data: RecognitionTier }>(`/sponsorships/${draftId}/tiers`, {
-        title:           newTierTitle.trim(),
-        min_value_cents: Math.round(parseFloat(newTierMin) * 100),
-        description:     newTierDesc.trim() || null,
-      });
-      if (res.data?.data) {
-        setTiers((t) => [...t, res.data.data]);
-        setNewTierTitle(""); setNewTierMin(""); setNewTierDesc("");
+      const form = new FormData();
+      form.append('photo', file);
+      const res = await api.post<{ photo_url: string }>(
+        `/sponsorships/${draftId}/rewards/${rewardId}/photo`,
+        form,
+        { headers: { 'Content-Type': 'multipart/form-data' } },
+      );
+      if (res.data?.photo_url) {
+        setRewards((prev) => prev.map((r) =>
+          r.id === rewardId ? { ...r, photo_url: res.data.photo_url } : r
+        ));
       }
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setTierAddError(ax.response?.data?.message ?? "Could not add tier. Please try again.");
-    } finally {
-      setTierSaving(false);
-    }
-  };
-
-  const deleteTier = async (tierId: string) => {
-    if (!draftId) return;
-    setTierDeleteError(null);
-    try {
-      await api.delete(`/sponsorships/${draftId}/tiers/${tierId}`);
-      setTiers((t) => t.filter((x) => x.id !== tierId));
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setTierDeleteError(ax.response?.data?.message ?? "Could not remove tier. Please try again.");
+    } catch { /* non-blocking */ }
+    finally {
+      setRewardPhotoUploading((prev) => ({ ...prev, [rewardId]: false }));
     }
   };
 
@@ -812,10 +829,9 @@ function NewSponsorshipWizardInner() {
       api.patch(`/sponsorships/${draftId}`, { wizard_step: nextStep }).catch(() => {});
     }
 
-    // Lazy-load packages & tiers when entering step 5
+    // Lazy-load rewards when entering step 5
     if (nextStep === 5 && draftId) {
-      loadPackages(draftId);
-      loadTiers(draftId);
+      loadRewards(draftId);
     }
 
     setStep(nextStep);
@@ -1486,93 +1502,151 @@ function NewSponsorshipWizardInner() {
             </div>
           )}
 
-          {/* ── STEP 5 — Thank-yous & Sponsors (optional) ─────────────────── */}
+          {/* ── STEP 5 — Rewards (optional) ────────────────────────────────── */}
           {step === 5 && draftId && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <div>
-                <h2 className="font-semibold text-gray-900 mb-1">Thank-yous &amp; Sponsor Packages</h2>
-                <p className="text-xs text-gray-500">Optional — add recognition tiers to thank sponsors, and packages they can choose from. You can also do this from your case page later.</p>
+                <h2 className="font-semibold text-gray-900 mb-1">Rewards</h2>
+                <p className="text-xs text-gray-500">Rewards thank supporters for their help. Price them fairly, make them personal, and offer options from $2 to $250+ so everyone can join in.</p>
               </div>
 
-              {/* Sponsor Packages */}
-              <div className="space-y-3">
-                <p className="text-xs font-semibold text-gray-700">Sponsor Packages <span className="text-gray-400 font-normal">(up to 3)</span></p>
-                {pkgLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 size={12} className="animate-spin" /> Loading…</div>
-                ) : (
-                  <>
-                    {packages.map((pkg) => (
-                      <div key={pkg.id} className="flex items-start justify-between gap-3 border border-gray-200 rounded-xl px-3 py-2.5">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-gray-900">{pkg.name}</p>
-                          {pkg.suggested_value_cents != null && <p className="text-xs text-[#1a5c2a] font-medium mt-0.5">Suggested: ${(pkg.suggested_value_cents / 100).toFixed(0)}</p>}
-                          {pkg.description && <p className="text-xs text-gray-500 mt-0.5">{pkg.description}</p>}
+              {/* Saved rewards */}
+              {rewardsLoading ? (
+                <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 size={12} className="animate-spin" /> Loading…</div>
+              ) : (
+                <div className="space-y-3">
+                  {rewards.map((r) => (
+                    <div key={r.id} className="border border-gray-200 rounded-xl p-3 space-y-2 bg-gray-50">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-gray-900">{r.title}</p>
+                          {r.amount_cents != null && (
+                            <p className="text-xs font-medium text-[#1a5c2a] mt-0.5">${(r.amount_cents / 100).toFixed(0)}</p>
+                          )}
+                          {r.description && <p className="text-xs text-gray-500 mt-0.5">{r.description}</p>}
+                          <div className="flex flex-wrap gap-2 mt-1">
+                            {r.quantity_limit != null && (
+                              <span className="text-xs text-gray-400">{r.quantity_limit} available</span>
+                            )}
+                            {r.needs_address && (
+                              <span className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded px-1.5 py-0.5">Address needed</span>
+                            )}
+                          </div>
                         </div>
-                        <button onClick={() => deletePackage(pkg.id)} className="text-xs text-red-500 hover:text-red-700 shrink-0">Remove</button>
+                        <button onClick={() => deleteReward(r.id)} className="text-xs text-red-500 hover:text-red-700 shrink-0 mt-0.5">✕</button>
                       </div>
-                    ))}
-                    {pkgDeleteError && <p className="text-xs text-red-600">{pkgDeleteError}</p>}
-                    {packages.length < 3 && (
-                      <div className="border border-dashed border-gray-300 rounded-xl p-3 space-y-2">
-                        <input type="text" value={newPkgName} onChange={(e) => setNewPkgName(e.target.value)} placeholder="Package name (e.g. Kit Sponsor)" maxLength={100}
-                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                        <div className="flex gap-2">
-                          <input type="number" value={newPkgValue} onChange={(e) => setNewPkgValue(e.target.value)} placeholder="Suggested $ (optional)"
-                            className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                        </div>
-                        <input type="text" value={newPkgDesc} onChange={(e) => setNewPkgDesc(e.target.value)} placeholder="Description (optional)" maxLength={500}
-                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                        <button onClick={addPackage} disabled={pkgSaving || !newPkgName.trim()}
-                          className="flex items-center gap-1.5 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-4 py-2 transition-colors">
-                          {pkgSaving ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add Package
-                        </button>
-                        {pkgAddError && <p className="text-xs text-red-600 mt-1">{pkgAddError}</p>}
+                      {/* Photo upload */}
+                      <div className="flex items-center gap-2">
+                        {r.photo_url && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img src={r.photo_url} alt="" className="w-10 h-10 rounded-lg object-cover border border-gray-200 flex-shrink-0" />
+                        )}
+                        <label className="cursor-pointer">
+                          <span className="inline-flex items-center gap-1 text-xs text-[#1a5c2a] hover:underline">
+                            {rewardPhotoUploading[r.id]
+                              ? <><Loader2 size={11} className="animate-spin" /> Uploading…</>
+                              : <><Upload size={11} /> {r.photo_url ? 'Change photo' : 'Add photo'}</>
+                            }
+                          </span>
+                          <input
+                            type="file" accept="image/*" className="hidden"
+                            disabled={rewardPhotoUploading[r.id]}
+                            onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadRewardPhoto(r.id, f); e.target.value = ''; }}
+                          />
+                        </label>
                       </div>
-                    )}
-                  </>
-                )}
-              </div>
-
-              {/* Recognition Tiers */}
-              <div className="space-y-3 border-t border-gray-100 pt-4">
-                <p className="text-xs font-semibold text-gray-700">Recognition Tiers <span className="text-gray-400 font-normal">(optional — thank-you levels for sponsors)</span></p>
-                {tiersLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 size={12} className="animate-spin" /> Loading…</div>
-                ) : (
-                  <>
-                    {tiers.map((tier) => (
-                      <div key={tier.id} className="flex items-start justify-between gap-3 border border-gray-200 rounded-xl px-3 py-2.5">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-gray-900">{tier.title}</p>
-                          <p className="text-xs text-[#1a5c2a] font-medium mt-0.5">From ${(tier.min_value_cents / 100).toFixed(0)}</p>
-                          {tier.description && <p className="text-xs text-gray-500 mt-0.5">{tier.description}</p>}
-                          {tier.quantity_limit != null && <p className="text-xs text-gray-400">{tier.quantity_limit} available</p>}
-                        </div>
-                        <button onClick={() => deleteTier(tier.id)} className="text-xs text-red-500 hover:text-red-700 shrink-0">Remove</button>
-                      </div>
-                    ))}
-                    {tierDeleteError && <p className="text-xs text-red-600">{tierDeleteError}</p>}
-                    <div className="border border-dashed border-gray-300 rounded-xl p-3 space-y-2">
-                      <input type="text" value={newTierTitle} onChange={(e) => setNewTierTitle(e.target.value)} placeholder="Tier name (e.g. Gold Supporter)" maxLength={100}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">$</span>
-                          <input type="number" value={newTierMin} onChange={(e) => setNewTierMin(e.target.value)} placeholder="Min value"
-                            className="w-full border border-gray-300 rounded-lg pl-6 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                        </div>
-                      </div>
-                      <input type="text" value={newTierDesc} onChange={(e) => setNewTierDesc(e.target.value)} placeholder="What the sponsor receives (optional)" maxLength={500}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
-                      <button onClick={addTier} disabled={tierSaving || !newTierTitle.trim() || !newTierMin}
-                        className="flex items-center gap-1.5 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-4 py-2 transition-colors">
-                        {tierSaving ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add Tier
-                      </button>
-                      {tierAddError && <p className="text-xs text-red-600 mt-1">{tierAddError}</p>}
                     </div>
-                  </>
-                )}
-              </div>
+                  ))}
+                  {rewardDeleteError && <p className="text-xs text-red-600">{rewardDeleteError}</p>}
+                </div>
+              )}
+
+              {/* Add reward form */}
+              {rewards.length < 8 && (
+                <div className="border border-dashed border-gray-300 rounded-xl p-4 space-y-3">
+                  <p className="text-xs font-semibold text-gray-700">
+                    {rewards.length === 0 ? 'Add your first reward' : '+ Add another reward'}
+                    <span className="text-gray-400 font-normal ml-1">({rewards.length}/8)</span>
+                  </p>
+
+                  {/* Template picker */}
+                  <select
+                    value={rewardTemplate}
+                    onChange={(e) => { setRewardTemplate(e.target.value); applyTemplate(e.target.value); }}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white"
+                  >
+                    <option value="">Select a reward template…</option>
+                    {REWARD_TEMPLATES.map((t) => (
+                      <option key={t.label} value={t.label}>{t.label}{t.amount > 0 ? ` — $${t.amount}` : ''}</option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="text" value={rewardTitle}
+                    onChange={(e) => setRewardTitle(e.target.value)}
+                    placeholder="Reward title" maxLength={100}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                  />
+
+                  <textarea
+                    value={rewardDesc}
+                    onChange={(e) => setRewardDesc(e.target.value)}
+                    placeholder="Description (what the supporter receives)" maxLength={1000} rows={2}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none"
+                  />
+
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">$</span>
+                    <input
+                      type="number" min="0" step="1" value={rewardAmount}
+                      onChange={(e) => setRewardAmount(e.target.value)}
+                      placeholder="Amount"
+                      className="w-full border border-gray-300 rounded-lg pl-6 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                    <input
+                      type="checkbox" checked={rewardLimitOn}
+                      onChange={(e) => { setRewardLimitOn(e.target.checked); if (!e.target.checked) setRewardLimit(""); }}
+                      className="rounded"
+                    />
+                    Limit quantity
+                    {rewardLimitOn && (
+                      <input
+                        type="number" min="1" step="1" value={rewardLimit}
+                        onChange={(e) => setRewardLimit(e.target.value)}
+                        placeholder="How many?"
+                        className="ml-2 w-20 border border-gray-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                      />
+                    )}
+                  </label>
+
+                  <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                    <input
+                      type="checkbox" checked={rewardNeedsAddr}
+                      onChange={(e) => setRewardNeedsAddr(e.target.checked)}
+                      className="rounded"
+                    />
+                    {"Supporter's address needed (for posting items)"}
+                  </label>
+
+                  {rewardAddError && (
+                    <p className="text-xs text-red-600">{rewardAddError}</p>
+                  )}
+
+                  <button
+                    onClick={addReward}
+                    disabled={rewardSaving || !rewardTitle.trim()}
+                    className="flex items-center gap-1.5 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-4 py-2 transition-colors"
+                  >
+                    {rewardSaving ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add reward
+                  </button>
+                </div>
+              )}
+              {rewards.length >= 8 && (
+                <p className="text-xs text-gray-400">Maximum 8 rewards reached. Remove one to add another.</p>
+              )}
             </div>
           )}
 

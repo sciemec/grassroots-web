@@ -35,7 +35,8 @@ type Agreement = {
   what_sponsor_provides: string | null;
   what_sponsor_receives: string | null;
   payee_snapshot: PayeeDetails | null;
-  recognition_tier_id: string | null;
+  reward_id: string | null;
+  recognition_tier_id: string | null;  // backward compat
   thank_you_delivered_at: string | null;
 };
 
@@ -47,7 +48,8 @@ type DashboardIntro = {
   case: { id: string; title: string; sport: string | null; cover_url: string | null };
   agreement: Agreement | null;
   payee_details: PayeeDetails | null;
-  tier: { title: string; min_value_cents: number; description: string | null } | null;
+  reward: { title: string; amount_cents: number; description: string | null } | null;
+  tier: { title: string; min_value_cents: number; description: string | null } | null; // backward compat
 };
 
 type CaseUpdate = {
@@ -177,7 +179,7 @@ export default function SponsorDashboardPage() {
   if (!hasHydrated || !user) return null;
 
   const accepted   = intros.filter((i) => i.status === "accepted");
-  const thankyou   = intros.filter((i) => i.tier || i.agreement?.thank_you_delivered_at);
+  const thankyou   = intros.filter((i) => i.reward || i.tier || i.agreement?.thank_you_delivered_at);
   const pending    = intros.filter((i) => !["withdrawn", "expired"].includes(i.status));
 
   const TABS: { key: Tab; label: string; count: number }[] = [
@@ -317,7 +319,7 @@ export default function SponsorDashboardPage() {
               <EmptyState
                 icon={<Trophy size={36} className="text-gray-300" />}
                 title="No recognition yet"
-                sub="Recognition tiers and thank-you statuses from confirmed agreements will appear here."
+                sub="Rewards and thank-you statuses from confirmed agreements will appear here."
               />
             ) : (
               thankyou.map((intro) => <ThankYouCard key={intro.id} intro={intro} />)
@@ -699,17 +701,21 @@ function ThankYouCard({ intro }: { intro: DashboardIntro }) {
         </div>
       </div>
 
-      {intro.tier && (
+      {(intro.reward ?? intro.tier) && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 mb-3">
           <div className="flex items-center gap-2 mb-1">
             <Trophy size={15} className="text-amber-600" />
-            <span className="text-sm font-semibold text-amber-900">{intro.tier.title}</span>
-            {intro.tier.min_value_cents && (
-              <span className="text-xs text-amber-700 ml-auto">{fmt(intro.tier.min_value_cents)}+</span>
+            <span className="text-sm font-semibold text-amber-900">
+              {intro.reward?.title ?? intro.tier?.title}
+            </span>
+            {(intro.reward?.amount_cents ?? intro.tier?.min_value_cents) && (
+              <span className="text-xs text-amber-700 ml-auto">
+                {fmt(intro.reward?.amount_cents ?? intro.tier?.min_value_cents ?? null)}
+              </span>
             )}
           </div>
-          {intro.tier.description && (
-            <p className="text-xs text-amber-800">{intro.tier.description}</p>
+          {(intro.reward?.description ?? intro.tier?.description) && (
+            <p className="text-xs text-amber-800">{intro.reward?.description ?? intro.tier?.description}</p>
           )}
         </div>
       )}
