@@ -48,7 +48,7 @@ type DashboardIntro = {
   case: { id: string; title: string; sport: string | null; cover_url: string | null };
   agreement: Agreement | null;
   payee_details: PayeeDetails | null;
-  reward: { title: string; amount_cents: number; description: string | null } | null;
+  reward: { title: string; amount_cents: number; description: string | null; duration: string | null } | null;
   tier: { title: string; min_value_cents: number; description: string | null } | null; // backward compat
 };
 
@@ -708,11 +708,18 @@ function ThankYouCard({ intro }: { intro: DashboardIntro }) {
             <span className="text-sm font-semibold text-amber-900">
               {intro.reward?.title ?? intro.tier?.title}
             </span>
-            {(intro.reward?.amount_cents ?? intro.tier?.min_value_cents) && (
-              <span className="text-xs text-amber-700 ml-auto">
-                {fmt(intro.reward?.amount_cents ?? intro.tier?.min_value_cents ?? null)}
-              </span>
-            )}
+            <div className="ml-auto flex items-center gap-2">
+              {(intro.reward?.amount_cents ?? intro.tier?.min_value_cents) && (
+                <span className="text-xs text-amber-700">
+                  {fmt(intro.reward?.amount_cents ?? intro.tier?.min_value_cents ?? null)}
+                </span>
+              )}
+              {intro.reward?.duration && (
+                <span className="text-xs text-amber-700 bg-amber-100 border border-amber-200 rounded px-1.5 py-0.5">
+                  {intro.reward.duration}
+                </span>
+              )}
+            </div>
           </div>
           {(intro.reward?.description ?? intro.tier?.description) && (
             <p className="text-xs text-amber-800">{intro.reward?.description ?? intro.tier?.description}</p>
