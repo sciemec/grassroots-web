@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { CheckCircle2, XCircle, Circle, Clock, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
@@ -46,29 +46,41 @@ interface Props {
   onResult?: (result: EligibilityResult) => void;
 }
 
-// ── Gate metadata (labels + fix links) ───────────────────────────────────────
+// ── Gate metadata ─────────────────────────────────────────────────────────────
 
-const GATE_META: Record<string, { label: string; fixHref?: string; fixLabel?: string }> = {
+interface GateMeta {
+  label: string;
+  /** One-line "how to fix" description shown as a sub-line for unmet L1 gates
+   *  and for coach_position_test when the viewer is not a coach. */
+  fixDetail?: string;
+  fixHref?: string;
+  fixLabel?: string;
+}
+
+const GATE_META: Record<string, GateMeta> = {
   // Level 1 — required to go live
-  owner_verified:    { label: "Owner verified (WhatsApp or identity)" },
-  cover_photo:       { label: "Cover photo set" },
-  story_needs:       { label: "Story written + at least 1 need item" },
-  trust_level:       { label: "Vouched by a coach or GRS-verified" },
-  minor_consent:     { label: "Guardian consent on file" },
-  payee_verified:    { label: "Payee details verified by GRS" },
-  fl_acknowledged:   { label: "Financial literacy acknowledgement" },
-  // Level 2 — Strong case badge (passport_physical, passport_technical, match_eye_report
-  // get dynamic hrefs inside renderGate depending on whether the viewer is the beneficiary player)
-  passport_physical: { label: "Physical skills on your profile" },
-  passport_technical:{ label: "Technical skills on your profile" },
-  arena_videos:      { label: "Arena / Vault videos",    fixHref: "/arena",           fixLabel: "Upload to Arena" },
-  match_eye_report:  { label: "Match Eye analysis done" },
-  thuto_report:      { label: "THUTO/Amara scouting report" },
+  owner_verified:    { label: "Owner verified (WhatsApp or identity)", fixDetail: "Verify your WhatsApp number in Settings." },
+  cover_photo:       { label: "Cover photo set",                        fixDetail: "Add a cover photo in the case wizard." },
+  story_needs:       { label: "Story written + at least 1 need item",   fixDetail: "Write your story and add at least one need item." },
+  trust_level:       { label: "Vouched by a coach or GRS-verified",     fixDetail: "Request a vouch from a coach or community leader." },
+  minor_consent:     { label: "Guardian consent on file",               fixDetail: "Guardian must accept the consent request sent to them." },
+  payee_verified:    { label: "Payee details verified by GRS",          fixDetail: "Add your payment details, then wait for GRS to verify." },
+  fl_acknowledged:   { label: "Financial literacy acknowledgement",     fixDetail: "Complete the money-skills quiz." },
+  // Level 2 — Strong case badge
+  // passport_physical, passport_technical, match_eye_report, coach_position_test
+  // all get dynamic hrefs/fixDetail inside renderGate.
+  passport_physical:  { label: "Physical skills on your profile" },
+  passport_technical: { label: "Technical skills on your profile" },
+  arena_videos:       { label: "Arena / Vault videos",   fixHref: "/arena", fixLabel: "Upload to Arena" },
+  match_eye_report:   { label: "Match Eye analysis done" },
+  thuto_report:       { label: "THUTO/Amara scouting report" },
+  coach_position_test:{ label: "Coach Position Test",
+                        fixDetail: "Ask your coach to do a Position Test with you." },
   // Team gates
-  squad_min:         { label: "Active squad members" },
-  team_videos:       { label: "Team tagged arena videos", fixHref: "/arena", fixLabel: "Tag videos" },
-  team_photo:        { label: "Team / cover photo" },
-  no_player:         { label: "Beneficiary player linked" },
+  squad_min:    { label: "Active squad members" },
+  team_videos:  { label: "Team tagged arena videos", fixHref: "/arena", fixLabel: "Tag videos" },
+  team_photo:   { label: "Team / cover photo" },
+  no_player:    { label: "Beneficiary player linked" },
 };
 
 const L1_GATES = new Set([
@@ -79,22 +91,20 @@ const L1_GATES = new Set([
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function parseVideoDetail(detail: string) {
-  // "Strong case: ≥ 5 videos on ≥ 5 different days over ≥ 14 days (found 3 videos, 2 days, 6-day span)"
   const m = detail.match(/found (\d+) videos?, (\d+) days?, (\d+)-day span/);
   if (!m) return null;
   return { videos: +m[1], days: +m[2], span: +m[3] };
 }
 
 function parseTeamVideoDetail(detail: string) {
-  // "Need ≥ 3 tagged videos spanning ≥ 14 days (found 1 videos, 3-day span)"
   const m = detail.match(/found (\d+) videos?, (\d+)-day span/);
   if (!m) return null;
   return { videos: +m[1], span: +m[2] };
 }
 
-function parsePhysicalDetail(detail: string) {
+function parseSkillDetail(detail: string) {
   // "Strong case: ≥ 3 physical skills measured on the profile (found 2)"
-  const req  = detail.match(/≥ (\d+)/);
+  const req   = detail.match(/≥ (\d+)/);
   const found = detail.match(/found (\d+)/);
   if (!req || !found) return null;
   return { found: +found[1], req: +req[1] };
@@ -102,7 +112,7 @@ function parsePhysicalDetail(detail: string) {
 
 function CountBadge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="ml-1.5 text-xs font-mono text-gray-500">{children}</span>
+    <span className="ml-1.5 text-xs font-mono text-gray-400">{children}</span>
   );
 }
 
@@ -116,8 +126,9 @@ export default function EligibilityChecklist({
   onOverrideReasonChange,
   onResult,
 }: Props) {
-  const pathname      = usePathname();
-  const currentUserId = useAuthStore((s) => s.user?.id);
+  const pathname        = usePathname();
+  const currentUserId   = useAuthStore((s) => s.user?.id);
+  const currentUserRole = useAuthStore((s) => s.user?.role);
   const [result, setResult]     = useState<EligibilityResult | null>(null);
   const [loading, setLoading]   = useState(true);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
@@ -165,62 +176,104 @@ export default function EligibilityChecklist({
 
   const l1Gates = result.gates.filter((g) => L1_GATES.has(g.gate));
   const l2Gates = result.gates.filter((g) => !L1_GATES.has(g.gate));
+  const l1Done  = l1Gates.filter((g) => g.passed).length;
 
-  function renderGate(g: Gate) {
-    let meta = GATE_META[g.gate] ?? { label: g.gate.replace(/_/g, " ") };
-    let extra: React.ReactNode = null;
+  /** Render a link, handling same-page anchor scrolling. */
+  function renderLink(fixHref: string, fixLabel: string) {
+    const hashIdx = fixHref.indexOf("#");
+    const anchor  = hashIdx !== -1 && pathname === fixHref.slice(0, hashIdx)
+      ? fixHref.slice(hashIdx + 1)
+      : null;
+    return anchor ? (
+      <button
+        type="button"
+        onClick={() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth" })}
+        className="ml-1 text-xs font-semibold text-[#1a5c2a] hover:underline"
+      >
+        {fixLabel} →
+      </button>
+    ) : (
+      <Link href={fixHref} className="ml-1 text-xs font-semibold text-[#1a5c2a] hover:underline">
+        {fixLabel} →
+      </Link>
+    );
+  }
 
-    // Dynamic fix links for L1 gates (require caseId context)
-    if (!g.passed) {
-      if (g.gate === "owner_verified")  meta = { ...meta, fixHref: "/settings",                              fixLabel: "Add WhatsApp in Settings" };
-      if (g.gate === "cover_photo")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Photos & Video" };
-      if (g.gate === "story_needs")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,       fixLabel: "Go to Story & Needs" };
-      if (g.gate === "trust_level")     meta = { ...meta, fixHref: `/account/cases/${caseId}#vouch`,         fixLabel: "Request a vouch" };
-      if (g.gate === "payee_verified")  meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}&step=3`, fixLabel: "Update payee details → awaiting GRS verification" };
-      if (g.gate === "fl_acknowledged") meta = { ...meta, fixHref: `/sponsorships/${caseId}/fl`,             fixLabel: "Read & acknowledge" };
+  /**
+   * Render a single gate row.
+   * isL2 = true  → grey ○ icon when unmet, link shown inline, no fixDetail sub-line.
+   * isL2 = false → red ✕ icon when unmet, fixDetail sub-line + link shown below label.
+   */
+  function renderGate(g: Gate, isL2: boolean) {
+    // ── THUTO report: pending (grey clock) until GRS approves ─────────────────
+    if (g.gate === "thuto_report" && !g.passed) {
+      return (
+        <li key={g.gate} className="flex items-start gap-2.5 py-1.5">
+          <span className="mt-0.5 flex-shrink-0 text-gray-300"><Clock size={15} /></span>
+          <span className="text-sm text-gray-400">GRS prepares this after review</span>
+        </li>
+      );
     }
 
-    // Dynamic fix links for L2 player-profile gates.
-    // If the viewer is the beneficiary player → link to their own profile / Match Eye page.
-    // If the viewer is a guardian or coach → link to the beneficiary's public profile
-    // and label as an instruction to pass on.
+    let meta: GateMeta = { ...(GATE_META[g.gate] ?? { label: g.gate.replace(/_/g, " ") }) };
+    let extra: React.ReactNode = null;
+
+    // ── L1 dynamic fix links ──────────────────────────────────────────────────
+    if (!g.passed) {
+      if (g.gate === "owner_verified")  meta = { ...meta, fixHref: "/settings",                               fixLabel: "Open Settings" };
+      if (g.gate === "cover_photo")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,        fixLabel: "Open wizard" };
+      if (g.gate === "story_needs")     meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}`,        fixLabel: "Open wizard" };
+      if (g.gate === "trust_level")     meta = { ...meta, fixHref: `/account/cases/${caseId}#vouch`,          fixLabel: "Request vouch" };
+      if (g.gate === "payee_verified")  meta = { ...meta, fixHref: `/sponsorships/new?case=${caseId}&step=3`, fixLabel: "Open wizard" };
+      if (g.gate === "fl_acknowledged") meta = { ...meta, fixHref: `/sponsorships/${caseId}/fl`,              fixLabel: "Take the quiz" };
+    }
+
+    // ── L2 dynamic action links ───────────────────────────────────────────────
     if (!g.passed && result) {
       const pid   = result.player_id;
       const pname = result.beneficiary_first_name ?? "the player";
-      const isOwnProfile = pid && pid === currentUserId;
+      const isOwn = !!pid && pid === currentUserId;
 
       if (g.gate === "passport_physical") {
-        meta = isOwnProfile
-          ? { ...meta, fixHref: "/player/profile", fixLabel: "Add Physical DNA on your profile" }
+        meta = isOwn
+          ? { ...meta, fixHref: "/player/biomechanics",  fixLabel: "Start AI Physical Test" }
           : pid
-            ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to complete this on their profile` }
+            ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to do an AI Physical Test` }
             : meta;
       }
       if (g.gate === "passport_technical") {
-        meta = isOwnProfile
-          ? { ...meta, fixHref: "/player/profile", fixLabel: "Add Drill Tests on your profile" }
+        meta = isOwn
+          ? { ...meta, fixHref: "/player/gemini-drills", fixLabel: "Start AI Drill Analysis" }
           : pid
-            ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to complete this on their profile` }
+            ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to do AI Drill Analysis` }
             : meta;
       }
       if (g.gate === "match_eye_report") {
-        meta = isOwnProfile
+        meta = isOwn
           ? { ...meta, fixHref: "/player/match-eye", fixLabel: "Run Match Eye" }
           : pid
             ? { ...meta, fixHref: `/player/public/${pid}`, fixLabel: `Ask ${pname} to run Match Eye` }
             : meta;
       }
+      if (g.gate === "coach_position_test") {
+        if (currentUserRole === "coach") {
+          // Coach viewing their own player's checklist → direct link to field assessment tool
+          meta = { ...meta, fixDetail: undefined, fixHref: "/coach/field-assessment", fixLabel: "Run Field Assessment" };
+        }
+        // All other viewers keep the static "Ask your coach..." fixDetail text with no link
+      }
     }
 
+    // ── Count badges ──────────────────────────────────────────────────────────
     if (!g.passed) {
       if (g.gate === "arena_videos") {
         const v = parseVideoDetail(g.detail);
         if (v) extra = <CountBadge>Videos: {v.videos}/5 · Days: {v.days}/5 · Span: {v.span}/14</CountBadge>;
       } else if (g.gate === "passport_physical") {
-        const v = parsePhysicalDetail(g.detail);
+        const v = parseSkillDetail(g.detail);
         if (v) extra = <CountBadge>{v.found}/{v.req} skills</CountBadge>;
       } else if (g.gate === "passport_technical") {
-        const v = parsePhysicalDetail(g.detail);
+        const v = parseSkillDetail(g.detail);
         if (v) extra = <CountBadge>{v.found}/{v.req} skills</CountBadge>;
       } else if (g.gate === "squad_min") {
         const m = g.detail.match(/found (\d+)\)/);
@@ -231,48 +284,43 @@ export default function EligibilityChecklist({
       }
     }
 
+    const icon = g.passed
+      ? <CheckCircle2 size={15} className="text-green-600" />
+      : isL2
+        ? <Circle      size={15} className="text-gray-300" />
+        : <XCircle     size={15} className="text-red-500"  />;
+
     return (
       <li key={g.gate} className="flex items-start gap-2.5 py-1.5">
-        <span className="mt-0.5 flex-shrink-0">
-          {g.passed
-            ? <CheckCircle2 size={15} className="text-green-600" />
-            : <XCircle      size={15} className="text-red-500" />
-          }
-        </span>
+        <span className="mt-0.5 flex-shrink-0">{icon}</span>
         <div className="min-w-0 flex-1">
-          <span className={`text-sm ${g.passed ? "text-gray-700" : "text-gray-900 font-medium"}`}>
+          {/* Gate label + count badge */}
+          <span className={`text-sm ${g.passed ? "text-gray-700" : isL2 ? "text-gray-600" : "text-gray-900 font-medium"}`}>
             {meta.label}
           </span>
           {extra}
-          {!g.passed && meta.fixHref && (() => {
-            const hashIdx = meta.fixHref!.indexOf("#");
-            const samePageAnchor =
-              hashIdx !== -1 && pathname === meta.fixHref!.slice(0, hashIdx)
-                ? meta.fixHref!.slice(hashIdx + 1)
-                : null;
-            return samePageAnchor ? (
-              <button
-                type="button"
-                onClick={() => document.getElementById(samePageAnchor)?.scrollIntoView({ behavior: "smooth" })}
-                className="ml-2 text-xs text-[#1a5c2a] hover:underline font-medium"
-              >
-                {meta.fixLabel ?? "Fix →"}
-              </button>
-            ) : (
-              <Link
-                href={meta.fixHref!}
-                className="ml-2 text-xs text-[#1a5c2a] hover:underline font-medium"
-              >
-                {meta.fixLabel ?? "Fix →"}
-              </Link>
-            );
-          })()}
+
+          {/* L2: inline fix link on the same line as the label */}
+          {!g.passed && isL2 && meta.fixHref &&
+            renderLink(meta.fixHref, meta.fixLabel ?? "Fix")}
+
+          {/* L2 coach_position_test for non-coaches: plain-text hint */}
+          {!g.passed && isL2 && g.gate === "coach_position_test" && !meta.fixHref && meta.fixDetail && (
+            <p className="text-xs text-gray-500 mt-0.5">{meta.fixDetail}</p>
+          )}
+
+          {/* L1: fixDetail sub-line + link */}
+          {!g.passed && !isL2 && (meta.fixDetail || meta.fixHref) && (
+            <p className="text-xs text-gray-500 mt-0.5">
+              {meta.fixDetail}
+              {meta.fixHref && renderLink(meta.fixHref, meta.fixLabel ?? "Fix")}
+            </p>
+          )}
         </div>
       </li>
     );
   }
 
-  const l1Passed = l1Gates.every((g) => g.passed);
   const l2Passed = l2Gates.every((g) => g.passed);
 
   return (
@@ -292,17 +340,24 @@ export default function EligibilityChecklist({
           )}
           {result.l2_required && !result.strong_case && (
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
-              Level 2 required (target &gt; $300)
+              Strong case required (target &gt; $300)
             </span>
           )}
         </div>
       </div>
 
+      {/* Required steps progress — only shown when not yet eligible */}
+      {!result.eligible && l1Gates.length > 0 && (
+        <p className="text-xs text-gray-500 -mt-2">
+          {l1Done} of {l1Gates.length} required step{l1Gates.length !== 1 ? "s" : ""} done
+        </p>
+      )}
+
       {/* Level 1 gates — required to go live */}
       <div>
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Required to go live</p>
         <ul className="divide-y divide-gray-50">
-          {l1Gates.map(renderGate)}
+          {l1Gates.map((g) => renderGate(g, false))}
         </ul>
       </div>
 
@@ -310,20 +365,19 @@ export default function EligibilityChecklist({
       {l2Gates.length > 0 && (
         <div>
           <p className={`text-xs font-semibold uppercase tracking-wide mb-1 ${
-            result.l2_required ? "text-amber-700" : "text-[#1a5c2a]"
+            result.l2_required ? "text-amber-700" : "text-gray-500"
           }`}>
             {result.l2_required
               ? "Strong case badge — required (target > $300)"
-              : "Boost your case: get the Strong case badge"}
+              : "Optional — boosts your case (required only for targets over $300)"}
           </p>
           <ul className="divide-y divide-gray-50">
-            {l2Gates.map(renderGate)}
+            {l2Gates.map((g) => renderGate(g, true))}
           </ul>
           {l2Passed && (
-            <p className="text-xs text-green-700 font-medium mt-1.5">Strong case badge earned — sponsors will see this.</p>
-          )}
-          {!l2Passed && !result.l2_required && (
-            <p className="text-xs text-gray-400 mt-1.5">These are optional for cases under $300, but help attract more sponsors.</p>
+            <p className="text-xs text-green-700 font-medium mt-1.5">
+              Strong case badge earned — sponsors will see this.
+            </p>
           )}
         </div>
       )}
