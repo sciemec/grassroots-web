@@ -84,6 +84,7 @@ interface Reward {
   quantity_limit: number | null;
   claimed_count: number;
   needs_address: boolean;
+  duration: string | null;
   photo_url: string | null;
   sort_order: number;
 }
@@ -1282,7 +1283,9 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                           <div className="flex items-start justify-between gap-2">
                             <p className="text-sm font-semibold text-gray-900 leading-snug">{reward.title}</p>
                             {reward.amount_cents != null && (
-                              <span className="text-sm font-bold text-[#1a5c2a] shrink-0">${(reward.amount_cents / 100).toFixed(0)}</span>
+                              <span className="text-sm font-bold text-[#1a5c2a] shrink-0">
+                                ${(reward.amount_cents / 100).toFixed(0)}{reward.duration ? ` · ${reward.duration}` : ''}
+                              </span>
                             )}
                           </div>
                           {reward.description && (
@@ -1848,16 +1851,17 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                     Choose a reward <span className="text-gray-400">(optional)</span>
                   </label>
                   <div className="space-y-2">
-                    {caseData!.rewards!.filter((rw) => {
+                    {caseData!.rewards!.map((rw) => {
                       const rem = rw.quantity_limit != null ? rw.quantity_limit - rw.claimed_count : null;
-                      return rem === null || rem > 0;
-                    }).map((rw) => {
+                      const isSoldOut = rem !== null && rem <= 0;
                       const isSelected = selectedPackageId === rw.id;
                       return (
                         <button
                           key={rw.id}
                           type="button"
+                          disabled={isSoldOut}
                           onClick={() => {
+                            if (isSoldOut) return;
                             if (isSelected) {
                               setSelectedPackageId(null);
                               setIntroOffer("");
@@ -1869,18 +1873,27 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                             }
                           }}
                           className={`w-full text-left border rounded-xl px-3 py-2.5 text-sm transition-colors ${
-                            isSelected
-                              ? "border-[#1a5c2a] bg-[#1a5c2a]/5"
-                              : "border-gray-200 hover:border-[#1a5c2a]/40"
+                            isSoldOut
+                              ? "border-gray-200 opacity-50 cursor-not-allowed"
+                              : isSelected
+                                ? "border-[#1a5c2a] bg-[#1a5c2a]/5"
+                                : "border-gray-200 hover:border-[#1a5c2a]/40"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-medium text-gray-900">{rw.title}</span>
-                            {rw.amount_cents != null && (
-                              <span className="text-xs text-[#1a5c2a] font-semibold shrink-0">
-                                ${(rw.amount_cents / 100).toLocaleString()}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-2 shrink-0">
+                              {rw.amount_cents != null && (
+                                <span className="text-xs text-[#1a5c2a] font-semibold">
+                                  ${(rw.amount_cents / 100).toLocaleString()}{rw.duration ? ` · ${rw.duration}` : ''}
+                                </span>
+                              )}
+                              {rem !== null && (
+                                <span className={`text-xs font-medium ${isSoldOut ? 'text-red-600' : rem <= 3 ? 'text-amber-700' : 'text-gray-400'}`}>
+                                  {isSoldOut ? 'Sold out' : `${rem} left`}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           {rw.description && (
                             <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{rw.description}</p>
