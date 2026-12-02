@@ -59,8 +59,8 @@ const GATE_META: Record<string, { label: string; fixHref?: string; fixLabel?: st
   fl_acknowledged:   { label: "Financial literacy acknowledgement" },
   // Level 2 — Strong case badge (passport_physical, passport_technical, match_eye_report
   // get dynamic hrefs inside renderGate depending on whether the viewer is the beneficiary player)
-  passport_physical: { label: "Physical passport axes" },
-  passport_technical:{ label: "Technical passport axes" },
+  passport_physical: { label: "Physical skills on your profile" },
+  passport_technical:{ label: "Technical skills on your profile" },
   arena_videos:      { label: "Arena / Vault videos",    fixHref: "/arena",           fixLabel: "Upload to Arena" },
   match_eye_report:  { label: "Match Eye analysis done" },
   thuto_report:      { label: "THUTO/Amara scouting report" },
@@ -93,7 +93,7 @@ function parseTeamVideoDetail(detail: string) {
 }
 
 function parsePhysicalDetail(detail: string) {
-  // "Passport needs ≥ 3 physical axes (found 2 of 7)"
+  // "Strong case: ≥ 3 physical skills measured on the profile (found 2)"
   const req  = detail.match(/≥ (\d+)/);
   const found = detail.match(/found (\d+)/);
   if (!req || !found) return null;
@@ -218,10 +218,10 @@ export default function EligibilityChecklist({
         if (v) extra = <CountBadge>Videos: {v.videos}/5 · Days: {v.days}/5 · Span: {v.span}/14</CountBadge>;
       } else if (g.gate === "passport_physical") {
         const v = parsePhysicalDetail(g.detail);
-        if (v) extra = <CountBadge>{v.found}/{v.req} axes</CountBadge>;
+        if (v) extra = <CountBadge>{v.found}/{v.req} skills</CountBadge>;
       } else if (g.gate === "passport_technical") {
         const v = parsePhysicalDetail(g.detail);
-        if (v) extra = <CountBadge>{v.found}/{v.req} axes</CountBadge>;
+        if (v) extra = <CountBadge>{v.found}/{v.req} skills</CountBadge>;
       } else if (g.gate === "squad_min") {
         const m = g.detail.match(/found (\d+)\)/);
         if (m) extra = <CountBadge>{m[1]}/8 members</CountBadge>;
