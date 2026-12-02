@@ -169,6 +169,7 @@ function NewSponsorshipWizardInner() {
   const [payeeQuoteUrl,        setPayeeQuoteUrl]        = useState("");
   const [payeeUploading,       setPayeeUploading]       = useState(false);
   const [payeeSaving,          setPayeeSaving]          = useState(false);
+  const [payeeQuoteError,      setPayeeQuoteError]      = useState<string | null>(null);
 
   // Step 4 — Media
   const [hasCover, setHasCover] = useState(false);
@@ -440,6 +441,7 @@ function NewSponsorshipWizardInner() {
         suggested_payee: supportMethod || null,
         deadline_at:     deadline      || null,
       });
+      Object.assign(body, { is_minor_beneficiary: isMinor });
       if (isMinor) Object.assign(body, {
         guardian_name:         guardianName.trim()         || null,
         guardian_relationship: guardianRelationship.trim() || null,
@@ -800,8 +802,15 @@ function NewSponsorshipWizardInner() {
 
     if (step === 1) {
       if (draftId) {
-        // Draft already exists (page was resumed) — PATCH step, never POST again.
-        const ok = await patchDraft(draftId, { wizard_step: 2 });
+        // Draft already exists (page was resumed) — PATCH all step-1 fields, never POST again.
+        const ok = await patchDraft(draftId, {
+          wizard_step:      2,
+          title:            title.trim(),
+          sport:            sport.toLowerCase(),
+          category,
+          beneficiary_type: beneficiaryType,
+          ...(selectedChildId ? { player_id: selectedChildId } : {}),
+        });
         if (!ok) return;
         setStep(2);
         return;
@@ -836,9 +845,10 @@ function NewSponsorshipWizardInner() {
       const ok = await patchDraft(id, body);
       if (!ok) return;
       await postNeedItems(id);
-      // Save payee details if any were filled in
+      // Save payee details — blocking: errors stop advancement to step 4
       if (supportMethod) {
         setPayeeSaving(true);
+        let payeeFailed = false;
         try {
           await api.put(`/sponsorships/${id}/payee-details`, {
             method:               supportMethod,
@@ -854,7 +864,7 @@ function NewSponsorshipWizardInner() {
             quote_file_url:       payeeQuoteUrl              || null,
           });
         } catch (err) {
-          // Non-blocking — show field errors but do not block advancing to next step
+          payeeFailed = true;
           const ax = err as AxiosError<{ message?: string; errors?: Record<string, string[]> }>;
           const errs = ax.response?.data?.errors;
           if (errs) {
@@ -863,9 +873,10 @@ function NewSponsorshipWizardInner() {
             setFieldErrors((prev) => ({ ...prev, ...fe }));
             setTopError(Object.values(errs).flat().join(" "));
           } else {
-            setTopError(ax.response?.data?.message ?? "Payment details could not be saved — an admin will follow up during review.");
+            setTopError(ax.response?.data?.message ?? "Payment details could not be saved. Please check the fields and try again.");
           }
         } finally { setPayeeSaving(false); }
+        if (payeeFailed) return;
       }
     }
 
@@ -898,7 +909,11 @@ function NewSponsorshipWizardInner() {
     setStep(nextStep);
   };
 
-  const handleBack = () => setStep((s) => Math.max(1, s - 1));
+  const handleBack = () => {
+    setTopError(null);
+    setFieldErrors({});
+    setStep((s) => Math.max(1, s - 1));
+  };
 
   // ── "Save draft" ──────────────────────────────────────────────────────────
 
@@ -942,8 +957,8 @@ function NewSponsorshipWizardInner() {
       province:    province.trim()   || null,
       story_short: storyShort.trim() || null,
     });
+    body.is_minor_beneficiary = isMinor;
     if (isMinor) Object.assign(body, {
-      is_minor_beneficiary:  true,
       guardian_name:         guardianName.trim()         || null,
       guardian_relationship: guardianRelationship.trim() || null,
       guardian_whatsapp:     guardianWhatsapp.trim()     || null,
@@ -1218,17 +1233,20 @@ function NewSponsorshipWizardInner() {
                     <label className="text-xs font-medium text-gray-700 block mb-1">Guardian Full Name <span className="text-red-500">*</span></label>
                     <input type="text" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} placeholder="e.g. Tendai Moyo"
                       className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    <FieldError msg={fieldErrors.guardian_name} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Relationship <span className="text-gray-400">(optional)</span></label>
                     <input type="text" value={guardianRelationship} onChange={(e) => setGuardianRelationship(e.target.value)} placeholder="e.g. Parent, Aunt, Guardian"
                       className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    <FieldError msg={fieldErrors.guardian_relationship} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Guardian WhatsApp <span className="text-red-500">*</span></label>
                     <input type="tel" value={guardianWhatsapp} onChange={(e) => setGuardianWhatsapp(e.target.value)} placeholder="e.g. 0771 234 567"
                       className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
                     <p className="text-xs text-gray-400 mt-0.5">GRS will contact the guardian to confirm consent before the case goes live.</p>
+                    <FieldError msg={fieldErrors.guardian_whatsapp} />
                   </div>
                 </div>
               )}
@@ -1250,6 +1268,9 @@ function NewSponsorshipWizardInner() {
                   <FieldError msg={fieldErrors.story} />
                   <span className="text-xs text-gray-400">{story.length}/3000</span>
                 </div>
+                {story.trim().length > 0 && story.trim().length <= 20 && (
+                  <p className="text-xs text-amber-700 mt-0.5">At least 20 characters ({story.trim().length}/20)</p>
+                )}
               </div>
 
               {/* Itemised needs */}
@@ -1494,27 +1515,35 @@ function NewSponsorshipWizardInner() {
                     {payeeQuoteUrl ? (
                       <div className="flex items-center gap-2">
                         <a href={payeeQuoteUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-[#1a5c2a] underline truncate max-w-xs">View uploaded quote</a>
-                        <button type="button" onClick={() => setPayeeQuoteUrl("")} className="text-xs text-red-500 hover:underline">Remove</button>
+                        <button type="button" onClick={() => { setPayeeQuoteUrl(""); setPayeeQuoteError(null); }} className="text-xs text-red-500 hover:underline">Remove</button>
                       </div>
+                    ) : payeeUploading ? (
+                      <span className="flex items-center gap-1.5 text-xs text-gray-400 border border-gray-200 rounded-lg px-3 py-1.5">
+                        <Loader2 size={12} className="animate-spin" /> Uploading…
+                      </span>
                     ) : (
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="hidden" onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file || !draftId) return;
-                          setPayeeUploading(true);
-                          try {
-                            const form = new FormData();
-                            form.append("file", file);
-                            const r = await api.post(`/sponsorships/${draftId}/payee-details/upload-quote`, form);
-                            if (r.data?.url) setPayeeQuoteUrl(r.data.url);
-                          } catch { setTopError("Quote upload failed. Please try again."); }
-                          finally { setPayeeUploading(false); }
-                        }} />
-                        <span className={`flex items-center gap-1.5 text-xs font-medium border rounded-lg px-3 py-1.5 transition-colors ${payeeUploading ? "text-gray-400 border-gray-200" : "text-[#1a5c2a] border-[#1a5c2a] hover:bg-[#f0fdf4]"}`}>
-                          {payeeUploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
-                          {payeeUploading ? "Uploading…" : "Upload quote / invoice"}
-                        </span>
-                      </label>
+                      <div>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="hidden" onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file || !draftId) return;
+                            setPayeeUploading(true);
+                            setPayeeQuoteError(null);
+                            try {
+                              const form = new FormData();
+                              form.append("file", file);
+                              const r = await api.post(`/sponsorships/${draftId}/payee-details/upload-quote`, form);
+                              if (r.data?.url) setPayeeQuoteUrl(r.data.url);
+                            } catch { setPayeeQuoteError("Quote upload failed — tap to retry."); }
+                            finally { setPayeeUploading(false); }
+                          }} />
+                          <span className={`flex items-center gap-1.5 text-xs font-medium border rounded-lg px-3 py-1.5 transition-colors ${payeeQuoteError ? "text-red-600 border-red-400 hover:bg-red-50" : "text-[#1a5c2a] border-[#1a5c2a] hover:bg-[#f0fdf4]"}`}>
+                            <Upload size={12} />
+                            {payeeQuoteError ? "Quote upload failed — tap to retry" : "Upload quote / invoice"}
+                          </span>
+                        </label>
+                        {payeeQuoteError && <p className="text-xs text-red-600 mt-1">{payeeQuoteError}</p>}
+                      </div>
                     )}
                   </div>
                 </div>
