@@ -623,13 +623,22 @@ function NewSponsorshipWizardInner() {
   const patchDraft = async (id: string, body: Record<string, unknown>): Promise<boolean> => {
     setSaving(true);
     setTopError(null);
+    setFieldErrors({});
     try {
       await api.patch(`/sponsorships/${id}`, body);
       return true;
     } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
+      const ax = err as AxiosError<{ message?: string; errors?: Record<string, string[]> }>;
       const isTimeout = ax.code === "ERR_CANCELED" || (err as Error)?.name === "AbortError";
-      setTopError(isTimeout ? "Request timed out. Please check your connection and try again." : ax.response?.data?.message ?? "Could not save. Please try again.");
+      const errs = ax.response?.data?.errors;
+      if (errs) {
+        const fe: Record<string, string> = {};
+        for (const [f, msgs] of Object.entries(errs)) fe[f] = (msgs as string[])[0];
+        setFieldErrors(fe);
+        setTopError(Object.values(errs).flat().join(" "));
+      } else {
+        setTopError(isTimeout ? "Request timed out. Please check your connection and try again." : ax.response?.data?.message ?? "Could not save. Please try again.");
+      }
       return false;
     } finally {
       setSaving(false);
@@ -844,8 +853,19 @@ function NewSponsorshipWizardInner() {
             payment_instructions: payeeInstructions.trim()   || null,
             quote_file_url:       payeeQuoteUrl              || null,
           });
-        } catch { /* non-blocking — admin will request during review */ }
-        finally { setPayeeSaving(false); }
+        } catch (err) {
+          // Non-blocking — show field errors but do not block advancing to next step
+          const ax = err as AxiosError<{ message?: string; errors?: Record<string, string[]> }>;
+          const errs = ax.response?.data?.errors;
+          if (errs) {
+            const fe: Record<string, string> = {};
+            for (const [f, msgs] of Object.entries(errs)) fe[f] = (msgs as string[])[0];
+            setFieldErrors((prev) => ({ ...prev, ...fe }));
+            setTopError(Object.values(errs).flat().join(" "));
+          } else {
+            setTopError(ax.response?.data?.message ?? "Payment details could not be saved — an admin will follow up during review.");
+          }
+        } finally { setPayeeSaving(false); }
       }
     }
 
@@ -961,7 +981,19 @@ function NewSponsorshipWizardInner() {
           payment_instructions: payeeInstructions.trim()   || null,
           quote_file_url:       payeeQuoteUrl              || null,
         });
-      } catch { /* non-blocking */ }
+      } catch (err) {
+        // Non-blocking — case data is already saved; show payee field errors inline
+        const ax = err as AxiosError<{ message?: string; errors?: Record<string, string[]> }>;
+        const errs = ax.response?.data?.errors;
+        if (errs) {
+          const fe: Record<string, string> = {};
+          for (const [f, msgs] of Object.entries(errs)) fe[f] = (msgs as string[])[0];
+          setFieldErrors((prev) => ({ ...prev, ...fe }));
+          setDraftSaveError(Object.values(errs).flat().join(" "));
+        } else {
+          setDraftSaveError(ax.response?.data?.message ?? "Payment details could not be saved — an admin will follow up during review.");
+        }
+      }
     }
 
     setDraftSaveStatus("saved");
@@ -1215,7 +1247,7 @@ function NewSponsorshipWizardInner() {
                   placeholder="Tell the athlete's story in detail — who they are, what they need, and why a sponsor should connect."
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
                 <div className="flex justify-between mt-0.5">
-                  <span />
+                  <FieldError msg={fieldErrors.story} />
                   <span className="text-xs text-gray-400">{story.length}/3000</span>
                 </div>
               </div>
@@ -1370,6 +1402,7 @@ function NewSponsorshipWizardInner() {
                       <option value="">Select provider…</option>
                       {MONEY_PROVIDERS.map((p) => <option key={p} value={p}>{p}</option>)}
                     </select>
+                    <FieldError msg={fieldErrors.provider} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Account holder name <span className="text-red-500">*</span></label>
@@ -1377,6 +1410,7 @@ function NewSponsorshipWizardInner() {
                       placeholder="e.g. Tendai Moyo"
                       className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!payeeAccountName.trim() ? "border-amber-400" : "border-gray-300"}`} />
                     {!payeeAccountName.trim() && <p className="text-xs text-amber-700 mt-0.5">Required</p>}
+                    <FieldError msg={fieldErrors.account_name} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Account / phone number <span className="text-red-500">*</span></label>
@@ -1384,6 +1418,7 @@ function NewSponsorshipWizardInner() {
                       placeholder="e.g. 0771 234 567"
                       className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 ${!payeeAccountNumber.trim() ? "border-amber-400" : "border-gray-300"}`} />
                     {!payeeAccountNumber.trim() && <p className="text-xs text-amber-700 mt-0.5">Required</p>}
+                    <FieldError msg={fieldErrors.account_number} />
                   </div>
                   <SectionNote>These details are kept private and only shared with an accepted sponsor after GRS verification.</SectionNote>
                 </div>
@@ -1399,21 +1434,25 @@ function NewSponsorshipWizardInner() {
                     <label className="text-xs font-medium text-gray-700 block mb-1">Drop-off location name</label>
                     <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="e.g. Harare Academy"
                       className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    <FieldError msg={fieldErrors.name} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Town / suburb</label>
                     <input type="text" value={payeeTown} onChange={(e) => setPayeeTown(e.target.value)} placeholder="e.g. Harare CBD"
                       className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    <FieldError msg={fieldErrors.town} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Contact person name</label>
                     <input type="text" value={payeeContact} onChange={(e) => setPayeeContact(e.target.value)} placeholder="e.g. Coach Mujuru"
                       className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    <FieldError msg={fieldErrors.contact_name} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Contact phone / WhatsApp</label>
                     <input type="text" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="e.g. 0771 234 567"
                       className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    <FieldError msg={fieldErrors.contact_phone} />
                   </div>
                 </div>
               )}
