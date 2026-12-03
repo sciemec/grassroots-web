@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSeasonal } from "@/hooks/useSeasonal";
 import { X, Send, Sparkles, ChevronDown, Mic, MicOff, Volume2, VolumeX, FileText } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -1095,6 +1096,7 @@ function useVoiceInput(onTranscript: (text: string) => void) {
 
 export default function ThutoChat() {
   const pathname = usePathname();
+  const { campaign } = useSeasonal();
 
   // Resolve page context — exact match first, then prefix match, then fallback
   const pageCtx: PageCtx =
@@ -1511,6 +1513,24 @@ export default function ThutoChat() {
         setMessages((prev) => [
           ...prev,
           { id: crypto.randomUUID(), role: "assistant", content: opener, timestamp: Date.now() },
+        ]);
+      }
+    }
+
+    // Inject seasonal campaign greeting once per day per campaign slug
+    if (campaign?.theme.thuto_greeting) {
+      const seasonalKey = `thuto_seasonal_${campaign.slug}`;
+      const lastShown   = localStorage.getItem(seasonalKey) ?? "";
+      if (lastShown !== today) {
+        localStorage.setItem(seasonalKey, today);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id:        crypto.randomUUID(),
+            role:      "assistant" as const,
+            content:   campaign.theme.thuto_greeting,
+            timestamp: Date.now(),
+          },
         ]);
       }
     }

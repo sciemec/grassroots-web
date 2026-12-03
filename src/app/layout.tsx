@@ -6,6 +6,7 @@ import { SwUpdateBanner } from "@/components/pwa/sw-update-banner";
 import { OfflineIndicator } from "@/components/ui/offline-indicator";
 import { PushPrompt } from "@/components/ui/push-prompt";
 import { AuthProvider } from "@/hooks/useAuth";
+import FestiveBanner from "@/components/home/FestiveBanner";
 
 const APP_URL = "https://grassrootssports.live";
 const APP_NAME = "Grassroots Sport Pro";
@@ -83,6 +84,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           <AuthProvider>
             
+            {/* Seasonal festive banner — shown when a campaign is active */}
+            <FestiveBanner />
+
             {/* Global Viewport Context wrapper */}
             <div className="min-h-screen flex flex-col">
               {children}

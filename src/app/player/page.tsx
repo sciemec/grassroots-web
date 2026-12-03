@@ -32,6 +32,7 @@ import { useAuthStore } from "@/lib/auth-store";
 import { useSportFeatures } from "@/hooks/useSportFeatures";
 import api from "@/lib/api";
 import WaButton from "@/components/ui/WaButton";
+import { useSeasonal } from "@/hooks/useSeasonal";
 
 // ─── Section label ────────────────────────────────────────────────────────────
 
@@ -184,6 +185,7 @@ function DrillGroupCard() {
 export default function PlayerHubPage() {
   const token = useAuthStore((s) => s.token);
   const { hasFeature, sport: playerSport } = useSportFeatures();
+  const { campaign } = useSeasonal();
   const [profilePct, setProfilePct] = useState<number | null>(null);
   const [showProfileBanner, setShowProfileBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
@@ -454,6 +456,37 @@ export default function PlayerHubPage() {
         <div style={{ marginTop: 16 }}>
           <WaButton label="Chat with THUTO on WhatsApp" showQr={false} text="HI" />
         </div>
+
+        {/* Festive Skills Challenge card — visible only during seasonal campaign */}
+        {campaign && (
+          <Link
+            href={campaign.kitup_page}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              borderRadius: 16,
+              padding: "14px 16px",
+              marginBottom: 8,
+              marginTop: 20,
+              background: "linear-gradient(90deg, #0f3d1a 0%, #1a5c2a 100%)",
+              color: "#fff",
+              textDecoration: "none",
+              border: "1.5px solid #c8962a44",
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#c8962a", textTransform: "uppercase", letterSpacing: "0.6px", marginBottom: 3 }}>
+                {campaign.theme.challenge_title}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "#fff", lineHeight: 1.4 }}>
+                {campaign.theme.challenge_text}
+              </div>
+            </div>
+            <div style={{ fontSize: 24, flexShrink: 0 }}>&#127849;</div>
+          </Link>
+        )}
 
         {/* Section 1 — Build my profile */}
         <SectionLabel label="Build my profile" />

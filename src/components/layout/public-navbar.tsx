@@ -5,20 +5,23 @@ import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { useAuthStore, roleHomePath } from "@/lib/auth-store";
 import { LanguageSwitcher } from "@/components/ui/language-switcher";
+import { useSeasonal } from "@/hooks/useSeasonal";
 
 export function PublicNavbar() {
   const [open, setOpen] = useState(false);
   const { user } = useAuthStore();
+  const { campaign } = useSeasonal();
 
   type NavLink = { href: string; label: string; gold?: boolean };
 
   const links: NavLink[] = [
-    { href: "/player",     label: "Player Hub" },
-    { href: "/coach",      label: "Coach Hub" },
-    { href: "/scout",      label: "Scout Hub" },
-    { href: "/players",           label: "Discover Talent" },
+    { href: "/player",        label: "Player Hub" },
+    { href: "/coach",         label: "Coach Hub" },
+    { href: "/scout",         label: "Scout Hub" },
+    { href: "/players",       label: "Discover Talent" },
     { href: "/arena",         label: "The Arena" },
     { href: "/sponsorships",  label: "Sponsorships" },
+    ...(campaign ? [{ href: campaign.kitup_page, label: "Kit Up", gold: true }] : []),
   ];
 
   return (

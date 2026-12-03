@@ -5,6 +5,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Heart, Users, Clock, ShieldCheck, ArrowRight, ChevronRight } from "lucide-react";
+import { useSeasonal } from "@/hooks/useSeasonal";
 
 const GRS_GREEN = "#1a5c2a";
 const GOLD      = "#c8962a";
@@ -61,6 +62,7 @@ function daysLeft(deadline: string | null): number | null {
 export default function CampaignStrip() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loaded, setLoaded]       = useState(false);
+  const { campaign: seasonal }    = useSeasonal();
 
   useEffect(() => {
     const base = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
@@ -80,6 +82,28 @@ export default function CampaignStrip() {
   return (
     <section className="py-14 px-6" style={{ background: "#f4f2ee" }}>
       <div className="max-w-5xl mx-auto">
+
+        {/* Festive campaign banner — driven by useSeasonal(), no hardcoded dates */}
+        {seasonal && (
+          <Link
+            href={seasonal.kitup_page}
+            className="block mb-8 rounded-2xl overflow-hidden hover:shadow-md transition-shadow"
+          >
+            <div
+              className="flex items-center justify-between gap-4 px-5 py-4 text-white"
+              style={{ background: `linear-gradient(90deg, #0f3d1a 0%, #1a5c2a 70%, ${seasonal.theme.header_accent} 100%)` }}
+            >
+              <div>
+                <div className="text-[11px] font-black uppercase tracking-widest mb-0.5" style={{ color: seasonal.theme.header_accent }}>
+                  {seasonal.name}
+                </div>
+                <div className="font-bold text-base">{seasonal.theme.banner_text}</div>
+                <div className="text-xs text-white/70 mt-0.5">{seasonal.theme.banner_cta} &rarr;</div>
+              </div>
+              <div className="flex-shrink-0 text-3xl" aria-hidden>&#9917;</div>
+            </div>
+          </Link>
+        )}
 
         {/* Header row */}
         <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
