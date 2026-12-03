@@ -24,6 +24,7 @@ export interface SeasonalCampaign {
   slug: string;
   start_date: string;
   end_date: string;
+  kitup_end?: string;
   kitup_page: string;
   theme: SeasonalTheme;
 }

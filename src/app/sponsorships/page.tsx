@@ -445,6 +445,12 @@ export default function SponsorshipsPage() {
                 <div className="text-5xl mb-4">🏅</div>
                 <p className="font-medium text-gray-700">No cases found</p>
                 <p className="text-sm mt-1">Try a different sport or search term</p>
+                <Link
+                  href="/sponsorships/new"
+                  className="inline-block mt-5 bg-[#1a5c2a] text-white font-semibold text-sm px-5 py-2.5 rounded-full hover:bg-[#145222] transition-colors"
+                >
+                  + Submit a Case
+                </Link>
               </div>
             ) : (
               <>

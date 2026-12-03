@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, Zap, ChevronRight, Users, Brain, Video, QrCode, Shield, CheckCircle, Handshake } from "lucide-react";
+import { Award, Zap, ChevronRight, Users, Brain, Video, QrCode, Shield, CheckCircle } from "lucide-react";
 import { PublicNavbar } from "@/components/layout/public-navbar";
-import LiveActivityWire from "@/components/home/LiveActivityWire";
 import {
   DynamicPlayerStories    as PlayerStories,
   DynamicPublicVideoGrid  as PublicVideoGrid,
   DynamicThutoChatVisitor as ThutoChatVisitor,
   DynamicCampaignStrip    as CampaignStrip,
+  DynamicHomeBannerStrip  as HomeBannerStrip,
+  DynamicHeroSeasonalCta  as HeroSeasonalCta,
+  DynamicHeroFestiveStars as HeroFestiveStars,
+  DynamicKitUpAthletes    as KitUpAthletes,
 } from "@/components/home/LandingDynamic";
 
 export const metadata: Metadata = {
@@ -52,8 +55,8 @@ export default function GrassrootsSportsLanding() {
       {/* Player Moments — 24-hour stories strip */}
       <PlayerStories />
 
-      {/* Live activity wire (client-only ticker) */}
-      <LiveActivityWire />
+      {/* Banner strip: festive during season, live activity wire otherwise */}
+      <HomeBannerStrip />
 
       {/* ── HERO ─────────────────────────────────────────────────── */}
       <header className="relative overflow-hidden py-16 lg:py-20 px-6 text-center bg-gradient-to-br from-[#e2f0d9] via-[#f0f9e8] to-[#f4f2ee]">
@@ -99,16 +102,15 @@ export default function GrassrootsSportsLanding() {
             >
               Discover Talent <Users size={14} />
             </Link>
-            <Link
-              href="/sponsorships"
-              className="inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 text-xs font-black uppercase tracking-wider transition-colors hover:brightness-110"
-              style={{ background: "#1a5c2a", color: "#ffffff" }}
-            >
-              Support an Athlete <Handshake size={14} />
-            </Link>
+            <HeroSeasonalCta />
           </div>
         </div>
+        {/* Gold star decorations — visible during festive season only */}
+        <HeroFestiveStars />
       </header>
+
+      {/* Featured Kit Up athletes — visible during festive season, hidden if 0 cases */}
+      <KitUpAthletes />
 
       {/* Public athlete video grid */}
       <div id="features">

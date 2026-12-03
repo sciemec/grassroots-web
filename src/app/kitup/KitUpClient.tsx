@@ -68,7 +68,7 @@ export default function KitUpClient() {
   const [copied, setCopied] = useState(false);
   const browseRef = useRef<HTMLDivElement>(null);
   const trackedRef = useRef(false);
-  const days = useCountdown(campaign?.end_date ?? "2027-01-31");
+  const days = useCountdown(campaign?.kitup_end ?? campaign?.end_date ?? "2027-01-10");
 
   // Track visit once per page load
   useEffect(() => {
@@ -100,6 +100,8 @@ export default function KitUpClient() {
       })
       .catch(() => setCasesLoaded(true));
   }, []);
+
+  const hasFilters = categoryFilter !== "all" || typeFilter !== "all";
 
   // Client-side filter: type + category; featured_kitup always first
   const filtered = cases
@@ -237,42 +239,27 @@ export default function KitUpClient() {
       </section>
 
       {/* ── Stats strip ─────────────────────────────────────────────────────── */}
-      {stats && (
-        <section className="bg-[#0f3d1a] px-4 py-6">
-          <div className="max-w-2xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {[
-              { label: "Live athletes", value: stats.live_cases.toString() },
-              {
-                label: "Supporters connected",
-                value: stats.supporters_connected.toString(),
-              },
-              {
-                label: "Verified support",
-                value: `$${(stats.verified_support_cents / 100).toLocaleString(
-                  "en-US",
-                  { maximumFractionDigits: 0 }
-                )}`,
-              },
-              {
-                label: "Items covered",
-                value: stats.items_covered.toString(),
-              },
-            ].map(({ label, value }) => (
-              <div
-                key={label}
-                className="bg-white/10 rounded-xl px-3 py-3 text-center"
-              >
-                <div className="text-xl font-extrabold text-[#c8962a]">
-                  {value}
+      {stats && (() => {
+        const statItems = [
+          { label: "Live athletes",        raw: stats.live_cases,             display: stats.live_cases.toString() },
+          { label: "Supporters connected", raw: stats.supporters_connected,   display: stats.supporters_connected.toString() },
+          { label: "Verified support",     raw: stats.verified_support_cents, display: `$${(stats.verified_support_cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}` },
+          { label: "Items covered",        raw: stats.items_covered,          display: stats.items_covered.toString() },
+        ].filter((s) => s.raw > 0);
+        if (statItems.length === 0) return null;
+        return (
+          <section className="bg-[#0f3d1a] px-4 py-6">
+            <div className="max-w-2xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {statItems.map(({ label, display }) => (
+                <div key={label} className="bg-white/10 rounded-xl px-3 py-3 text-center">
+                  <div className="text-xl font-extrabold text-[#c8962a]">{display}</div>
+                  <div className="text-xs text-white/70 mt-0.5 leading-tight">{label}</div>
                 </div>
-                <div className="text-xs text-white/70 mt-0.5 leading-tight">
-                  {label}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* ── How it works ────────────────────────────────────────────────────── */}
       <section className="bg-white px-4 py-10 border-b border-gray-100">
@@ -368,21 +355,39 @@ export default function KitUpClient() {
               ))}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="text-center py-16">
-              <div className="text-4xl mb-3">🏃</div>
-              <p className="text-gray-500 text-sm">
-                No athletes match this filter right now.
-              </p>
-              <button
-                onClick={() => {
-                  setCategoryFilter("all");
-                  setTypeFilter("all");
-                }}
-                className="mt-3 text-xs text-[#1a5c2a] hover:underline"
-              >
-                Clear filters
-              </button>
-            </div>
+            hasFilters ? (
+              <div className="text-center py-16">
+                <div className="text-4xl mb-3">🏃</div>
+                <p className="text-gray-500 text-sm">
+                  No athletes match this filter right now.
+                </p>
+                <button
+                  onClick={() => {
+                    setCategoryFilter("all");
+                    setTypeFilter("all");
+                  }}
+                  className="mt-3 text-xs text-[#1a5c2a] hover:underline"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <div className="text-center py-16">
+                <div className="text-4xl mb-3">🎁</div>
+                <p className="font-semibold text-gray-800 mb-1">
+                  First athletes going live soon
+                </p>
+                <p className="text-gray-500 text-sm mb-5">
+                  Know a player who needs kit or support this season?
+                </p>
+                <a
+                  href="/sponsorships/new"
+                  className="inline-block bg-[#c8962a] hover:bg-[#b07a1c] text-white font-bold px-5 py-2.5 rounded-xl text-sm transition-colors"
+                >
+                  Submit a Case
+                </a>
+              </div>
+            )
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {filtered.map((c) => (

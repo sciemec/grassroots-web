@@ -75,3 +75,15 @@ html, body {
   0%, 100% { opacity: 0.3; transform: scale(0.8); }
   50%       { opacity: 1;   transform: scale(1.1); }
 }
+
+/* Festive season — hero star sparkle */
+@keyframes festive-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(1) rotate(0deg); }
+  50%       { opacity: 1;   transform: scale(1.4) rotate(20deg); }
+}
+.festive-star {
+  animation: festive-twinkle 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .festive-star { animation: none; opacity: 0.5; }
+}
