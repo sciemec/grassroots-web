@@ -38,6 +38,8 @@ interface CaseDetail {
   grs_verified?: boolean;
   grs_verified_note?: string | null;
   grs_verified_via_call?: boolean;
+  pending_wa_verification?: boolean;
+  wa_verify_media?: { id: string; type: string; url: string; created_at: string }[];
   rejection_reason?: string | null;
 }
 
@@ -550,6 +552,37 @@ export default function AdminCaseDetailPage() {
               Cancel
             </button>
           </div>
+        </div>
+      )}
+
+      {/* WhatsApp VERIFY ME banner — shown until admin clicks GRS Verify */}
+      {c.pending_wa_verification && !c.grs_verified && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl px-5 py-4 mb-5">
+          <p className="text-sm font-semibold text-amber-900 mb-1">
+            WhatsApp verification media received
+          </p>
+          <p className="text-xs text-amber-800 mb-3">
+            This case owner sent media via the VERIFY ME command. Review the files below, then click <strong>GRS Verify</strong> to verify the case.
+          </p>
+          {c.wa_verify_media && c.wa_verify_media.length > 0 && (
+            <div className="flex flex-wrap gap-3">
+              {c.wa_verify_media.map((m) => (
+                <a
+                  key={m.id}
+                  href={m.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-3 py-1.5 hover:bg-amber-200 transition-colors"
+                >
+                  {m.type === "video" ? "Video" : "Photo"}{" "}
+                  <span className="text-amber-600">
+                    {new Date(m.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                  </span>
+                  <span className="text-amber-500 ml-0.5">&#8599;</span>
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

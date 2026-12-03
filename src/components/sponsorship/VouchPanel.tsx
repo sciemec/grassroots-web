@@ -1,5 +1,7 @@
 "use client";
 
+import { waLink } from "@/lib/wa-link";
+
 interface VouchRecord {
   id: string;
   status: string;
@@ -14,8 +16,10 @@ const VOUCH_ROLES = [
   { value: "coach",                  label: "Coach" },
   { value: "teacher",                label: "Teacher" },
   { value: "school_head",            label: "School Head / Principal" },
-  { value: "community_leader",       label: "Community Leader" },
-  { value: "club_or_league_official",label: "Club / League Official" },
+  { value: "parent",                 label: "Parent" },
+  { value: "community_leader",       label: "Community Leader (pastor, councillor, village head)" },
+  { value: "club_or_league_official",label: "Club / League / Tournament Official" },
+  { value: "referee",                label: "Referee" },
   { value: "other_verified_adult",   label: "Other Verified Adult" },
 ];
 
@@ -65,12 +69,13 @@ export default function VouchPanel({
   onOpenForm,
   requestVouch,
 }: VouchPanelProps) {
+  const verifyMeLink = waLink("VERIFY ME");
+
   return (
     <div className="bg-white rounded-2xl border border-gray-200 p-5">
       <h2 className="font-semibold text-gray-900 mb-1 text-sm">Awaiting a Vouch</h2>
       <p className="text-xs text-gray-500 mb-4">
-        A coach, teacher, school head, or community leader must vouch before this case can go live.
-        If no one is available, contact GRS — we can verify directly.
+        A coach, teacher, parent, referee, or community leader must vouch before this case can go live.
       </p>
 
       {vouches.length > 0 && (
@@ -121,7 +126,7 @@ export default function VouchPanel({
         <div className="border border-gray-200 rounded-xl p-4">
           <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 mb-3 text-xs text-amber-800">
             <p className="font-semibold mb-0.5">What is a vouch?</p>
-            <p>A vouch is a written confirmation from a coach, teacher, or club official who personally knows this athlete. It tells GRS the case is real. Once a voucher confirms, GRS reviews the case and—if approved—it goes live for sponsors to find.</p>
+            <p>A vouch is a written confirmation from a coach, teacher, or club official who personally knows this athlete. It tells GRS the case is real. Once a voucher confirms, GRS reviews the case and&mdash;if approved&mdash;it goes live for sponsors to find.</p>
           </div>
 
           {/* Role selector — required for trust level computation */}
@@ -147,7 +152,7 @@ export default function VouchPanel({
 
           <div className="mb-3">
             {eligibleLoading ? (
-              <p className="text-xs text-gray-400 py-2">Loading eligible coaches…</p>
+              <p className="text-xs text-gray-400 py-2">Loading eligible coaches&hellip;</p>
             ) : eligibleCoaches.length > 0 ? (
               <>
                 <label className="text-xs font-medium text-gray-700 block mb-1">Coaches who know this athlete</label>
@@ -193,9 +198,23 @@ export default function VouchPanel({
               disabled={vouchSubmitting || !vouchRole || !vouchUserId.trim()}
               className="flex-1 bg-[#1a5c2a] text-white text-xs font-semibold py-2 rounded-lg hover:bg-[#145222] disabled:opacity-60"
             >
-              {vouchSubmitting ? "Sending…" : "Send Vouch Request"}
+              {vouchSubmitting ? "Sending\u2026" : "Send Vouch Request"}
             </button>
           </div>
+
+          {verifyMeLink && (
+            <p className="text-xs text-gray-500 mt-3 text-center">
+              No one to vouch?{" "}
+              <a
+                href={verifyMeLink}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#1a5c2a] font-medium hover:underline"
+              >
+                Ask GRS to verify you directly via WhatsApp
+              </a>
+            </p>
+          )}
         </div>
       )}
     </div>
