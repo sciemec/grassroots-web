@@ -29,6 +29,7 @@ interface CaseDetail {
   beneficiary_type?: string | null;
   beneficiary_name?: string | null;
   introduction_count: number;
+  is_featured_kitup?: boolean;
   created_at: string;
   // adminShow returns flat owner_name / owner_email, not a nested object
   owner_name: string | null;
@@ -77,6 +78,7 @@ export default function AdminCaseDetailPage() {
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [kitupWorking, setKitupWorking] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [showGrsForm, setShowGrsForm] = useState(false);
@@ -270,6 +272,32 @@ export default function AdminCaseDetailPage() {
     }
   };
 
+  const toggleKitup = async () => {
+    if (!caseData || kitupWorking) return;
+    setKitupWorking(true);
+    setActionMsg(null);
+    try {
+      const res = await fetch(
+        `${base}/admin/sponsorships/${caseData.id}/kitup-feature`,
+        { method: "PATCH", headers: { Authorization: `Bearer ${token}` } }
+      );
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.message ?? "Failed");
+      setCaseData((prev) =>
+        prev ? { ...prev, is_featured_kitup: j.data.is_featured_kitup } : prev
+      );
+      setActionMsg(
+        j.data.is_featured_kitup
+          ? "Added to Kit Up featured."
+          : "Removed from Kit Up featured."
+      );
+    } catch (err: unknown) {
+      setActionMsg((err as Error).message ?? "Could not toggle Kit Up feature.");
+    } finally {
+      setKitupWorking(false);
+    }
+  };
+
   const publishCase = async () => {
     if (!caseData || updating) return;
     setUpdating(true);
@@ -430,6 +458,23 @@ export default function AdminCaseDetailPage() {
             className="bg-amber-50 text-amber-700 border border-amber-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-amber-100 transition-colors disabled:opacity-60"
           >
             Re-open for review
+          </button>
+        )}
+        {c.status === "live" && (
+          <button
+            onClick={toggleKitup}
+            disabled={kitupWorking}
+            className={`text-sm font-semibold px-4 py-2 rounded-xl border transition-colors disabled:opacity-60 ${
+              c.is_featured_kitup
+                ? "bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200"
+                : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+            }`}
+          >
+            {kitupWorking
+              ? "…"
+              : c.is_featured_kitup
+              ? "Kit Up: Featured"
+              : "Kit Up: Feature"}
           </button>
         )}
         {!c.grs_verified && (canApprove || c.status === "draft") && (
