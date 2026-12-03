@@ -189,7 +189,7 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
   const uploadPhoto = async (file: File) => {
     setSaving(true);
     setError(null);
-    const isFirst = items.length === 0;
+    const noCoverYet = !items.some((i) => i.is_cover);
     const fd = new FormData();
     fd.append("photo", file);
     if (photoCaption.trim()) fd.append("caption", photoCaption.trim());
@@ -202,18 +202,20 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.data) {
       let newItem = j.data;
-      if (isFirst) {
-        // Auto-set cover for the first media item
+      if (noCoverYet) {
+        // Auto-set cover when no cover is set yet (first upload or resumed draft with no cover)
         const cr = await fetch(`${BASE}/sponsorships/${caseId}/media/${newItem.id}/cover`, {
           method: "PATCH",
           headers,
         });
         if (cr.ok) newItem = { ...newItem, is_cover: true };
       }
-      setItems((prev) => [...prev.map((i) => ({ ...i, is_cover: false })), newItem]);
+      setItems((prev) => noCoverYet
+        ? [...prev.map((i) => ({ ...i, is_cover: false })), newItem]
+        : [...prev, newItem]);
       setAddMode(null);
       setPhotoCaption("");
-      notify(isFirst ? "Photo added and set as cover." : "Photo added.");
+      notify(noCoverYet ? "Photo added and set as cover." : "Photo added.");
     } else {
       notify((j as { message?: string }).message ?? "Upload failed.", true);
     }

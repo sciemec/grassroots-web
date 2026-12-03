@@ -42,6 +42,7 @@ const SUPPORT_METHODS = [
   { value: "items_direct",        label: "Items delivered directly to the athlete" },
   { value: "pay_supplier",        label: "Pay a named shop or supplier on the athlete's behalf" },
   { value: "pay_institution",     label: "Pay the school or academy directly" },
+  { value: "add_later",           label: "Add payment details later — I'll fill these in before submitting for review" },
 ];
 
 const MONEY_PROVIDERS = ["EcoCash", "OneMoney", "InnBucks", "Bank transfer"];
@@ -438,7 +439,7 @@ function NewSponsorshipWizardInner() {
       });
       if (step >= 3) Object.assign(body, {
         story:           story.trim(),
-        suggested_payee: supportMethod || null,
+        suggested_payee: (supportMethod && supportMethod !== "add_later") ? supportMethod : null,
         deadline_at:     deadline      || null,
       });
       Object.assign(body, { is_minor_beneficiary: isMinor });
@@ -560,15 +561,20 @@ function NewSponsorshipWizardInner() {
     }
     if (step === 3) {
       if (story.trim().length <= 20 || !supportMethod) return false;
+      // At least one need item required (story_needs gate enforces this at publish too)
+      if (needItems.length === 0) return false;
       // No need rows with zero cost
       if (needItems.some((n) => n.unit_cost_cents <= 0)) return false;
-      // send_money_directly requires provider + account_name + account_number
-      if (supportMethod === "send_money_directly" && !payeeProvider.trim()) return false;
-      if (supportMethod === "send_money_directly" && !payeeAccountName.trim()) return false;
-      if (supportMethod === "send_money_directly" && !payeeAccountNumber.trim()) return false;
-      // pay_supplier requires a name and a quote upload
-      if (supportMethod === "pay_supplier" && !payeeName.trim()) return false;
-      if (supportMethod === "pay_supplier" && !payeeQuoteUrl.trim()) return false;
+      // Payee validation skipped when user chose to add details later
+      if (supportMethod !== "add_later") {
+        // send_money_directly requires provider + account_name + account_number
+        if (supportMethod === "send_money_directly" && !payeeProvider.trim()) return false;
+        if (supportMethod === "send_money_directly" && !payeeAccountName.trim()) return false;
+        if (supportMethod === "send_money_directly" && !payeeAccountNumber.trim()) return false;
+        // pay_supplier requires a name and a quote upload
+        if (supportMethod === "pay_supplier" && !payeeName.trim()) return false;
+        if (supportMethod === "pay_supplier" && !payeeQuoteUrl.trim()) return false;
+      }
       return true;
     }
     if (step === 4) return hasCover;
@@ -838,7 +844,7 @@ function NewSponsorshipWizardInner() {
     if (step === 3) {
       const body: Record<string, unknown> = {
         story:           story.trim(),
-        suggested_payee: supportMethod,
+        suggested_payee: supportMethod !== "add_later" ? supportMethod : null,
         deadline_at:     deadline || null,
         // target_cents will be synced by backend when needs are POSTed
       };
@@ -846,7 +852,8 @@ function NewSponsorshipWizardInner() {
       if (!ok) return;
       await postNeedItems(id);
       // Save payee details — blocking: errors stop advancement to step 4
-      if (supportMethod) {
+      // Skipped when user chose "add_later" (DB CHECK constraint disallows that value)
+      if (supportMethod && supportMethod !== "add_later") {
         setPayeeSaving(true);
         let payeeFailed = false;
         try {
@@ -965,7 +972,7 @@ function NewSponsorshipWizardInner() {
     });
     if (step >= 3) Object.assign(body, {
       story:           story.trim(),
-      suggested_payee: supportMethod || null,
+      suggested_payee: (supportMethod && supportMethod !== "add_later") ? supportMethod : null,
       deadline_at:     deadline      || null,
     });
 
@@ -981,7 +988,7 @@ function NewSponsorshipWizardInner() {
 
     if (step >= 3) await postNeedItems(id);
 
-    if (step >= 3 && supportMethod) {
+    if (step >= 3 && supportMethod && supportMethod !== "add_later") {
       try {
         await api.put(`/sponsorships/${id}/payee-details`, {
           method:               supportMethod,
@@ -1380,6 +1387,9 @@ function NewSponsorshipWizardInner() {
                     Comma detected — clicking &ldquo;Split &amp; add&rdquo; will create one row per item. You&rsquo;ll need to price each row before continuing.
                   </p>
                 )}
+                {needItems.length === 0 && (
+                  <p className="text-xs text-amber-700">Add at least one need item to continue.</p>
+                )}
                 {needItems.some((n) => n.unit_cost_cents <= 0) && (
                   <p className="text-xs text-amber-700">Some rows need a price before you can continue.</p>
                 )}
@@ -1396,17 +1406,31 @@ function NewSponsorshipWizardInner() {
               <div>
                 <label className="text-xs font-medium text-gray-700 block mb-2">How support is given <span className="text-red-500">*</span></label>
                 <div className="space-y-2">
-                  {SUPPORT_METHODS.map((m) => (
-                    <label key={m.value} className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${supportMethod === m.value ? "border-[#1a5c2a] bg-[#f0fdf4]" : "border-gray-200 hover:border-gray-300"}`}>
-                      <input type="radio" name="support_method" value={m.value} checked={supportMethod === m.value}
-                        onChange={() => setSupportMethod(m.value)} className="accent-[#1a5c2a]" />
-                      <span className="text-sm text-gray-800">{m.label}</span>
-                    </label>
-                  ))}
+                  {SUPPORT_METHODS.map((m) => {
+                    const isRecommended = beneficiaryType === "team" &&
+                      (m.value === "items_direct" || m.value === "pay_supplier");
+                    return (
+                      <label key={m.value} className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${supportMethod === m.value ? "border-[#1a5c2a] bg-[#f0fdf4]" : "border-gray-200 hover:border-gray-300"}`}>
+                        <input type="radio" name="support_method" value={m.value} checked={supportMethod === m.value}
+                          onChange={() => setSupportMethod(m.value)} className="accent-[#1a5c2a]" />
+                        <span className="text-sm text-gray-800 flex-1">{m.label}</span>
+                        {isRecommended && (
+                          <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+                            Recommended
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
                 </div>
                 <SectionNote>
                   <strong>GRS never holds money.</strong> Sponsors send funds directly to the named account or pay suppliers/institutions directly. Payment details are shared only with an accepted sponsor.
                 </SectionNote>
+                {supportMethod === "add_later" && (
+                  <SectionNote>
+                    Payment details can be added from your case page at any time. The case cannot go live until GRS has verified them — add them before you submit for review.
+                  </SectionNote>
+                )}
               </div>
 
               {/* Payee details — contextual fields per method */}
@@ -1415,6 +1439,9 @@ function NewSponsorshipWizardInner() {
                   <p className="text-xs font-semibold text-gray-700">Account details <span className="text-red-500">*</span></p>
                   {MINOR_GROUPS.has(ageGroup) && (
                     <SectionNote>Minor beneficiary: the account must belong to the guardian/parent, not the child.</SectionNote>
+                  )}
+                  {beneficiaryType === "team" && (
+                    <SectionNote>Team cases: the account holder name must match the coach&apos;s verified name. Alternatively, use &ldquo;Sponsor buys kit&rdquo; or &ldquo;Pay supplier&rdquo; above — those are the recommended options for teams.</SectionNote>
                   )}
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Provider <span className="text-red-500">*</span></label>
@@ -1965,8 +1992,54 @@ function NewSponsorshipWizardInner() {
                 </a>
               )}
 
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800">
-                <strong>What happens next:</strong> Your case is saved as a draft. To go live, ask a coach, teacher, school head, or community leader to vouch for it — or GRS can verify directly. GRS reviews it before it appears for sponsors.
+              <div className="space-y-3">
+                <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-start gap-3">
+                  <CheckCircle2 size={18} className="text-green-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-semibold text-green-800">Draft saved — wizard complete</p>
+                    <p className="text-xs text-green-700 mt-0.5">Your case is saved. Complete the steps below to go live.</p>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+                  <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide">What happens next</p>
+                  <div className="space-y-3 text-xs text-gray-600">
+                    <div className="flex items-start gap-2.5">
+                      <span className="font-bold text-[#1a5c2a] flex-shrink-0 mt-0.5">1.</span>
+                      <div>
+                        <p className="font-medium text-gray-800">Ask your coach or teacher to vouch</p>
+                        <p className="text-gray-500 mt-0.5">Share your vouch link with a coach, teacher, or community leader. They log in and confirm you&apos;re real.</p>
+                        {draftId && (
+                          <a
+                            href={`https://wa.me/?text=${encodeURIComponent(`Hi! I've submitted my GRS sponsorship case and need your vouch to go live. Please log in to GrassRoots Sports and vouch for me here: https://grassrootssports.live/account/cases/${draftId}#vouch`)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 mt-2 bg-[#25D366] text-white text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-[#1ebe59] transition-colors"
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+                            </svg>
+                            Share vouch link on WhatsApp
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <span className="font-bold text-[#1a5c2a] flex-shrink-0 mt-0.5">2.</span>
+                      <div>
+                        <p className="font-medium text-gray-800">Submit for GRS review</p>
+                        <p className="text-gray-500 mt-0.5">From your case page, hit &ldquo;Submit for review&rdquo; once you have a vouch and all required items are ticked above.</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <span className="font-bold text-[#1a5c2a] flex-shrink-0 mt-0.5">3.</span>
+                      <div>
+                        <p className="font-medium text-gray-800">GRS reviews within 48 hours</p>
+                        <p className="text-gray-500 mt-0.5">We verify the case and publish it. Sponsors can then discover it and ask to connect.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           )}
