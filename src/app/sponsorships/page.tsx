@@ -28,6 +28,7 @@ interface SponsorshipCase {
   target_cents: number | null;
   deadline_at: string | null;
   created_at: string;
+  owner_user_id?: string;
 }
 
 interface ApiResponse {
@@ -112,9 +113,19 @@ function IntroSkeleton() {
   );
 }
 
-function CaseCard({ c }: { c: SponsorshipCase }) {
+function CaseCard({
+  c,
+  currentUserId,
+  activeCaseIds,
+}: {
+  c: SponsorshipCase;
+  currentUserId?: string;
+  activeCaseIds: Set<string>;
+}) {
   const sportEmoji = SPORT_EMOJI[c.sport?.toLowerCase()] ?? "🏅";
   const excerpt = c.story_short ?? c.title;
+  const isOwner  = !!currentUserId && currentUserId === c.owner_user_id;
+  const hasIntro = activeCaseIds.has(c.id);
 
   return (
     <Link href={`/sponsorships/${c.public_code ?? c.id}`} className="group block bg-white rounded-2xl overflow-hidden border border-gray-200 hover:border-[#1a5c2a] hover:shadow-md transition-all">
@@ -166,10 +177,10 @@ function CaseCard({ c }: { c: SponsorshipCase }) {
               Seeking USD {(c.target_cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}
             </span>
             {c.deadline_at && (() => {
-              const days = Math.max(0, Math.ceil((new Date(c.deadline_at).getTime() - Date.now()) / 86_400_000));
+              const days = Math.ceil((new Date(c.deadline_at).getTime() - Date.now()) / 86_400_000);
               return (
                 <span className="text-xs" style={{ color: days <= 3 ? "#dc2626" : "#9ca3af" }}>
-                  {days === 0 ? "Last day!" : `${days}d left`}
+                  {days < 0 ? "Closed" : days === 0 ? "Last day!" : `${days}d left`}
                 </span>
               );
             })()}
@@ -185,8 +196,14 @@ function CaseCard({ c }: { c: SponsorshipCase }) {
           <span className="text-xs text-gray-400">{c.owner_name}</span>
         </div>
 
-        <div className="w-full text-center bg-[#1a5c2a] hover:bg-[#145222] text-white text-xs font-semibold py-2 rounded-lg transition-colors">
-          Ask to Connect
+        <div className={`w-full text-center text-xs font-semibold py-2 rounded-lg transition-colors ${
+          isOwner
+            ? "bg-gray-100 text-gray-500"
+            : hasIntro
+            ? "bg-green-700 text-white"
+            : "bg-[#1a5c2a] hover:bg-[#145222] text-white"
+        }`}>
+          {isOwner ? "Your case" : hasIntro ? "Request sent ✓" : "View case"}
         </div>
       </div>
     </Link>
@@ -208,25 +225,36 @@ export default function SponsorshipsPage() {
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
   const [sport, setSport]           = useState("All");
-  const [search, setSearch]         = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch]           = useState(""); // debounced value used in fetch
   const [strongOnly, setStrongOnly] = useState(false);
   const [page, setPage]             = useState(1);
   const [lastPage, setLastPage]     = useState(1);
 
   // My introductions state
-  const [myIntros, setMyIntros]           = useState<MyIntro[]>([]);
-  const [myIntrosLoading, setMyIntrosLoading] = useState(false);
-  const [myIntrosLoaded, setMyIntrosLoaded]   = useState(false);
-  const [introTab, setIntroTab]           = useState<IntroStatusTab>("all");
-  const [withdrawing, setWithdrawing]     = useState<string | null>(null);
+  const [myIntros, setMyIntros]               = useState<MyIntro[]>([]);
+  const [myIntrosLoading, setMyIntrosLoading]   = useState(false);
+  const [myIntrosLoaded, setMyIntrosLoaded]     = useState(false);
+  const [myIntrosError, setMyIntrosError]       = useState<string | null>(null);
+  const [introTab, setIntroTab]               = useState<IntroStatusTab>("all");
+  const [withdrawing, setWithdrawing]         = useState<string | null>(null);
+  const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
+  const [withdrawError, setWithdrawError]     = useState<string | null>(null);
 
   const base = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+
+  // Debounce search input
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchInput), 400);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
   // Reset page when browse filters change
   useEffect(() => { setPage(1); }, [sport, search, strongOnly]);
 
   // Fetch browse cases
   useEffect(() => {
+    if (!hasHydrated) return;
     if (view !== "browse") return;
     const controller = new AbortController();
     setLoading(true);
@@ -247,33 +275,46 @@ export default function SponsorshipsPage() {
       .finally(() => setLoading(false));
 
     return () => controller.abort();
-  }, [sport, search, strongOnly, page, token, view, base]);
+  }, [sport, search, strongOnly, page, token, view, base, hasHydrated]);
 
-  // Fetch my introductions (once, lazily on first switch to that view)
+  // Fetch my introductions eagerly once token is available (powers both tab and CaseCard labels)
   useEffect(() => {
-    if (view !== "my_intros" || !token || myIntrosLoaded) return;
+    if (!token || myIntrosLoaded) return;
     setMyIntrosLoading(true);
-    setMyIntrosLoaded(true);
+    setMyIntrosError(null);
     fetch(`${base}/sponsor/introductions`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((json) => { if (Array.isArray(json?.data)) setMyIntros(json.data); })
-      .catch(() => {})
-      .finally(() => setMyIntrosLoading(false));
-  }, [view, token, myIntrosLoaded, base]);
+      .catch(() => { setMyIntrosError("Couldn't load your introductions."); })
+      .finally(() => { setMyIntrosLoaded(true); setMyIntrosLoading(false); });
+  }, [token, myIntrosLoaded, base]);
 
-  const withdraw = async (intro: MyIntro) => {
-    if (!confirm(`Withdraw your request for "${intro.case?.title ?? "this case"}"?`)) return;
-    setWithdrawing(intro.id);
+  const withdraw = async (introId: string) => {
+    setWithdrawError(null);
+    setWithdrawing(introId);
     try {
-      const res = await fetch(`${base}/sponsor/introductions/${intro.id}`, {
+      const res = await fetch(`${base}/sponsor/introductions/${introId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
-        setMyIntros((prev) => prev.map((i) => (i.id === intro.id ? { ...i, status: "withdrawn" } : i)));
+        setMyIntros((prev) => prev.map((i) => (i.id === introId ? { ...i, status: "withdrawn" } : i)));
+        setConfirmWithdrawId(null);
+      } else {
+        setWithdrawError("Couldn't withdraw. Please try again.");
       }
-    } catch { /* silent */ } finally { setWithdrawing(null); }
+    } catch {
+      setWithdrawError("Couldn't withdraw. Please try again.");
+    } finally {
+      setWithdrawing(null);
+    }
   };
+
+  const activeCaseIds = new Set(
+    myIntros
+      .filter((i) => !["withdrawn", "declined", "expired"].includes(i.status))
+      .map((i) => i.case_id),
+  );
 
   const visibleIntros = introTab === "all"
     ? myIntros
@@ -349,8 +390,8 @@ export default function SponsorshipsPage() {
               <input
                 type="text"
                 placeholder="Search cases..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
                 className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
               />
               <div className="flex gap-1.5 flex-wrap">
@@ -408,7 +449,14 @@ export default function SponsorshipsPage() {
             ) : (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {cases.map((c) => <CaseCard key={c.id} c={c} />)}
+                  {cases.map((c) => (
+                    <CaseCard
+                      key={c.id}
+                      c={c}
+                      currentUserId={user?.id}
+                      activeCaseIds={activeCaseIds}
+                    />
+                  ))}
                 </div>
                 {lastPage > 1 && (
                   <div className="flex justify-center items-center gap-3 mt-10">
@@ -506,6 +554,19 @@ export default function SponsorshipsPage() {
             })}
           </div>
 
+          {/* Error banner with retry */}
+          {myIntrosError && !myIntrosLoading && (
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-4 flex items-center justify-between gap-3">
+              <span>{myIntrosError}</span>
+              <button
+                onClick={() => { setMyIntrosLoaded(false); setMyIntrosError(null); }}
+                className="text-xs font-semibold underline flex-shrink-0"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
           {/* List */}
           {myIntrosLoading ? (
             <div className="space-y-3">
@@ -588,7 +649,7 @@ export default function SponsorshipsPage() {
 
                     {/* Status detail strip */}
                     {(intro.status === "accepted" || intro.status === "declined" || intro.status === "expired") && (
-                      <div className={`px-4 py-2 border-t text-xs flex items-center justify-between gap-3 ${cfg.bg} border-t ${cfg.border}`}>
+                      <div className={`px-4 py-2 border-t text-xs flex items-center justify-between gap-3 ${cfg.bg} ${cfg.border}`}>
                         <span className={cfg.text}>
                           {intro.status === "accepted" && "GRS will be in touch to facilitate the introduction."}
                           {intro.status === "declined" && (intro.response_note
@@ -617,15 +678,38 @@ export default function SponsorshipsPage() {
 
                     {/* Withdraw strip — pending only */}
                     {intro.status === "pending" && (
-                      <div className="px-4 py-2 border-t border-blue-100 bg-blue-50 flex items-center justify-between gap-3">
-                        <span className="text-xs text-blue-600">Awaiting response from the athlete.</span>
-                        <button
-                          onClick={() => withdraw(intro)}
-                          disabled={withdrawing === intro.id}
-                          className="text-xs font-medium text-red-500 hover:underline disabled:opacity-50 flex-shrink-0"
-                        >
-                          {withdrawing === intro.id ? "Withdrawing…" : "Withdraw"}
-                        </button>
+                      <div className="px-4 py-2 border-t border-blue-100 bg-blue-50">
+                        {withdrawError && confirmWithdrawId === intro.id && (
+                          <p className="text-xs text-red-600 mb-1">{withdrawError}</p>
+                        )}
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs text-blue-600">Awaiting response from the athlete.</span>
+                          {confirmWithdrawId === intro.id ? (
+                            <span className="flex items-center gap-2 flex-shrink-0">
+                              <span className="text-xs text-gray-600">Confirm?</span>
+                              <button
+                                onClick={() => withdraw(intro.id)}
+                                disabled={withdrawing === intro.id}
+                                className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
+                              >
+                                {withdrawing === intro.id ? "Withdrawing…" : "Yes, withdraw"}
+                              </button>
+                              <button
+                                onClick={() => { setConfirmWithdrawId(null); setWithdrawError(null); }}
+                                className="text-xs text-gray-500 hover:underline"
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => setConfirmWithdrawId(intro.id)}
+                              className="text-xs font-medium text-red-500 hover:underline flex-shrink-0"
+                            >
+                              Withdraw
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
