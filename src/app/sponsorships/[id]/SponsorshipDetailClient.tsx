@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
@@ -236,6 +236,13 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
 
 const JOURNEY_STEPS = ["Draft", "Vouch", "Review", "Live"];
 
+const PAYEE_LABELS: Record<string, string> = {
+  send_money_directly: "Send money directly to a named account (EcoCash, OneMoney, InnBucks, or bank)",
+  items_direct:        "Items delivered directly to the athlete",
+  pay_supplier:        "Pay a named shop or supplier on the athlete's behalf",
+  pay_institution:     "Pay the school or academy directly",
+};
+
 // ─── component ───────────────────────────────────────────────────────────────
 
 export default function SponsorshipDetailClient({ id, submitted = false }: { id: string; submitted?: boolean }) {
@@ -304,6 +311,20 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
   const [flagNote,       setFlagNote]       = useState("");
   const [flagSubmitting, setFlagSubmitting] = useState(false);
   const [flagSuccess,    setFlagSuccess]    = useState(false);
+  const [flagError,      setFlagError]      = useState<string | null>(null);
+
+  // auto-accept error
+  const [autoAcceptError, setAutoAcceptError] = useState<string | null>(null);
+
+  // withdraw intro (inline confirm + loading state)
+  const [withdrawingId,     setWithdrawingId]     = useState<string | null>(null);
+  const [withdrawError,     setWithdrawError]      = useState<string | null>(null);
+  const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
+
+  // network load error (not 404) with auto-retry
+  const [loadError,    setLoadError]    = useState<string | null>(null);
+  const [loadRetryKey, setLoadRetryKey] = useState(0);
+  const autoRetriedId = useRef<string | null>(null);
 
   const base = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
   const isPublicCode = typeof id === "string" && id.length === 8;
@@ -320,6 +341,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
     }
 
     setNotFound(false);
+    setLoadError(null);
     setLoading(true);
 
     const headers: Record<string, string> = {};
@@ -345,6 +367,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
         })
       : fetchPublic();
 
+    let autoRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
     load
       .then((json) => {
         if (json) {
@@ -352,9 +376,22 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
           setCaseData(normalizeCase(raw as Record<string, unknown>));
         }
       })
-      .catch(() => setNotFound(true))
+      .catch(() => {
+        // 404 is handled inside fetchPublic/detail fetch above (sets notFound, returns null).
+        // This catch fires only on network errors or non-404 HTTP errors (e.g. 500, 503).
+        if (autoRetriedId.current !== id) {
+          // First failure for this case — auto-retry once after 3 s (Render cold start).
+          autoRetriedId.current = id;
+          autoRetryTimer = setTimeout(() => setLoadRetryKey((k) => k + 1), 3000);
+        } else {
+          // Already auto-retried — show explicit error with Retry button.
+          setLoadError("Couldn't load this case — check your connection.");
+        }
+      })
       .finally(() => setLoading(false));
-  }, [id, token, base, isPublicCode, hasHydrated]);
+
+    return () => { if (autoRetryTimer) clearTimeout(autoRetryTimer); };
+  }, [id, token, base, isPublicCode, hasHydrated, loadRetryKey]);
 
   useEffect(() => {
     const intro = caseData?.my_introduction;
@@ -436,19 +473,12 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
     logShare("x");
   };
 
-  const shareOnWhatsApp = () => {
-    const url = `${window.location.origin}/sponsorships/${caseData?.public_code ?? id}`;
-    const name = caseData?.owner_name ?? "an athlete";
-    const title = caseData?.title ?? "their sponsorship case";
-    const text = `Support ${name} — ${title} 🏅\n\n${url}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-  };
-
   const toggleAutoAccept = async () => {
     if (!token || autoAcceptSaving) return;
     const next = !autoAccept;
     setAutoAccept(next);
     setAutoAcceptSaving(true);
+    setAutoAcceptError(null);
     try {
       await fetch(`${base}/sponsorships/${caseData!.id}/settings`, {
         method: "PATCH",
@@ -457,6 +487,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
       });
     } catch {
       setAutoAccept(!next);
+      setAutoAcceptError("Could not save. Please try again.");
     } finally {
       setAutoAcceptSaving(false);
     }
@@ -524,17 +555,26 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
   };
 
   const withdrawIntro = async (introId: string) => {
-    if (!confirm("Withdraw your introduction request?")) return;
+    setWithdrawingId(introId);
+    setWithdrawError(null);
+    setConfirmWithdrawId(null);
     try {
-      await fetch(`${base}/sponsor/introductions/${introId}`, {
+      const r = await fetch(`${base}/sponsor/introductions/${introId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        setWithdrawError((j as { message?: string }).message ?? "Could not withdraw. Please try again.");
+        return;
+      }
       setCaseData((prev) => prev
         ? { ...prev, my_introduction: { ...prev.my_introduction!, status: "withdrawn" } }
         : prev);
     } catch {
-      // silent
+      setWithdrawError("Network error. Please try again.");
+    } finally {
+      setWithdrawingId(null);
     }
   };
 
@@ -602,6 +642,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
   const flagReport = async () => {
     if (!caseData || !token) return;
     setFlagSubmitting(true);
+    setFlagError(null);
     try {
       const r = await fetch(`${base}/sponsorships/${caseData.id}/report/flag`, {
         method: "POST",
@@ -612,9 +653,12 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
         setFlagSuccess(true);
         setShowFlagForm(false);
         setFlagNote("");
+      } else {
+        const j = await r.json().catch(() => ({}));
+        setFlagError((j as { message?: string }).message ?? "Could not flag report. Please try again.");
       }
     } catch {
-      // silent
+      setFlagError("Network error. Please try again.");
     } finally {
       setFlagSubmitting(false);
     }
@@ -639,6 +683,25 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
               <div className="h-14 bg-gray-200 rounded-xl" />
             </div>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
+        <PublicNavbar />
+        <div className="max-w-xl mx-auto px-4 py-20 text-center">
+          <div className="text-5xl mb-4">📡</div>
+          <h1 className="text-xl font-bold text-gray-900 mb-2">Couldn&apos;t load this case</h1>
+          <p className="text-gray-500 text-sm mb-6">Check your connection and try again.</p>
+          <button
+            onClick={() => { setLoadError(null); setLoading(true); setLoadRetryKey((k) => k + 1); }}
+            className="bg-[#1a5c2a] text-white text-sm font-semibold px-5 py-2.5 rounded-full"
+          >
+            Retry
+          </button>
         </div>
       </div>
     );
@@ -680,7 +743,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
     && INTRO_ALLOWED_ROLES.includes(user.role)
     && (!myIntro || myIntro.status === "withdrawn" || myIntro.status === "expired");
   const deadlineDays = c.deadline_at ? daysUntil(c.deadline_at) : null;
-  const deadlineSoon = deadlineDays !== null && deadlineDays >= 0 && deadlineDays <= 7;
+  const deadlineSoon = deadlineDays !== null && deadlineDays > 0 && deadlineDays <= 7;
 
   const pendingCount  = ownerIntros.filter((i) => i.status === "pending").length;
   const acceptedCount = ownerIntros.filter((i) => i.status === "accepted").length;
@@ -776,7 +839,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
       <div className="max-w-5xl mx-auto px-4 py-6 flex flex-col lg:flex-row gap-5 items-start">
 
         {/* ══ LEFT COLUMN ═══════════════════════════════════════════════════ */}
-        <div className="flex-1 min-w-0 space-y-5">
+        <div className={`flex-1 min-w-0 space-y-5 ${!isOwner && c.status === "live" && (canRequestIntro || !user) ? "pb-20 lg:pb-0" : ""}`}>
 
           {/* Case submitted success banner */}
           {submitted && (
@@ -855,22 +918,50 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                 </div>
               )}
               {myIntro && myIntro.status !== "withdrawn" && (
-                <div className={`rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3 border ${
+                <div className={`rounded-xl px-4 py-3 text-sm border ${
                   myIntro.status === "expired" ? "bg-slate-50 border-slate-200" : "bg-blue-50 border-blue-200"
                 }`}>
-                  <div>
-                    <span className={`font-semibold capitalize ${myIntro.status === "expired" ? "text-slate-600" : "text-blue-800"}`}>
-                      Request {myIntro.status}
-                    </span>
-                    {myIntro.status === "pending"   && <span className="text-blue-600"> — awaiting athlete response</span>}
-                    {myIntro.status === "accepted"  && <span className="text-green-700"> — GRS will be in touch to facilitate the introduction.</span>}
-                    {myIntro.status === "declined"  && <span className="text-gray-600"> — the athlete has declined at this time.</span>}
-                    {myIntro.status === "expired"   && <span className="text-slate-500"> — no response within 7 days. You can re-apply if the case is still live.</span>}
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className={`font-semibold capitalize ${myIntro.status === "expired" ? "text-slate-600" : "text-blue-800"}`}>
+                        Request {myIntro.status}
+                      </span>
+                      {myIntro.status === "pending"   && <span className="text-blue-600"> — awaiting athlete response</span>}
+                      {myIntro.status === "accepted"  && <span className="text-green-700"> — GRS will be in touch to facilitate the introduction.</span>}
+                      {myIntro.status === "declined"  && <span className="text-gray-600"> — the athlete has declined at this time.</span>}
+                      {myIntro.status === "expired"   && <span className="text-slate-500"> — no response within 7 days. You can re-apply if the case is still live.</span>}
+                    </div>
+                    {myIntro.status === "pending" && (
+                      confirmWithdrawId === myIntro.id ? (
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span className="text-xs text-gray-600">Sure?</span>
+                          <button
+                            onClick={() => withdrawIntro(myIntro.id)}
+                            disabled={withdrawingId === myIntro.id}
+                            className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
+                          >
+                            {withdrawingId === myIntro.id ? "Withdrawing…" : "Yes, withdraw"}
+                          </button>
+                          <button
+                            onClick={() => setConfirmWithdrawId(null)}
+                            className="text-xs text-gray-500 hover:underline"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmWithdrawId(myIntro.id)}
+                          disabled={withdrawingId !== null}
+                          className="text-xs text-red-600 hover:underline flex-shrink-0 disabled:opacity-50"
+                        >
+                          Withdraw
+                        </button>
+                      )
+                    )}
                   </div>
-                  {myIntro.status === "pending" && (
-                    <button onClick={() => withdrawIntro(myIntro.id)} className="text-xs text-red-600 hover:underline flex-shrink-0">
-                      Withdraw
-                    </button>
+                  {withdrawError && (
+                    <p className="text-xs text-red-600 mt-2">{withdrawError}</p>
                   )}
                 </div>
               )}
@@ -1083,6 +1174,9 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                     </button>
                   ) : (
                     <div className="space-y-2">
+                      {flagError && (
+                        <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{flagError}</p>
+                      )}
                       <label className="text-xs font-medium text-gray-700 block">
                         What is incorrect or needs changing?
                       </label>
@@ -1187,7 +1281,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
           {c.suggested_payee && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               <h2 className="font-semibold text-gray-900 mb-1">Suggested Support</h2>
-              <p className="text-sm text-gray-600">{c.suggested_payee}</p>
+              <p className="text-sm text-gray-600">{PAYEE_LABELS[c.suggested_payee!] ?? c.suggested_payee}</p>
             </div>
           )}
 
@@ -1307,7 +1401,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                         <div className="border-t border-gray-100 px-3 py-2">
                           {!user ? (
                             <a
-                              href={`/login?redirect=/sponsorships/${c.id}`}
+                              href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
                               className="text-xs font-semibold text-[#1a5c2a] hover:underline"
                             >
                               Log in to choose this reward
@@ -1427,10 +1521,10 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
               {deadlineDays !== null && (
                 <div className={`rounded-xl p-3 text-center ${deadlineSoon ? "bg-red-50" : "bg-gray-50"}`}>
                   <div className={`text-xl font-bold ${deadlineSoon ? "text-red-600" : "text-gray-800"}`}>
-                    {deadlineDays < 0 ? "Closed" : deadlineDays === 0 ? "Today" : `${deadlineDays}d`}
+                    {deadlineDays !== null && deadlineDays <= 0 ? "Closed" : `${deadlineDays}d`}
                   </div>
                   <div className={`text-xs mt-0.5 ${deadlineSoon ? "text-red-500" : "text-gray-500"}`}>
-                    {deadlineDays < 0 ? "deadline passed" : "left"}
+                    {deadlineDays !== null && deadlineDays <= 0 ? "deadline passed" : "left"}
                   </div>
                 </div>
               )}
@@ -1442,7 +1536,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               {!user ? (
                 <Link
-                  href={`/login?redirect=/sponsorships/${c.id}`}
+                  href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
                   className="block w-full text-center bg-[#1a5c2a] hover:bg-[#145222] text-white font-semibold text-sm py-3 rounded-xl transition-colors"
                 >
                   Sign in to Ask to Connect
@@ -1804,6 +1898,9 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                   <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${autoAccept ? "translate-x-5" : "translate-x-0"}`} />
                 </button>
               </div>
+              {autoAcceptError && (
+                <p className="text-xs text-red-600 mt-2">{autoAcceptError}</p>
+              )}
             </div>
           )}
 
@@ -1816,7 +1913,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
         <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 z-40">
           {!user ? (
             <Link
-              href={`/login?redirect=/sponsorships/${c.id}`}
+              href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
               className="block w-full text-center bg-[#1a5c2a] text-white font-semibold text-sm py-3 rounded-xl"
             >
               Sign in to Ask to Connect
@@ -1935,7 +2032,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
             <div className="flex gap-3">
               <button
-                onClick={() => { setShowIntroModal(false); setIntroError(null); setSelectedPackageId(null); }}
+                onClick={() => { setShowIntroModal(false); setIntroError(null); setSelectedPackageId(null); setIntroMessage(""); setIntroOffer(""); }}
                 className="flex-1 border border-gray-300 text-gray-700 text-sm font-medium py-2.5 rounded-xl hover:bg-gray-50 transition-colors"
               >
                 Cancel
