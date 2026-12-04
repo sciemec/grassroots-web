@@ -19,6 +19,9 @@ interface SponsorshipCase {
   introduction_count: number;
   flag_count?: number;
   created_at: string;
+  submitted_at: string | null;
+  hours_waiting: number | null;
+  edited_after_submit_at: string | null;
 }
 
 interface Agreement {
@@ -47,6 +50,7 @@ interface CasesApiResponse {
   total?: number;
   last_page?: number;
   meta?: { current_page: number; last_page: number; total: number };
+  counts?: CaseCounts;
 }
 
 interface AgreementsApiResponse {
@@ -73,6 +77,15 @@ const CASE_STATUS_COLORS: Record<string, string> = {
   rejected:      "bg-red-100 text-red-700",
 };
 
+// Counts returned by adminIndex
+interface CaseCounts {
+  in_review: number;
+  pending_vouch: number;
+  live: number;
+  flagged: number;
+  all: number;
+}
+
 const AGR_STATUS_STYLES: Record<string, { badge: string; dot: string }> = {
   draft:     { badge: "bg-amber-50 text-amber-700 border-amber-200",   dot: "bg-amber-400" },
   confirmed: { badge: "bg-emerald-50 text-emerald-800 border-emerald-200", dot: "bg-emerald-500" },
@@ -97,13 +110,14 @@ export default function AdminSponsorshipsPage() {
   const [view, setView] = useState<View>("cases");
 
   // ── Cases state ──────────────────────────────────────────────────────────
-  const [cases, setCases]           = useState<SponsorshipCase[]>([]);
+  const [cases, setCases]               = useState<SponsorshipCase[]>([]);
   const [casesLoading, setCasesLoading] = useState(true);
   const [caseStatusFilter, setCaseStatusFilter] = useState("in_review");
-  const [casesPage, setCasesPage]   = useState(1);
+  const [casesPage, setCasesPage]       = useState(1);
   const [casesLastPage, setCasesLastPage] = useState(1);
-  const [casesTotal, setCasesTotal] = useState(0);
-  const [casesError, setCasesError] = useState<string | null>(null);
+  const [casesTotal, setCasesTotal]     = useState(0);
+  const [casesError, setCasesError]     = useState<string | null>(null);
+  const [counts, setCounts]             = useState<CaseCounts | null>(null);
 
   // ── Agreements state ──────────────────────────────────────────────────────
   const [agreements, setAgreements]           = useState<Agreement[]>([]);
@@ -132,6 +146,7 @@ export default function AdminSponsorshipsPage() {
         setCases(json.data ?? []);
         setCasesLastPage(json.last_page ?? json.meta?.last_page ?? 1);
         setCasesTotal(json.total ?? json.meta?.total ?? 0);
+        if (json.counts) setCounts(json.counts);
       })
       .catch(() => setCasesError("Failed to load cases."))
       .finally(() => setCasesLoading(false));
@@ -244,19 +259,29 @@ export default function AdminSponsorshipsPage() {
       {view === "cases" && (
         <>
           <div className="flex gap-2 flex-wrap mb-5">
-            {CASE_STATUSES.map((s) => (
-              <button
-                key={s}
-                onClick={() => setCaseStatusFilter(s)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors capitalize ${
-                  caseStatusFilter === s
-                    ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
-                    : "bg-white text-gray-600 border-gray-300 hover:border-[#1a5c2a]"
-                }`}
-              >
-                {s.replace(/_/g, " ")}
-              </button>
-            ))}
+            {CASE_STATUSES.map((s) => {
+              const count = counts?.[s as keyof CaseCounts];
+              return (
+                <button
+                  key={s}
+                  onClick={() => setCaseStatusFilter(s)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors capitalize ${
+                    caseStatusFilter === s
+                      ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
+                      : "bg-white text-gray-600 border-gray-300 hover:border-[#1a5c2a]"
+                  }`}
+                >
+                  {s.replace(/_/g, " ")}
+                  {count != null && count > 0 && (
+                    <span className={`ml-1.5 rounded-full px-1.5 py-0.5 font-semibold ${
+                      caseStatusFilter === s ? "bg-white/20 text-white" : "bg-gray-100 text-gray-700"
+                    }`}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {casesError && (
@@ -292,16 +317,26 @@ export default function AdminSponsorshipsPage() {
                     {cases.map((c) => (
                       <tr key={c.id} className="hover:bg-gray-50 transition-colors">
                         <td className="px-4 py-3">
-                          <Link href={`/admin/sponsorships/${c.id}`} className="font-medium text-gray-900 hover:text-[#1a5c2a] hover:underline line-clamp-1">
-                            {c.title}
-                          </Link>
-                          {c.flag_count && c.flag_count > 0 ? (
-                            <span className="ml-2 text-xs bg-red-100 text-red-700 rounded px-1.5 py-0.5">
-                              {c.flag_count} flag{c.flag_count > 1 ? "s" : ""}
-                            </span>
-                          ) : null}
-                          <div className="text-xs text-gray-400 mt-0.5">
-                            {dateShort(c.created_at)}
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            <Link href={`/admin/sponsorships/${c.id}`} className="font-medium text-gray-900 hover:text-[#1a5c2a] hover:underline line-clamp-1">
+                              {c.title}
+                            </Link>
+                            {c.flag_count && c.flag_count > 0 ? (
+                              <span className="text-xs bg-red-100 text-red-700 rounded px-1.5 py-0.5">
+                                {c.flag_count} flag{c.flag_count > 1 ? "s" : ""}
+                              </span>
+                            ) : null}
+                            {c.edited_after_submit_at && (
+                              <span className="text-xs bg-orange-100 text-orange-700 rounded px-1.5 py-0.5" title="Owner edited after submitting">
+                                ✎ edited
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-gray-400 mt-0.5 flex items-center gap-2">
+                            <span>{dateShort(c.created_at)}</span>
+                            {c.hours_waiting != null && (
+                              <span className="text-amber-600 font-medium">{c.hours_waiting}h waiting</span>
+                            )}
                           </div>
                         </td>
                         <td className="px-4 py-3 hidden md:table-cell capitalize text-gray-600">{c.sport}</td>

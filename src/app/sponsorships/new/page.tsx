@@ -125,6 +125,9 @@ function NewSponsorshipWizardInner() {
 
   // Draft case created after step 1
   const [draftId,       setDraftId]       = useState<string | null>(null);
+  const [caseStatus,    setCaseStatus]    = useState<string>("draft");
+  const [submitting,    setSubmitting]    = useState(false);
+  const [submitError,   setSubmitError]   = useState<string | null>(null);
   const [creating,      setCreating]      = useState(false);
   const [saving,        setSaving]        = useState(false);
   const [topError,      setTopError]      = useState<string | null>(null);
@@ -263,11 +266,11 @@ function NewSponsorshipWizardInner() {
         clearTimeout(tid);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const d = (res.data as any)?.data;
-        if (!d || d.status !== "draft" || d.owner_user_id !== user.id) {
-          // Bug 9: show an error instead of silently falling through to a blank form
-          setResumeError("This draft is not available. It may not exist or may already have been submitted.");
+        if (!d || !["draft", "pending_vouch", "in_review"].includes(d.status) || d.owner_user_id !== user.id) {
+          setResumeError("This case is not available to edit. It may not exist, or it may have been closed or published.");
           return;
         }
+        setCaseStatus(d.status);
         setDraftId(d.id);
         setTitle(d.title ?? "");
         setSport(d.sport ?? "");
@@ -896,8 +899,7 @@ function NewSponsorshipWizardInner() {
     }
 
     if (step === TOTAL_STEPS) {
-      // Final step — navigate to case detail
-      router.push(`/account/cases/${id}?submitted=1`);
+      // Step 6 navigation is handled by handleSubmit / "View my case" link.
       return;
     }
 
@@ -920,6 +922,23 @@ function NewSponsorshipWizardInner() {
     setTopError(null);
     setFieldErrors({});
     setStep((s) => Math.max(1, s - 1));
+  };
+
+  // ── "Submit for review" (step 6, draft cases only) ────────────────────────
+
+  const handleSubmit = async () => {
+    if (!draftId) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await api.post(`/sponsorships/${draftId}/submit-for-vouch`);
+      router.push(`/account/cases/${draftId}`);
+    } catch (err) {
+      const ax = err as AxiosError<{ message?: string }>;
+      setSubmitError(ax.response?.data?.message ?? "Submit failed. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // ── "Save draft" ──────────────────────────────────────────────────────────
@@ -2001,55 +2020,26 @@ function NewSponsorshipWizardInner() {
                 </a>
               )}
 
-              <div className="space-y-3">
-                <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-start gap-3">
-                  <CheckCircle2 size={18} className="text-green-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-semibold text-green-800">Draft saved — wizard complete</p>
-                    <p className="text-xs text-green-700 mt-0.5">Your case is saved. Complete the steps below to go live.</p>
-                  </div>
+              {/* Submit / already-submitted notice */}
+              {caseStatus === "draft" ? (
+                <div className="space-y-2">
+                  {submitError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      {submitError}
+                    </div>
+                  )}
+                  {(!title.trim() || !story.trim()) && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                      {!title.trim() ? "Add a title (step 1)" : "Add your story (step 2)"} before submitting.
+                    </div>
+                  )}
                 </div>
-
-                <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
-                  <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide">What happens next</p>
-                  <div className="space-y-3 text-xs text-gray-600">
-                    <div className="flex items-start gap-2.5">
-                      <span className="font-bold text-[#1a5c2a] flex-shrink-0 mt-0.5">1.</span>
-                      <div>
-                        <p className="font-medium text-gray-800">Ask your coach or teacher to vouch</p>
-                        <p className="text-gray-500 mt-0.5">Share your vouch link with a coach, teacher, or community leader. They log in and confirm you&apos;re real.</p>
-                        {draftId && (
-                          <a
-                            href={`https://wa.me/?text=${encodeURIComponent(`Hi! I've submitted my GRS sponsorship case and need your vouch to go live. Please log in to GrassRoots Sports and vouch for me here: https://grassrootssports.live/account/cases/${draftId}#vouch`)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 mt-2 bg-[#25D366] text-white text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-[#1ebe59] transition-colors"
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-                            </svg>
-                            Share vouch link on WhatsApp
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-2.5">
-                      <span className="font-bold text-[#1a5c2a] flex-shrink-0 mt-0.5">2.</span>
-                      <div>
-                        <p className="font-medium text-gray-800">Submit for GRS review</p>
-                        <p className="text-gray-500 mt-0.5">From your case page, hit &ldquo;Submit for review&rdquo; once you have a vouch and all required items are ticked above.</p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-2.5">
-                      <span className="font-bold text-[#1a5c2a] flex-shrink-0 mt-0.5">3.</span>
-                      <div>
-                        <p className="font-medium text-gray-800">GRS reviews within 48 hours</p>
-                        <p className="text-gray-500 mt-0.5">We verify the case and publish it. Sponsors can then discover it and ask to connect.</p>
-                      </div>
-                    </div>
-                  </div>
+              ) : (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm">
+                  <p className="font-semibold text-blue-900">Case submitted</p>
+                  <p className="mt-0.5 text-xs text-blue-700">Any changes you save here will be flagged to the GRS team for review.</p>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -2081,27 +2071,60 @@ function NewSponsorshipWizardInner() {
                 </button>
               )}
 
-              {/* Save draft — available on every step except the final review */}
-              {step < TOTAL_STEPS && (
-                <button
-                  onClick={handleSaveDraft}
-                  disabled={draftSaveStatus === "saving" || creating || saving}
-                  className="border border-[#1a5c2a] text-[#1a5c2a] text-sm font-medium py-2.5 px-4 rounded-xl hover:bg-[#1a5c2a]/5 transition-colors disabled:opacity-50 flex items-center justify-center gap-1 whitespace-nowrap"
-                >
-                  {draftSaveStatus === "saving"
-                    ? <><Loader2 size={13} className="animate-spin" /> Saving…</>
-                    : "Save draft"}
-                </button>
+              {step === TOTAL_STEPS ? (
+                /* Step 6: Save draft + Submit for review (or View my case if already submitted) */
+                <>
+                  <button
+                    onClick={handleSaveDraft}
+                    disabled={draftSaveStatus === "saving" || creating || saving}
+                    className="border border-[#1a5c2a] text-[#1a5c2a] text-sm font-medium py-2.5 px-4 rounded-xl hover:bg-[#1a5c2a]/5 transition-colors disabled:opacity-50 flex items-center justify-center gap-1 whitespace-nowrap"
+                  >
+                    {draftSaveStatus === "saving"
+                      ? <><Loader2 size={13} className="animate-spin" /> Saving…</>
+                      : "Save draft"}
+                  </button>
+                  {caseStatus === "draft" ? (
+                    <button
+                      onClick={handleSubmit}
+                      disabled={submitting || !title.trim() || !story.trim()}
+                      className="flex-1 bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      {submitting && <Loader2 size={14} className="animate-spin" />}
+                      Submit for review →
+                    </button>
+                  ) : (
+                    <a
+                      href={`/account/cases/${draftId}`}
+                      className="flex-1 bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] transition-colors flex items-center justify-center"
+                    >
+                      View my case →
+                    </a>
+                  )}
+                </>
+              ) : (
+                /* Steps 1–5: Save draft + Continue */
+                <>
+                  {step < TOTAL_STEPS && (
+                    <button
+                      onClick={handleSaveDraft}
+                      disabled={draftSaveStatus === "saving" || creating || saving}
+                      className="border border-[#1a5c2a] text-[#1a5c2a] text-sm font-medium py-2.5 px-4 rounded-xl hover:bg-[#1a5c2a]/5 transition-colors disabled:opacity-50 flex items-center justify-center gap-1 whitespace-nowrap"
+                    >
+                      {draftSaveStatus === "saving"
+                        ? <><Loader2 size={13} className="animate-spin" /> Saving…</>
+                        : "Save draft"}
+                    </button>
+                  )}
+                  <button
+                    onClick={handleContinue}
+                    disabled={!canContinue() || creating || saving}
+                    className="flex-1 bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {(creating || saving) && <Loader2 size={14} className="animate-spin" />}
+                    {step === 1 ? "Create Draft & Continue" : "Save & Continue"}
+                  </button>
+                </>
               )}
-
-              <button
-                onClick={handleContinue}
-                disabled={!canContinue() || creating || saving}
-                className="flex-1 bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {(creating || saving) && <Loader2 size={14} className="animate-spin" />}
-                {step === TOTAL_STEPS ? "Save & Go to My Case" : step === 1 ? "Create Draft & Continue" : "Save & Continue"}
-              </button>
             </div>
           </div>
         </div>
