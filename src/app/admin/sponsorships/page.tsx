@@ -22,6 +22,7 @@ interface SponsorshipCase {
   submitted_at: string | null;
   hours_waiting: number | null;
   edited_after_submit_at: string | null;
+  is_archived?: boolean;
 }
 
 interface Agreement {
@@ -46,7 +47,6 @@ interface Agreement {
 
 interface CasesApiResponse {
   data: SponsorshipCase[];
-  // Laravel paginator puts these at the top level, not inside meta
   total?: number;
   last_page?: number;
   meta?: { current_page: number; last_page: number; total: number };
@@ -62,10 +62,18 @@ interface AgreementsApiResponse {
 
 type View = "cases" | "agreements";
 type AgreementStatusFilter = "all" | "draft" | "confirmed";
+type ConfirmActionType = "reject" | "close" | "delete" | "restore";
+
+interface ConfirmAction {
+  type: ConfirmActionType;
+  caseId: string;
+  title: string;
+  ownerName: string;
+}
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const CASE_STATUSES = ["in_review", "pending_vouch", "live", "draft", "funded", "closed", "rejected"];
+const CASE_STATUSES = ["in_review", "pending_vouch", "live", "draft", "funded", "closed", "rejected", "archived"];
 
 const CASE_STATUS_COLORS: Record<string, string> = {
   live:          "bg-green-100 text-green-800",
@@ -77,11 +85,15 @@ const CASE_STATUS_COLORS: Record<string, string> = {
   rejected:      "bg-red-100 text-red-700",
 };
 
-// Counts returned by adminIndex
 interface CaseCounts {
   in_review: number;
   pending_vouch: number;
   live: number;
+  draft: number;
+  funded: number;
+  closed: number;
+  rejected: number;
+  archived: number;
   flagged: number;
   all: number;
 }
@@ -129,6 +141,9 @@ export default function AdminSponsorshipsPage() {
   const [agrTotal, setAgrTotal]               = useState(0);
   const [agrError, setAgrError]               = useState<string | null>(null);
   const [expandedId, setExpandedId]           = useState<string | null>(null);
+
+  // ── Confirm modal state ───────────────────────────────────────────────────
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
 
   // ── Cases fetch ───────────────────────────────────────────────────────────
   useEffect(() => { setCasesPage(1); }, [caseStatusFilter]);
@@ -187,7 +202,7 @@ export default function AdminSponsorshipsPage() {
       if (!res.ok) throw new Error("Failed");
       setCases((prev) => prev.map((c) => c.id === caseId ? { ...c, status: newStatus } : c));
     } catch {
-      alert("Could not update status. Please try again.");
+      setCasesError("Could not update status. Please try again.");
     }
   };
 
@@ -202,13 +217,60 @@ export default function AdminSponsorshipsPage() {
       const j = await res.json();
       if (!res.ok) {
         const msg = j.message ?? j.error ?? "Could not publish this case.";
-        alert(`Gate check failed:\n\n${msg}`);
+        setCasesError(`Gate check failed: ${msg}`);
         return;
       }
       setCases((prev) => prev.map((c) => c.id === caseId ? { ...c, status: "live" } : c));
     } catch {
-      alert("Network error — could not reach the server.");
+      setCasesError("Network error — could not reach the server.");
     }
+  };
+
+  // ── Archive (soft-delete) a draft ────────────────────────────────────────
+  const archiveCase = async (caseId: string) => {
+    try {
+      const res = await fetch(`${base}/admin/sponsorships/${caseId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({})) as { message?: string };
+        setCasesError(j.message ?? "Could not archive this case.");
+        return;
+      }
+      setCases((prev) => prev.filter((c) => c.id !== caseId));
+    } catch {
+      setCasesError("Network error — could not archive the case.");
+    }
+  };
+
+  // ── Restore a soft-deleted draft ─────────────────────────────────────────
+  const restoreCase = async (caseId: string) => {
+    try {
+      const res = await fetch(`${base}/admin/sponsorships/${caseId}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({})) as { message?: string };
+        setCasesError(j.message ?? "Could not restore this case.");
+        return;
+      }
+      setCases((prev) => prev.filter((c) => c.id !== caseId));
+    } catch {
+      setCasesError("Network error — could not restore the case.");
+    }
+  };
+
+  // ── Execute confirmed action ──────────────────────────────────────────────
+  const executeConfirm = async () => {
+    if (!confirmAction) return;
+    const { type, caseId } = confirmAction;
+    setConfirmAction(null);
+    if (type === "reject")  await updateCaseStatus(caseId, "rejected");
+    else if (type === "close")   await updateCaseStatus(caseId, "closed");
+    else if (type === "delete")  await archiveCase(caseId);
+    else if (type === "restore") await restoreCase(caseId);
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -349,24 +411,50 @@ export default function AdminSponsorshipsPage() {
                         <td className="px-4 py-3 text-center text-gray-700 font-medium">{c.introduction_count}</td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center gap-2 justify-end">
-                            {(c.status === "in_review" || c.status === "pending_vouch") && (
+                            {/* Restore button — archived cases only */}
+                            {c.is_archived && (
+                              <button
+                                onClick={() => setConfirmAction({ type: "restore", caseId: c.id, title: c.title, ownerName: c.owner_name })}
+                                className="text-xs bg-[#1a5c2a] text-white px-2.5 py-1 rounded-lg hover:bg-[#154a22] transition-colors"
+                              >
+                                Restore
+                              </button>
+                            )}
+                            {/* Normal action buttons — non-archived only */}
+                            {!c.is_archived && (c.status === "in_review" || c.status === "pending_vouch") && (
                               <>
                                 <button onClick={() => approveCase(c.id)} className="text-xs bg-green-600 text-white px-2.5 py-1 rounded-lg hover:bg-green-700 transition-colors">
                                   Approve
                                 </button>
-                                <button onClick={() => updateCaseStatus(c.id, "rejected")} className="text-xs bg-red-100 text-red-700 px-2.5 py-1 rounded-lg hover:bg-red-200 transition-colors">
+                                <button
+                                  onClick={() => setConfirmAction({ type: "reject", caseId: c.id, title: c.title, ownerName: c.owner_name })}
+                                  className="text-xs bg-red-100 text-red-700 px-2.5 py-1 rounded-lg hover:bg-red-200 transition-colors"
+                                >
                                   Reject
                                 </button>
                               </>
                             )}
-                            {c.status === "live" && (
-                              <button onClick={() => updateCaseStatus(c.id, "closed")} className="text-xs bg-gray-100 text-gray-700 px-2.5 py-1 rounded-lg hover:bg-gray-200 transition-colors">
+                            {!c.is_archived && c.status === "live" && (
+                              <button
+                                onClick={() => setConfirmAction({ type: "close", caseId: c.id, title: c.title, ownerName: c.owner_name })}
+                                className="text-xs bg-gray-100 text-gray-700 px-2.5 py-1 rounded-lg hover:bg-gray-200 transition-colors"
+                              >
                                 Close
                               </button>
                             )}
-                            <Link href={`/admin/sponsorships/${c.id}`} className="text-xs text-[#1a5c2a] hover:underline">
-                              View →
-                            </Link>
+                            {!c.is_archived && c.status === "draft" && (
+                              <button
+                                onClick={() => setConfirmAction({ type: "delete", caseId: c.id, title: c.title, ownerName: c.owner_name })}
+                                className="text-xs bg-red-50 text-red-600 px-2.5 py-1 rounded-lg hover:bg-red-100 transition-colors"
+                              >
+                                Archive
+                              </button>
+                            )}
+                            {!c.is_archived && (
+                              <Link href={`/admin/sponsorships/${c.id}`} className="text-xs text-[#1a5c2a] hover:underline">
+                                View →
+                              </Link>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -543,6 +631,54 @@ export default function AdminSponsorshipsPage() {
           )}
         </>
       )}
+
+      {/* ── CONFIRM MODAL ──────────────────────────────────────────────────── */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-2">
+              {confirmAction.type === "delete"  ? "Archive draft?" :
+               confirmAction.type === "restore" ? "Restore draft?" :
+               confirmAction.type === "reject"  ? "Reject case?"   : "Close case?"}
+            </h2>
+            <p className="text-sm text-gray-600 mb-6">
+              {confirmAction.type === "delete" && (
+                <>Archive draft <strong>&ldquo;{confirmAction.title}&rdquo;</strong> by {confirmAction.ownerName}? It can be restored by GRS.</>
+              )}
+              {confirmAction.type === "restore" && (
+                <>Restore draft <strong>&ldquo;{confirmAction.title}&rdquo;</strong> by {confirmAction.ownerName}? It will return to the draft queue.</>
+              )}
+              {confirmAction.type === "reject" && (
+                <>Reject <strong>&ldquo;{confirmAction.title}&rdquo;</strong>? This will notify the owner.</>
+              )}
+              {confirmAction.type === "close" && (
+                <>Close <strong>&ldquo;{confirmAction.title}&rdquo;</strong>? This will notify the owner.</>
+              )}
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setConfirmAction(null)}
+                className="px-4 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={executeConfirm}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold text-white transition-colors ${
+                  confirmAction.type === "restore" ? "bg-[#1a5c2a] hover:bg-[#154a22]" :
+                  confirmAction.type === "close"   ? "bg-gray-700 hover:bg-gray-800"   :
+                                                     "bg-red-600 hover:bg-red-700"
+                }`}
+              >
+                {confirmAction.type === "delete"  ? "Archive draft" :
+                 confirmAction.type === "restore" ? "Restore"       :
+                 confirmAction.type === "reject"  ? "Reject"        : "Close"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
