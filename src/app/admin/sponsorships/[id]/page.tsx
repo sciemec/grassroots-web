@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
 import TrustBadge, { TrustLevel } from "@/components/sponsorship/TrustBadge";
 import EligibilityChecklist from "@/components/sponsorship/EligibilityChecklist";
@@ -21,9 +21,7 @@ interface CaseDetail {
   suggested_payee: string | null;
   target_cents: number | null;
   deadline_at: string | null;
-  // adminShow returns 'vouched_by' (org name), not 'vouched_by_name'
   vouched_by: string | null;
-  // adminShow / fullData returns 'is_minor', not 'is_minor_beneficiary'
   is_minor: boolean;
   guardian_name: string | null;
   beneficiary_type?: string | null;
@@ -31,7 +29,6 @@ interface CaseDetail {
   introduction_count: number;
   is_featured_kitup?: boolean;
   created_at: string;
-  // adminShow returns flat owner_name / owner_email, not a nested object
   owner_name: string | null;
   owner_email: string | null;
   trust_level?: string | null;
@@ -41,6 +38,8 @@ interface CaseDetail {
   pending_wa_verification?: boolean;
   wa_verify_media?: { id: string; type: string; url: string; created_at: string }[];
   rejection_reason?: string | null;
+  edited_after_submit_at?: string | null;
+  is_archived?: boolean;
 }
 
 interface AdminReport {
@@ -73,7 +72,6 @@ export default function AdminCaseDetailPage() {
   const params    = useParams<{ id: string }>();
   const id        = params?.id;
   const token     = useAuthStore((s) => s.token);
-  const router    = useRouter();
   const base      = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 
   const [caseData, setCaseData] = useState<CaseDetail | null>(null);
@@ -81,7 +79,8 @@ export default function AdminCaseDetailPage() {
   const [error, setError]       = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const [kitupWorking, setKitupWorking] = useState(false);
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionMsg,   setActionMsg]   = useState<string | null>(null); // success (green)
+  const [actionError, setActionError] = useState<string | null>(null); // error (red)
   const [publishError, setPublishError] = useState<string | null>(null);
   const [showGrsForm, setShowGrsForm] = useState(false);
   const [grsNote, setGrsNote] = useState("");
@@ -90,6 +89,13 @@ export default function AdminCaseDetailPage() {
   const [overrideReason, setOverrideReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason,   setRejectReason]   = useState("");
+
+  // Confirm modal for Close / Re-open
+  const [confirmStatus, setConfirmStatus] = useState<"closed" | "in_review" | null>(null);
+
+  // Archive / restore
+  const [archiveWorking,  setArchiveWorking]  = useState(false);
+  const [restoreWorking,  setRestoreWorking]  = useState(false);
 
   // Report panel
   const [report,           setReport]           = useState<AdminReport | null>(null);
@@ -102,10 +108,8 @@ export default function AdminCaseDetailPage() {
   // Payee details
   interface PayeeDetails {
     method: string;
-    // send_money_directly
     provider: string | null; account_name: string | null; account_number: string | null;
     account_screenshot_url: string | null;
-    // legacy
     name: string | null; town: string | null;
     contact_name: string | null; contact_phone: string | null;
     payment_method: string | null; payment_instructions: string | null;
@@ -127,7 +131,6 @@ export default function AdminCaseDetailPage() {
       .finally(() => setLoading(false));
   }, [id, token, base]);
 
-  // Load payee details once token is ready — guard against undefined id
   useEffect(() => {
     if (!token || !id || payeeLoaded) return;
     setPayeeLoaded(true);
@@ -163,8 +166,6 @@ export default function AdminCaseDetailPage() {
     }
   };
 
-  // Load report once token is ready.
-  // adminShow returns an array — take the first (most recent) item.
   useEffect(() => {
     if (!token || !id || reportLoaded) return;
     setReportLoaded(true);
@@ -255,6 +256,7 @@ export default function AdminCaseDetailPage() {
     if (!caseData || updating) return;
     setUpdating(true);
     setActionMsg(null);
+    setActionError(null);
     try {
       const res = await fetch(`${base}/admin/sponsorships/${caseData.id}`, {
         method: "PATCH",
@@ -268,7 +270,7 @@ export default function AdminCaseDetailPage() {
       setCaseData((prev) => prev ? { ...prev, status: newStatus } : prev);
       setActionMsg(`Status updated to "${newStatus.replace(/_/g, " ")}"`);
     } catch (err: unknown) {
-      setActionMsg((err as Error).message ?? "Could not update status.");
+      setActionError((err as Error).message ?? "Could not update status.");
     } finally {
       setUpdating(false);
     }
@@ -278,6 +280,7 @@ export default function AdminCaseDetailPage() {
     if (!caseData || kitupWorking) return;
     setKitupWorking(true);
     setActionMsg(null);
+    setActionError(null);
     try {
       const res = await fetch(
         `${base}/admin/sponsorships/${caseData.id}/kitup-feature`,
@@ -289,12 +292,10 @@ export default function AdminCaseDetailPage() {
         prev ? { ...prev, is_featured_kitup: j.data.is_featured_kitup } : prev
       );
       setActionMsg(
-        j.data.is_featured_kitup
-          ? "Added to Kit Up featured."
-          : "Removed from Kit Up featured."
+        j.data.is_featured_kitup ? "Added to Kit Up featured." : "Removed from Kit Up featured."
       );
     } catch (err: unknown) {
-      setActionMsg((err as Error).message ?? "Could not toggle Kit Up feature.");
+      setActionError((err as Error).message ?? "Could not toggle Kit Up feature.");
     } finally {
       setKitupWorking(false);
     }
@@ -304,6 +305,7 @@ export default function AdminCaseDetailPage() {
     if (!caseData || updating) return;
     setUpdating(true);
     setActionMsg(null);
+    setActionError(null);
     setPublishError(null);
     try {
       const body: Record<string, string> = {};
@@ -315,7 +317,6 @@ export default function AdminCaseDetailPage() {
       });
       const j = await res.json();
       if (!res.ok) {
-        // 422 = failed gate checks — show exactly what's blocking publication
         const msg = j.message ?? j.error ?? "Could not publish this case.";
         setPublishError(msg);
         return;
@@ -326,6 +327,54 @@ export default function AdminCaseDetailPage() {
       setPublishError("Network error — could not reach the server.");
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const archiveCase = async () => {
+    if (!caseData || archiveWorking) return;
+    setArchiveWorking(true);
+    setActionMsg(null);
+    setActionError(null);
+    try {
+      const res = await fetch(`${base}/admin/sponsorships/${caseData.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({})) as { message?: string };
+        setActionError(j.message ?? "Could not archive this case.");
+        return;
+      }
+      setCaseData((prev) => prev ? { ...prev, is_archived: true } : prev);
+      setActionMsg("Draft archived. Use Restore to bring it back.");
+    } catch {
+      setActionError("Network error — could not archive the case.");
+    } finally {
+      setArchiveWorking(false);
+    }
+  };
+
+  const restoreCase = async () => {
+    if (!caseData || restoreWorking) return;
+    setRestoreWorking(true);
+    setActionMsg(null);
+    setActionError(null);
+    try {
+      const res = await fetch(`${base}/admin/sponsorships/${caseData.id}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({})) as { message?: string };
+        setActionError(j.message ?? "Could not restore this case.");
+        return;
+      }
+      setCaseData((prev) => prev ? { ...prev, is_archived: false } : prev);
+      setActionMsg("Draft restored to the draft queue.");
+    } catch {
+      setActionError("Network error — could not restore the case.");
+    } finally {
+      setRestoreWorking(false);
     }
   };
 
@@ -353,10 +402,12 @@ export default function AdminCaseDetailPage() {
   }
 
   const c = caseData;
-  const canApprove = c.status === "in_review" || c.status === "pending_vouch";
-  const canReject  = c.status === "in_review" || c.status === "pending_vouch" || c.status === "draft";
-  const canClose   = c.status === "live";
-  const canReopen  = c.status === "closed" || c.status === "rejected";
+  const isArchived = !!c.is_archived;
+  const canApprove = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
+  const canReject  = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
+  const canClose   = !isArchived && c.status === "live";
+  const canReopen  = !isArchived && (c.status === "closed" || c.status === "rejected");
+  const canArchive = !isArchived && c.status === "draft";
 
   return (
     <div className="p-6 max-w-3xl mx-auto">
@@ -367,19 +418,47 @@ export default function AdminCaseDetailPage() {
         </Link>
         <span className="text-gray-300">/</span>
         <span className="text-sm text-gray-500 truncate max-w-xs">{c.title}</span>
-        <Link
-          href={`/sponsorships/${c.public_code ?? c.id}`}
-          target="_blank"
-          className="ml-auto text-xs text-[#1a5c2a] border border-[#1a5c2a] rounded-lg px-3 py-1.5 hover:bg-[#1a5c2a]/5 transition-colors"
-        >
-          Public page ↗
-        </Link>
+        {!isArchived && (
+          <Link
+            href={`/sponsorships/${c.public_code ?? c.id}`}
+            target="_blank"
+            className="ml-auto text-xs text-[#1a5c2a] border border-[#1a5c2a] rounded-lg px-3 py-1.5 hover:bg-[#1a5c2a]/5 transition-colors"
+          >
+            Public page ↗
+          </Link>
+        )}
       </div>
+
+      {/* Archived banner — shown instead of all actions */}
+      {isArchived && (
+        <div className="bg-gray-100 border border-gray-300 rounded-2xl px-5 py-4 mb-5 flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <p className="text-sm font-semibold text-gray-700">Archived draft</p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              This case was archived by an admin. It is hidden from all public and owner listings.
+            </p>
+          </div>
+          <button
+            onClick={restoreCase}
+            disabled={restoreWorking}
+            className="text-sm font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-60 px-4 py-2 rounded-xl transition-colors"
+          >
+            {restoreWorking ? "Restoring…" : "Restore"}
+          </button>
+        </div>
+      )}
 
       {/* Title + status */}
       <div className="flex items-start gap-3 mb-5 flex-wrap">
         <div className="flex-1">
-          <h1 className="text-xl font-bold text-gray-900 leading-snug">{c.title}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl font-bold text-gray-900 leading-snug">{c.title}</h1>
+            {c.edited_after_submit_at && (
+              <span className="text-xs bg-orange-100 text-orange-700 rounded px-1.5 py-0.5" title="Owner edited after submitting">
+                ✎ edited
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap text-sm text-gray-500">
             <span className="capitalize font-medium">{c.sport}</span>
             <span className="text-gray-300">·</span>
@@ -404,8 +483,14 @@ export default function AdminCaseDetailPage() {
           {actionMsg}
         </div>
       )}
-      {/* Eligibility checklist — always visible for admin while case not live */}
-      {c.status !== "live" && c.status !== "closed" && c.status !== "rejected" && (
+      {actionError && (
+        <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-2.5 text-sm mb-4">
+          {actionError}
+        </div>
+      )}
+
+      {/* Eligibility checklist — only for non-archived, non-terminal cases */}
+      {!isArchived && c.status !== "live" && c.status !== "closed" && c.status !== "rejected" && (
         <div className="mb-5">
           <EligibilityChecklist
             caseId={c.id}
@@ -424,84 +509,91 @@ export default function AdminCaseDetailPage() {
         </div>
       )}
 
-      {/* Admin actions */}
-      <div className="flex gap-2 flex-wrap mb-6">
-        {canApprove && (
-          <button
-            onClick={publishCase}
-            disabled={updating}
-            className="bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-green-700 transition-colors disabled:opacity-60"
+      {/* Admin actions — hidden for archived cases */}
+      {!isArchived && (
+        <div className="flex gap-2 flex-wrap mb-6">
+          {canApprove && (
+            <button
+              onClick={publishCase}
+              disabled={updating}
+              className="bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-green-700 transition-colors disabled:opacity-60"
+            >
+              {updating ? "Checking…" : "Approve → Live"}
+            </button>
+          )}
+          {canReject && !showRejectForm && (
+            <button
+              onClick={() => setShowRejectForm(true)}
+              disabled={updating}
+              className="bg-red-50 text-red-700 border border-red-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-red-100 transition-colors disabled:opacity-60"
+            >
+              Reject
+            </button>
+          )}
+          {canClose && (
+            <button
+              onClick={() => setConfirmStatus("closed")}
+              disabled={updating}
+              className="bg-gray-100 text-gray-700 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-gray-200 transition-colors disabled:opacity-60"
+            >
+              Close
+            </button>
+          )}
+          {canReopen && (
+            <button
+              onClick={() => setConfirmStatus("in_review")}
+              disabled={updating}
+              className="bg-amber-50 text-amber-700 border border-amber-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-amber-100 transition-colors disabled:opacity-60"
+            >
+              Re-open for review
+            </button>
+          )}
+          {canArchive && (
+            <button
+              onClick={archiveCase}
+              disabled={archiveWorking}
+              className="bg-gray-50 text-gray-600 border border-gray-300 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-gray-100 transition-colors disabled:opacity-60"
+            >
+              {archiveWorking ? "Archiving…" : "Archive draft"}
+            </button>
+          )}
+          {c.status === "live" && (
+            <button
+              onClick={toggleKitup}
+              disabled={kitupWorking}
+              className={`text-sm font-semibold px-4 py-2 rounded-xl border transition-colors disabled:opacity-60 ${
+                c.is_featured_kitup
+                  ? "bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+              }`}
+            >
+              {kitupWorking ? "…" : c.is_featured_kitup ? "Kit Up: Featured" : "Kit Up: Feature"}
+            </button>
+          )}
+          {!c.grs_verified && (canApprove || c.status === "draft") && (
+            <button
+              onClick={() => setShowGrsForm((v) => !v)}
+              className="bg-blue-50 text-blue-700 border border-blue-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-blue-100 transition-colors"
+            >
+              GRS Verify
+            </button>
+          )}
+          {c.grs_verified && (
+            <span className="text-xs text-blue-700 font-semibold self-center">
+              ✓ GRS Verified{c.grs_verified_via_call ? " (call)" : ""}
+            </span>
+          )}
+          <Link
+            href={`/admin/introductions?case=${c.id}`}
+            className="ml-auto text-xs text-[#1a5c2a] hover:underline self-center"
           >
-            {updating ? "Checking…" : "Approve → Live"}
-          </button>
-        )}
-        {canReject && !showRejectForm && (
-          <button
-            onClick={() => setShowRejectForm(true)}
-            disabled={updating}
-            className="bg-red-50 text-red-700 border border-red-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-red-100 transition-colors disabled:opacity-60"
-          >
-            Reject
-          </button>
-        )}
-        {canClose && (
-          <button
-            onClick={() => updateStatus("closed")}
-            disabled={updating}
-            className="bg-gray-100 text-gray-700 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-gray-200 transition-colors disabled:opacity-60"
-          >
-            Close
-          </button>
-        )}
-        {canReopen && (
-          <button
-            onClick={() => updateStatus("in_review")}
-            disabled={updating}
-            className="bg-amber-50 text-amber-700 border border-amber-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-amber-100 transition-colors disabled:opacity-60"
-          >
-            Re-open for review
-          </button>
-        )}
-        {c.status === "live" && (
-          <button
-            onClick={toggleKitup}
-            disabled={kitupWorking}
-            className={`text-sm font-semibold px-4 py-2 rounded-xl border transition-colors disabled:opacity-60 ${
-              c.is_featured_kitup
-                ? "bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200"
-                : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
-            }`}
-          >
-            {kitupWorking
-              ? "…"
-              : c.is_featured_kitup
-              ? "Kit Up: Featured"
-              : "Kit Up: Feature"}
-          </button>
-        )}
-        {!c.grs_verified && (canApprove || c.status === "draft") && (
-          <button
-            onClick={() => setShowGrsForm((v) => !v)}
-            className="bg-blue-50 text-blue-700 border border-blue-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-blue-100 transition-colors"
-          >
-            GRS Verify
-          </button>
-        )}
-        {c.grs_verified && (
-          <span className="text-xs text-blue-700 font-semibold self-center">
-            ✓ GRS Verified{c.grs_verified_via_call ? " (call)" : ""}
-          </span>
-        )}
-        <Link
-          href={`/admin/introductions?case=${c.id}`}
-          className="ml-auto text-xs text-[#1a5c2a] hover:underline self-center"
-        >
-          {c.introduction_count} intro{c.introduction_count !== 1 ? "s" : ""} →
-        </Link>
-      </div>
+            {c.introduction_count} intro{c.introduction_count !== 1 ? "s" : ""} →
+          </Link>
+        </div>
+      )}
 
       {/* Reject form */}
-      {showRejectForm && (
+      {!isArchived && showRejectForm && (
         <div className="bg-red-50 border border-red-200 rounded-2xl px-5 py-4 mb-5">
           <h3 className="text-sm font-semibold text-red-900 mb-1">Reject this case</h3>
           <p className="text-xs text-red-700 mb-3">
@@ -521,6 +613,7 @@ export default function AdminCaseDetailPage() {
                 if (!caseData || updating) return;
                 setUpdating(true);
                 setActionMsg(null);
+                setActionError(null);
                 try {
                   const res = await fetch(`${base}/admin/sponsorships/${caseData.id}`, {
                     method: "PATCH",
@@ -536,7 +629,7 @@ export default function AdminCaseDetailPage() {
                   setRejectReason("");
                   setActionMsg("Case rejected — owner notified.");
                 } catch (err: unknown) {
-                  setActionMsg((err as Error).message ?? "Could not reject.");
+                  setActionError((err as Error).message ?? "Could not reject.");
                 } finally {
                   setUpdating(false);
                 }
@@ -555,8 +648,8 @@ export default function AdminCaseDetailPage() {
         </div>
       )}
 
-      {/* WhatsApp VERIFY ME banner — shown until admin clicks GRS Verify */}
-      {c.pending_wa_verification && !c.grs_verified && (
+      {/* WhatsApp VERIFY ME banner */}
+      {!isArchived && c.pending_wa_verification && !c.grs_verified && (
         <div className="bg-amber-50 border border-amber-300 rounded-2xl px-5 py-4 mb-5">
           <p className="text-sm font-semibold text-amber-900 mb-1">
             WhatsApp verification media received
@@ -587,7 +680,7 @@ export default function AdminCaseDetailPage() {
       )}
 
       {/* GRS verify form */}
-      {showGrsForm && !c.grs_verified && (
+      {!isArchived && showGrsForm && !c.grs_verified && (
         <div className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4 mb-5">
           <h3 className="text-sm font-semibold text-blue-900 mb-1">GRS Evidence Verification</h3>
           <p className="text-xs text-blue-700 mb-3">
@@ -618,10 +711,7 @@ export default function AdminCaseDetailPage() {
                 try {
                   const res = await fetch(`${base}/admin/sponsorships/${c.id}/grs-verify`, {
                     method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      Authorization: `Bearer ${token}`,
-                    },
+                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
                     body: JSON.stringify({ note: grsNote.trim(), verified_via_call: grsViaCall }),
                   });
                   const j = await res.json();
@@ -634,7 +724,7 @@ export default function AdminCaseDetailPage() {
                   setShowGrsForm(false);
                   setActionMsg("Case GRS-verified and moved to in_review.");
                 } catch (err: unknown) {
-                  setActionMsg((err as Error).message ?? "Could not GRS-verify.");
+                  setActionError((err as Error).message ?? "Could not GRS-verify.");
                 } finally {
                   setGrsSaving(false);
                 }
@@ -736,7 +826,6 @@ export default function AdminCaseDetailPage() {
             </div>
             <p className="text-sm text-gray-700 leading-relaxed mb-3">{report.public_summary}</p>
 
-            {/* Flag details */}
             {report.status === "flagged" && (
               <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-3">
                 <div className="text-xs font-semibold text-red-700 mb-1">Flagged by owner</div>
@@ -760,7 +849,6 @@ export default function AdminCaseDetailPage() {
               </div>
             )}
 
-            {/* Private detail toggle */}
             {report.private_detail && (
               <div>
                 <button
@@ -847,7 +935,7 @@ export default function AdminCaseDetailPage() {
         </div>
       )}
 
-      {/* Payee details — submitted by owner */}
+      {/* Payee details */}
       {payee ? (
         <div className="border border-gray-200 rounded-xl p-4 mb-5 space-y-2">
           <div className="flex items-center justify-between mb-1">
@@ -858,13 +946,12 @@ export default function AdminCaseDetailPage() {
               <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">Pending verification</span>
             )}
           </div>
-          {/* Expected holder — shown to admin for verification */}
-          {payee.method === 'send_money_directly' && (() => {
-            const expectedHolder = c?.beneficiary_type === 'team'
-              ? `Coach / academy account (owner: ${c?.owner_name ?? '—'})`
+          {payee.method === "send_money_directly" && (() => {
+            const expectedHolder = c?.beneficiary_type === "team"
+              ? `Coach / academy account (owner: ${c?.owner_name ?? "—"})`
               : c?.is_minor
-                ? `Guardian account — NOT the child (guardian: ${c?.guardian_name ?? '—'})`
-                : `Player's own account (${c?.beneficiary_name ?? c?.owner_name ?? '—'})`;
+                ? `Guardian account — NOT the child (guardian: ${c?.guardian_name ?? "—"})`
+                : `Player's own account (${c?.beneficiary_name ?? c?.owner_name ?? "—"})`;
             return (
               <div className="mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs">
                 <span className="font-semibold text-amber-800">Expected account holder:</span>
@@ -919,6 +1006,42 @@ export default function AdminCaseDetailPage() {
             Payee details not yet submitted by owner.
           </div>
         )
+      )}
+
+      {/* ── CONFIRM MODAL (Close / Re-open) ──────────────────────────────── */}
+      {confirmStatus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-2">
+              {confirmStatus === "closed" ? "Close case?" : "Re-open for review?"}
+            </h2>
+            <p className="text-sm text-gray-600 mb-6">
+              {confirmStatus === "closed"
+                ? <>Close <strong>&ldquo;{c.title}&rdquo;</strong>? This will notify the owner.</>
+                : <>Move <strong>&ldquo;{c.title}&rdquo;</strong> back to the in-review queue?</>}
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setConfirmStatus(null)}
+                className="px-4 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  const s = confirmStatus;
+                  setConfirmStatus(null);
+                  await updateStatus(s);
+                }}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold text-white transition-colors ${
+                  confirmStatus === "closed" ? "bg-gray-700 hover:bg-gray-800" : "bg-amber-600 hover:bg-amber-700"
+                }`}
+              >
+                {confirmStatus === "closed" ? "Close" : "Re-open"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
