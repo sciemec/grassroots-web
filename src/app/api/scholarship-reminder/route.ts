@@ -1,5 +1,3 @@
-"use server";
-
 // src/app/api/scholarship-reminder/route.ts
 // Bulk WhatsApp scholarship reminder — sends eligible-age players their top scholarship matches.
 // POST { age_groups: string[], province?: string, sport?: string }

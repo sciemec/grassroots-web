@@ -1,5 +1,3 @@
-"use server";
-
 // src/app/api/scholarship-nudge/route.ts
 // Sends a proactive WhatsApp message to a player with their top scholarship matches.
 // Called fire-and-forget from /player/pathway when they complete key milestones.
