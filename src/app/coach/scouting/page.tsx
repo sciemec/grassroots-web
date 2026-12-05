@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserSearch, Search, Loader2, ChevronRight, Zap, Trophy, TrendingUp, Filter, Globe, Briefcase, ArrowRight } from "lucide-react";
+import { UserSearch, Search, Loader2, ChevronRight, Zap, Trophy, TrendingUp, Filter, Globe, Briefcase, ArrowRight, Plus } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
 

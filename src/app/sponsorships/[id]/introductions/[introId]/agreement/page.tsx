@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
 import { PublicNavbar } from "@/components/layout/public-navbar";
 
@@ -16,10 +16,6 @@ interface IntroAgreement {
   notes: string | null;
   status: "draft" | "confirmed";
   updated_at: string;
-}
-
-interface PageProps {
-  params: { id: string; introId: string };
 }
 
 const CURRENCIES = ["USD", "ZIG", "ZAR", "GBP", "EUR"];
@@ -102,8 +98,10 @@ function StepDot({
   );
 }
 
-export default function AgreementPage({ params }: PageProps) {
-  const { id, introId } = params;
+export default function AgreementPage() {
+  const rawParams = useParams<{ id: string; introId: string }>();
+  const id      = rawParams?.id ?? "";
+  const introId = rawParams?.introId ?? "";
   const router = useRouter();
   const token  = useAuthStore((s) => s.token);
   const user   = useAuthStore((s) => s.user);

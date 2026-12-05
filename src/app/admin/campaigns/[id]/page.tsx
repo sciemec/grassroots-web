@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
-export default function AdminCampaignDetailRedirect({
+export default async function AdminCampaignDetailRedirect({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  redirect(`/admin/sponsorships/${params.id}`);
+  const { id } = await params;
+  redirect(`/admin/sponsorships/${id}`);
 }

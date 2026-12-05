@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   const to = phone.replace(/[^0-9]/g, "");
 
   // Match scholarships
-  const matches = matchPlayerToScholarships({ sport, position, province, thuto_score, reel_complete, ncaa_id, target_pathway });
+  const matches = matchPlayerToScholarships({ sport, position, province, thuto_score, reel_complete, ncaa_registered: ncaa_id, target_pathway });
   const top3 = matches.slice(0, 3);
 
   if (top3.length === 0) {

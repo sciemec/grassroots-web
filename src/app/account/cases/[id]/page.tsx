@@ -372,7 +372,8 @@ function CaseSummaryCard({ caseData }: { caseData: CaseData }) {
 export default function OwnerCaseDetailPage() {
   const router       = useRouter();
   const searchParams = useSearchParams();
-  const params       = useParams<{ id: string }>();
+  const rawParams    = useParams<{ id: string }>();
+  const caseId       = rawParams?.id ?? "";
   const submitted    = searchParams?.get("submitted") === "1";
 
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
@@ -473,7 +474,7 @@ export default function OwnerCaseDetailPage() {
       setError(null);
       setAccessDenied(false);
       try {
-        const res = await api.get<{ data: CaseData }>(`/sponsorships/${params.id}/detail`);
+        const res = await api.get<{ data: CaseData }>(`/sponsorships/${caseId}/detail`);
         const rawJson = res.data as { data?: CaseData } & CaseData;
         const data: CaseData = rawJson.data ?? rawJson;
 
@@ -497,7 +498,7 @@ export default function OwnerCaseDetailPage() {
       }
     };
     fetchCase();
-  }, [hasHydrated, token, params.id, user, router]);
+  }, [hasHydrated, token, caseId, user, router]);
 
   // Load promised supporters
   useEffect(() => {
@@ -609,7 +610,7 @@ export default function OwnerCaseDetailPage() {
   if (!hasHydrated) return null;
 
   if (!user) {
-    router.replace(`/login?next=/account/cases/${params.id}`);
+    router.replace(`/login?next=/account/cases/${caseId}`);
     return null;
   }
 
@@ -629,7 +630,7 @@ export default function OwnerCaseDetailPage() {
           <p className="mb-2 font-semibold text-gray-700">Sign in as the owner to view this draft</p>
           <p className="mb-6 text-sm text-gray-500">This case is not yet public. Only the case owner can view it.</p>
           <Link
-            href={`/login?next=/account/cases/${params.id}`}
+            href={`/login?next=/account/cases/${caseId}`}
             className="inline-block rounded-lg px-5 py-2 text-sm font-semibold text-white"
             style={{ backgroundColor: "#1a5c2a" }}
           >

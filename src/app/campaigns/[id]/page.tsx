@@ -6,10 +6,11 @@ const API_BASE =
 export default async function CampaignDetailRedirectPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
+  const { id } = await params;
   try {
-    const res = await fetch(`${API_BASE}/campaigns/${params.id}/public`, {
+    const res = await fetch(`${API_BASE}/campaigns/${id}/public`, {
       next: { revalidate: 3600 },
     });
     if (!res.ok) return notFound();
@@ -17,7 +18,7 @@ export default async function CampaignDetailRedirectPage({
     redirect(
       data?.public_code
         ? `/sponsorships/${data.public_code}`
-        : `/sponsorships/${params.id}`
+        : `/sponsorships/${id}`
     );
   } catch {
     return notFound();

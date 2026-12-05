@@ -149,7 +149,7 @@ function PathwayPageInner() {
 
   // Pre-populate outreach form from ?program= URL param (e.g. from ScholarshipAlertCard)
   useEffect(() => {
-    const program = searchParams.get('program');
+    const program = searchParams?.get('program');
     if (program) {
       setTab('outreach');
       setNewEntry(prev => ({ ...prev, institution_name: program }));
@@ -283,7 +283,7 @@ function PathwayPageInner() {
         province:       (user.province as string) ?? '',
         thuto_score:    65,
         reel_complete:  !!(profile.pathway_checkpoints?.scholarship_reel_complete),
-        ncaa_id:        !!profile.ncaa_id,
+        ncaa_registered: !!profile.ncaa_id,
         target_pathway: profile.target_pathway ?? '',
       });
       const top3 = matches.slice(0, 3);

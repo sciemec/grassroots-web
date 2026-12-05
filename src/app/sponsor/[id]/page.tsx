@@ -45,7 +45,8 @@ function formatBudget(min: number | null, max: number | null): string | null {
 
 export default function SponsorProfilePage() {
   const router      = useRouter();
-  const params      = useParams<{ id: string }>();
+  const rawParams   = useParams<{ id: string }>();
+  const sponsorId   = rawParams?.id ?? "";
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
   const user        = useAuthStore((s) => s.user);
   const token       = useAuthStore((s) => s.token);
@@ -58,7 +59,7 @@ export default function SponsorProfilePage() {
     if (!hasHydrated) return;
     if (!user) { router.replace("/login"); return; }
 
-    fetch(`${BASE}/sponsors/${params.id}`, {
+    fetch(`${BASE}/sponsors/${sponsorId}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((r) => {
@@ -68,7 +69,7 @@ export default function SponsorProfilePage() {
       .then((json) => setProfile(json.data ?? null))
       .catch((e) => setError(e.message === "not_found" ? "Sponsor not found." : "Could not load sponsor profile."))
       .finally(() => setLoading(false));
-  }, [hasHydrated, user, token, router, params.id]);
+  }, [hasHydrated, user, token, router, sponsorId]);
 
   if (!hasHydrated || !user) return null;
 

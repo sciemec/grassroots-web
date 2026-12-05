@@ -6,8 +6,8 @@ import { useSearchParams, useRouter } from "next/navigation";
 function SetPasswordForm() {
   const params   = useSearchParams();
   const router   = useRouter();
-  const token    = params.get("token") ?? "";
-  const email    = params.get("email") ?? "";
+  const token    = params?.get("token") ?? "";
+  const email    = params?.get("email") ?? "";
 
   const [password, setPassword]       = useState("");
   const [confirm, setConfirm]         = useState("");

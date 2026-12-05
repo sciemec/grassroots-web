@@ -29,10 +29,11 @@ export interface ScholarshipProgram {
 export interface PlayerMatchData {
   sport: string;
   position: string;
+  province?: string;
   thuto_score: number;
-  school_year: string;
+  school_year?: string;
   ncaa_registered: boolean;
-  english_proficiency: string;   // 'none' | 'basic' | 'ielts' | 'native'
+  english_proficiency?: string;   // 'none' | 'basic' | 'ielts' | 'native'
   reel_complete: boolean;         // all 4 ScholarshipReel slots filled
   target_pathway: string;         // 'ncaa_d1' | 'ncaa_d2' | 'uk' | 'naia' | etc.
 }
@@ -714,12 +715,14 @@ export function matchPlayerToScholarships(player: PlayerMatchData): MatchResult[
         || program.positions.some(p => normPos(p).includes(playerPos) || playerPos.includes(normPos(p)));
       if (!fitPosition) blockers.push('Position not currently recruited');
 
-      const fitAcademic = yearGte(player.school_year, program.min_school_year)
-        && (!program.requires_english || player.english_proficiency !== 'none');
+      const schoolYear = player.school_year ?? 'form1';
+      const engProf    = player.english_proficiency ?? 'none';
+      const fitAcademic = yearGte(schoolYear, program.min_school_year)
+        && (!program.requires_english || engProf !== 'none');
       if (!fitAcademic) {
-        if (!yearGte(player.school_year, program.min_school_year))
+        if (!yearGte(schoolYear, program.min_school_year))
           blockers.push('Too early in schooling — apply from Form 5+');
-        if (program.requires_english && player.english_proficiency === 'none')
+        if (program.requires_english && engProf === 'none')
           blockers.push('English proficiency certificate required');
       }
 

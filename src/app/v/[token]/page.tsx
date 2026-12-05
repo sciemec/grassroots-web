@@ -55,15 +55,16 @@ async function fetchPost(token: string): Promise<SharedPost | null> {
   }
 }
 
-export async function generateMetadata({ params }: { params: { token: string } }): Promise<Metadata> {
-  const post = await fetchPost(params.token);
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const post = await fetchPost(token);
   if (!post) {
     return { title: "Post not found — GrassRoots Sports" };
   }
 
   const authorName = post.user?.name ?? "GrassRoots Athlete";
   const description = post.body.slice(0, 155) + (post.body.length > 155 ? "…" : "");
-  const pageUrl = `https://grassrootssports.live/v/${params.token}`;
+  const pageUrl = `https://grassrootssports.live/v/${token}`;
 
   // For minor authors: suppress image and use generic title so no personal info leaks into social previews
   const ogImage = !post.is_minor && post.image_url ? post.image_url : undefined;
@@ -108,8 +109,9 @@ function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   );
 }
 
-export default async function PublicPostPage({ params }: { params: { token: string } }) {
-  const post = await fetchPost(params.token);
+export default async function PublicPostPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const post = await fetchPost(token);
 
   if (!post) {
     return (

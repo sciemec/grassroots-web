@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
 
-export default function CampaignManageRedirectPage({
+export default async function CampaignManageRedirectPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  redirect(`/account/cases/${params.id}`);
+  const { id } = await params;
+  redirect(`/account/cases/${id}`);
 }

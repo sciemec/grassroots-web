@@ -122,7 +122,7 @@ export default function PartnerDashboardPage() {
       const res = await fetch(`${apiBase}/partner/contact-requests`, {
         method:  "POST",
         headers,
-        body:    JSON.stringify({ player_id: contactForm.player_id, reason: contactForm.reason }),
+        body:    JSON.stringify({ player_id: contactForm.playerId, reason: contactForm.reason }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message ?? "Failed to submit.");

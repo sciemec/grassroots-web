@@ -38,7 +38,7 @@ function fmtAgeGroup(ag: string | null): string {
 }
 
 export default function CasePrintPage() {
-  const params    = useParams();
+  const params    = useParams() ?? {};
   const id        = typeof params.id === "string" ? params.id : (params.id as string[])?.[0] ?? "";
   const token     = useAuthStore((s) => s.token);
   const hydrated  = useAuthStore((s) => s._hasHydrated);

@@ -70,7 +70,7 @@ function buildMessage(player: DiscoveredPlayer): string | null {
     province,
     thuto_score:    score,
     reel_complete:  false,
-    ncaa_id:        false,
+    ncaa_registered: false,
     target_pathway: "usa_ncaa",
   });
 

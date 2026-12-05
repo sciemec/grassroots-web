@@ -51,9 +51,10 @@ function formatDateTime(iso: string) {
 export default async function VerifyPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  const reg = await getRegistration(params.id);
+  const { id } = await params;
+  const reg = await getRegistration(id);
 
   if (!reg) {
     notFound();

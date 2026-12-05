@@ -40,6 +40,7 @@ interface ApiResponse {
 
 interface IntroCase {
   id: string;
+  public_code?: string | null;
   title: string;
   category: string;
   sport: string;
