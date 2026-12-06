@@ -245,7 +245,7 @@ const PAYEE_LABELS: Record<string, string> = {
 
 // ─── component ───────────────────────────────────────────────────────────────
 
-export default function SponsorshipDetailClient({ id, submitted = false }: { id: string; submitted?: boolean }) {
+export default function SponsorshipDetailClient({ id, submitted = false, previewMode = false }: { id: string; submitted?: boolean; previewMode?: boolean }) {
   const user        = useAuthStore((s) => s.user);
   const token       = useAuthStore((s) => s.token);
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
@@ -324,6 +324,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
   // network load error (not 404) with auto-retry
   const [loadError,    setLoadError]    = useState<string | null>(null);
   const [loadRetryKey, setLoadRetryKey] = useState(0);
+  const [notLiveYet,   setNotLiveYet]   = useState(false);
   const autoRetriedId = useRef<string | null>(null);
 
   const base = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
@@ -341,46 +342,64 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
     }
 
     setNotFound(false);
+    setNotLiveYet(false);
     setLoadError(null);
     setLoading(true);
+
+    // Preview mode with no token: not authorised to preview
+    if (previewMode && !token) {
+      setNotLiveYet(true);
+      setLoading(false);
+      return;
+    }
 
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
+    // Public endpoint: 404 or 403 means the case exists but isn't live yet (not a network error).
     const fetchPublic = () => {
       const url = isPublicCode
         ? `${base}/sponsorships/by-code/${id}`
         : `${base}/sponsorships/${id}`;
       return fetch(url, { headers }).then((r) => {
-        if (r.status === 404) { setNotFound(true); return null; }
+        if (r.status === 404 || r.status === 403) { setNotLiveYet(true); return null; }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       });
     };
 
-    const load = token && !isPublicCode
+    // Preview mode: always use authenticated /detail so non-live cases load for owner/admin.
+    // All other modes: use /detail for token+UUID requests (falls back to public on 403),
+    // or the public endpoint directly for public-code requests.
+    const load: Promise<unknown> = previewMode
       ? fetch(`${base}/sponsorships/${id}/detail`, { headers }).then((r) => {
-          if (r.status === 403) return fetchPublic();
-          if (r.status === 404) { setNotFound(true); return null; }
+          if (r.status === 403 || r.status === 404) { setNotLiveYet(true); return null; }
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
         })
-      : fetchPublic();
+      : token && !isPublicCode
+        ? fetch(`${base}/sponsorships/${id}/detail`, { headers }).then((r) => {
+            if (r.status === 403) return fetchPublic();
+            if (r.status === 404) { setNotFound(true); return null; }
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json();
+          })
+        : fetchPublic();
 
     let autoRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
     load
       .then((json) => {
         if (json) {
-          const raw = json.data ?? json;
+          const raw = (json as { data?: unknown }).data ?? json;
           setCaseData(normalizeCase(raw as Record<string, unknown>));
         }
       })
       .catch(() => {
-        // 404 is handled inside fetchPublic/detail fetch above (sets notFound, returns null).
-        // This catch fires only on network errors or non-404 HTTP errors (e.g. 500, 503).
+        // 404/403 are handled inside each fetch branch above (set state, return null).
+        // This catch fires only on real network errors or unexpected HTTP statuses (5xx).
         if (autoRetriedId.current !== id) {
-          // First failure for this case — auto-retry once after 3 s (Render cold start).
+          // First failure — auto-retry once after 3 s (Render cold start).
           autoRetriedId.current = id;
           autoRetryTimer = setTimeout(() => setLoadRetryKey((k) => k + 1), 3000);
         } else {
@@ -391,7 +410,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
       .finally(() => setLoading(false));
 
     return () => { if (autoRetryTimer) clearTimeout(autoRetryTimer); };
-  }, [id, token, base, isPublicCode, hasHydrated, loadRetryKey]);
+  }, [id, token, base, isPublicCode, hasHydrated, loadRetryKey, previewMode]);
 
   useEffect(() => {
     const intro = caseData?.my_introduction;
@@ -707,6 +726,22 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
     );
   }
 
+  if (notLiveYet) {
+    return (
+      <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
+        <PublicNavbar />
+        <div className="max-w-xl mx-auto px-4 py-20 text-center">
+          <div className="text-5xl mb-4">🔒</div>
+          <h1 className="text-xl font-bold text-gray-900 mb-2">This case isn&apos;t live yet</h1>
+          <p className="text-gray-500 text-sm mb-6">Check back soon, or browse other active cases.</p>
+          <Link href="/sponsorships" className="bg-[#1a5c2a] text-white text-sm font-semibold px-5 py-2.5 rounded-full">
+            Browse Cases
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (notFound || !caseData) {
     return (
       <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
@@ -740,6 +775,7 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
   const canRequestIntro = c.status === "live"
     && !isOwner
     && !!user
+    && !previewMode
     && INTRO_ALLOWED_ROLES.includes(user.role)
     && (!myIntro || myIntro.status === "withdrawn" || myIntro.status === "expired");
   const deadlineDays = c.deadline_at ? daysUntil(c.deadline_at) : null;
@@ -754,6 +790,13 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
       <PublicNavbar />
+
+      {/* Preview banner — shown for admin/owner preview of non-live cases */}
+      {previewMode && (
+        <div className="sticky top-0 z-50 bg-yellow-400 text-yellow-900 text-sm font-semibold text-center px-4 py-2.5 shadow-sm">
+          PREVIEW — not live yet. This is how supporters will see it.
+        </div>
+      )}
 
       {/* ── Cover hero ─────────────────────────────────────────────────────── */}
       <div className="relative h-60 md:h-80 overflow-hidden">
@@ -859,8 +902,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
               <span>Posted by {c.owner_name}</span>
             </div>
 
-            {/* Owner: status journey strip */}
-            {isOwner && statusCfg.step >= 0 && statusCfg.step < JOURNEY_STEPS.length && (
+            {/* Owner: status journey strip — hidden in preview (shows what public sees) */}
+            {isOwner && !previewMode && statusCfg.step >= 0 && statusCfg.step < JOURNEY_STEPS.length && (
               <div className="mt-4 pt-4 border-t border-gray-100">
                 <p className="text-xs font-medium text-gray-500 mb-3">Case progress</p>
                 <div className="flex items-center gap-0">
@@ -906,8 +949,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
           )}
 
-          {/* Sponsor intro status (non-owner) */}
-          {!isOwner && (
+          {/* Sponsor intro status (non-owner) — hidden in preview */}
+          {!isOwner && !previewMode && (
             <>
               {introSuccess && (
                 <div className="bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3">
@@ -1162,8 +1205,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
               </div>
               <p className="text-sm text-gray-700 leading-relaxed">{c.report.public_summary}</p>
 
-              {/* Owner: flag button */}
-              {isOwner && !flagSuccess && (
+              {/* Owner: flag button — hidden in preview */}
+              {isOwner && !previewMode && !flagSuccess && (
                 <div className="mt-4 pt-4 border-t border-gray-100">
                   {!showFlagForm ? (
                     <button
@@ -1357,8 +1400,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
           )}
 
-          {/* Rewards — public, live cases only */}
-          {c.status === "live" && (c.rewards ?? []).length > 0 && (
+          {/* Rewards — public: live cases; also shown in preview so owner sees the full picture */}
+          {(c.status === "live" || previewMode) && (c.rewards ?? []).length > 0 && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               <h2 className="font-semibold text-gray-900 mb-1 text-sm">Rewards</h2>
               <p className="text-xs text-gray-500 mb-3">Choose a reward to claim when you support this case. Every amount helps.</p>
@@ -1424,8 +1467,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
           )}
 
-          {/* Proof of Use — owner only, live cases */}
-          {isOwner && c.status === "live" && (
+          {/* Proof of Use — owner only, live cases, hidden in preview */}
+          {isOwner && !previewMode && c.status === "live" && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               <div className="flex items-center justify-between mb-1">
                 <h2 className="font-semibold text-gray-900">Proof of Use</h2>
@@ -1531,8 +1574,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
           </div>
 
-          {/* CTA card — non-owner sponsors on live cases */}
-          {!isOwner && c.status === "live" && (
+          {/* CTA card — non-owner sponsors on live cases; always hidden in preview */}
+          {!isOwner && c.status === "live" && !previewMode && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               {!user ? (
                 <Link
@@ -1555,8 +1598,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
           )}
 
-          {/* Owner: vouch management panel (draft / pending_vouch) */}
-          {isOwner && (c.status === "draft" || c.status === "pending_vouch") && (
+          {/* Owner: vouch management panel (draft / pending_vouch) — hidden in preview */}
+          {isOwner && !previewMode && (c.status === "draft" || c.status === "pending_vouch") && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               <h2 className="font-semibold text-gray-900 mb-1 text-sm">Awaiting a Vouch</h2>
               <p className="text-xs text-gray-500 mb-4">
@@ -1710,8 +1753,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
           )}
 
-          {/* Owner: tabbed intro panel (all statuses, once loaded) */}
-          {isOwner && ownerIntrosLoaded && (
+          {/* Owner: tabbed intro panel (all statuses, once loaded) — hidden in preview */}
+          {isOwner && !previewMode && ownerIntrosLoaded && (
             <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
               {/* tab bar */}
               <div className="flex border-b border-gray-100">
@@ -1872,8 +1915,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
             </div>
           )}
 
-          {/* Auto-accept toggle — owner only, live cases */}
-          {isOwner && c.status === "live" && (
+          {/* Auto-accept toggle — owner only, live cases, hidden in preview */}
+          {isOwner && !previewMode && c.status === "live" && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -1908,8 +1951,8 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
         {/* ══ END RIGHT COLUMN ══════════════════════════════════════════════ */}
       </div>
 
-      {/* Mobile sticky CTA — sponsors only, live case, non-owner */}
-      {!isOwner && c.status === "live" && (canRequestIntro || !user) && (
+      {/* Mobile sticky CTA — sponsors only, live case, non-owner, hidden in preview */}
+      {!isOwner && c.status === "live" && !previewMode && (canRequestIntro || !user) && (
         <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 z-40">
           {!user ? (
             <Link

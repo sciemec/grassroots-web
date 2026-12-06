@@ -53,17 +53,22 @@ export default async function SponsorshipDetailPage({ params, searchParams }: Pa
   const { id } = await params;
   const sp = searchParams ? await searchParams : undefined;
 
+  const preview   = sp?.preview   === "1";
+  const submitted = sp?.submitted === "1";
+
   // Redirect legacy UUID links to canonical public_code URLs.
   // redirect() throws a NEXT_REDIRECT error internally — it must NOT be inside
   // a try/catch or the redirect is silently swallowed.
-  if (UUID_RE.test(id)) {
+  // Skip redirect in preview mode (UUID is needed so the client hits /detail with auth).
+  if (!preview && UUID_RE.test(id)) {
     const c = await fetchCase(id).catch(() => null);
     if (c?.public_code) {
-      const qs = sp?.submitted === "1" ? "?submitted=1" : "";
-      redirect(`/sponsorships/${c.public_code}${qs}`);
+      const qs = new URLSearchParams();
+      if (submitted) qs.set("submitted", "1");
+      const qsStr = qs.toString() ? `?${qs.toString()}` : "";
+      redirect(`/sponsorships/${c.public_code}${qsStr}`);
     }
   }
 
-  const submitted = sp?.submitted === "1";
-  return <SponsorshipDetailClient id={id} submitted={submitted} />;
+  return <SponsorshipDetailClient id={id} submitted={submitted} previewMode={preview} />;
 }

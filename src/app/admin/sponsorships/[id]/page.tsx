@@ -44,6 +44,9 @@ interface CaseDetail {
   admin_letter_status?: string | null;
   has_letter?: boolean;
   coach_declaration?: boolean;
+  // Change request
+  change_request?: { reasons: string[]; note: string | null; requested_by: string; requested_at: string } | null;
+  resubmitted_at?: string | null;
 }
 
 interface AdminReport {
@@ -59,13 +62,14 @@ interface AdminReport {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  live:          "bg-green-100 text-green-800",
-  in_review:     "bg-amber-100 text-amber-800",
-  pending_vouch: "bg-purple-100 text-purple-800",
-  draft:         "bg-gray-100 text-gray-700",
-  funded:        "bg-blue-100 text-blue-800",
-  closed:        "bg-gray-100 text-gray-500",
-  rejected:      "bg-red-100 text-red-700",
+  live:               "bg-green-100 text-green-800",
+  in_review:          "bg-amber-100 text-amber-800",
+  pending_vouch:      "bg-purple-100 text-purple-800",
+  draft:              "bg-gray-100 text-gray-700",
+  funded:             "bg-blue-100 text-blue-800",
+  closed:             "bg-gray-100 text-gray-500",
+  rejected:           "bg-red-100 text-red-700",
+  changes_requested:  "bg-orange-100 text-orange-800",
 };
 
 function dateShort(iso: string) {
@@ -103,6 +107,13 @@ export default function AdminCaseDetailPage() {
   // Archive / restore
   const [archiveWorking,  setArchiveWorking]  = useState(false);
   const [restoreWorking,  setRestoreWorking]  = useState(false);
+
+  // Request changes modal
+  const [showChangesModal,   setShowChangesModal]   = useState(false);
+  const [changesReasons,     setChangesReasons]     = useState<string[]>([]);
+  const [changesNote,        setChangesNote]        = useState("");
+  const [changesConfirm,     setChangesConfirm]     = useState(false);
+  const [changesSaving,      setChangesSaving]      = useState(false);
 
   // Team letter review
   const [letterWorking,         setLetterWorking]         = useState(false);
@@ -392,6 +403,35 @@ export default function AdminCaseDetailPage() {
     }
   };
 
+  const sendRequestChanges = async () => {
+    if (!caseData || changesSaving) return;
+    setChangesSaving(true);
+    setActionMsg(null);
+    setActionError(null);
+    try {
+      const res = await fetch(`${base}/admin/sponsorships/${caseData.id}/request-changes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ reasons: changesReasons, note: changesNote.trim() || null }),
+      });
+      const j = await res.json();
+      if (!res.ok) {
+        setActionError(j.message ?? "Could not send change request.");
+        return;
+      }
+      setCaseData((prev) => prev ? { ...prev, status: "changes_requested", change_request: j.data?.change_request ?? null, resubmitted_at: null } : prev);
+      setActionMsg("Change request sent. The owner has been notified.");
+      setShowChangesModal(false);
+      setChangesReasons([]);
+      setChangesNote("");
+      setChangesConfirm(false);
+    } catch {
+      setActionError("Network error — could not reach the server.");
+    } finally {
+      setChangesSaving(false);
+    }
+  };
+
   const archiveCase = async () => {
     if (!caseData || archiveWorking) return;
     setArchiveWorking(true);
@@ -465,8 +505,9 @@ export default function AdminCaseDetailPage() {
 
   const c = caseData;
   const isArchived = !!c.is_archived;
-  const canApprove = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
-  const canReject  = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
+  const canApprove         = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
+  const canReject          = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
+  const canRequestChanges  = !isArchived && ["draft", "pending_vouch", "in_review", "changes_requested"].includes(c.status);
   const canClose   = !isArchived && c.status === "live";
   const canReopen  = !isArchived && (c.status === "closed" || c.status === "rejected");
   const canArchive       = !isArchived && c.status === "draft";
@@ -481,15 +522,24 @@ export default function AdminCaseDetailPage() {
         </Link>
         <span className="text-gray-300">/</span>
         <span className="text-sm text-gray-500 truncate max-w-xs">{c.title}</span>
-        {!isArchived && (
+        <div className="ml-auto flex items-center gap-2 flex-shrink-0">
           <Link
-            href={`/sponsorships/${c.public_code ?? c.id}`}
+            href={`/sponsorships/${c.id}?preview=1`}
             target="_blank"
-            className="ml-auto text-xs text-[#1a5c2a] border border-[#1a5c2a] rounded-lg px-3 py-1.5 hover:bg-[#1a5c2a]/5 transition-colors"
+            className="text-xs text-amber-700 border border-amber-400 bg-amber-50 rounded-lg px-3 py-1.5 hover:bg-amber-100 transition-colors"
           >
-            Public page ↗
+            Preview ↗
           </Link>
-        )}
+          {!isArchived && c.status === "live" && (
+            <Link
+              href={`/sponsorships/${c.public_code ?? c.id}`}
+              target="_blank"
+              className="text-xs text-[#1a5c2a] border border-[#1a5c2a] rounded-lg px-3 py-1.5 hover:bg-[#1a5c2a]/5 transition-colors"
+            >
+              Public page ↗
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Archived banner — shown instead of all actions */}
@@ -636,6 +686,15 @@ export default function AdminCaseDetailPage() {
               Move to review
             </button>
           )}
+          {canRequestChanges && (
+            <button
+              onClick={() => { setShowChangesModal(true); setChangesConfirm(false); }}
+              disabled={updating || changesSaving}
+              className="bg-orange-50 text-orange-700 border border-orange-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-orange-100 transition-colors disabled:opacity-60"
+            >
+              Request changes
+            </button>
+          )}
           {c.status === "live" && (
             <button
               onClick={toggleKitup}
@@ -724,6 +783,97 @@ export default function AdminCaseDetailPage() {
               Cancel
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Request changes modal */}
+      {showChangesModal && (
+        <div className="bg-orange-50 border border-orange-200 rounded-2xl px-5 py-4 mb-5">
+          {!changesConfirm ? (
+            <>
+              <h3 className="text-sm font-semibold text-orange-900 mb-1">Request changes</h3>
+              <p className="text-xs text-orange-700 mb-3">Select one or more reasons, add an optional note, then preview before sending.</p>
+              <div className="space-y-2 mb-3">
+                {([
+                  ["story_too_short",   "Story needs more detail"],
+                  ["clearer_photo",     "Clearer profile photo needed"],
+                  ["add_video",         "Add a video"],
+                  ["needs_with_prices", "List needs with prices"],
+                  ["get_a_vouch",       "Get a coach / teacher to vouch"],
+                  ["guardian_consent",  "Guardian consent required"],
+                  ["payment_details",   "Add payment details"],
+                ] as [string, string][]).map(([val, label]) => (
+                  <label key={val} className="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={changesReasons.includes(val)}
+                      onChange={(e) => setChangesReasons((prev) =>
+                        e.target.checked ? [...prev, val] : prev.filter((r) => r !== val)
+                      )}
+                      className="rounded border-gray-300 accent-orange-600"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <textarea
+                value={changesNote}
+                onChange={(e) => setChangesNote(e.target.value)}
+                rows={2}
+                maxLength={1000}
+                placeholder="Optional note to the applicant…"
+                className="w-full border border-orange-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300 mb-3 bg-white"
+              />
+              <div className="flex gap-2">
+                <button
+                  disabled={changesReasons.length === 0}
+                  onClick={() => setChangesConfirm(true)}
+                  className="bg-orange-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-orange-700 disabled:opacity-50 transition-colors"
+                >
+                  Preview →
+                </button>
+                <button
+                  onClick={() => { setShowChangesModal(false); setChangesReasons([]); setChangesNote(""); setChangesConfirm(false); }}
+                  className="bg-white text-gray-700 border border-gray-200 text-sm px-4 py-2 rounded-xl hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h3 className="text-sm font-semibold text-orange-900 mb-1">Confirm — send this feedback?</h3>
+              <ul className="list-disc ml-4 text-sm text-gray-800 mb-2 space-y-0.5">
+                {changesReasons.map((r) => (
+                  <li key={r}>{({
+                    story_too_short:   "Story needs more detail",
+                    clearer_photo:     "Clearer profile photo needed",
+                    add_video:         "Add a video",
+                    needs_with_prices: "List needs with prices",
+                    get_a_vouch:       "Get a coach / teacher to vouch",
+                    guardian_consent:  "Guardian consent required",
+                    payment_details:   "Add payment details",
+                  } as Record<string,string>)[r] ?? r}</li>
+                ))}
+              </ul>
+              {changesNote.trim() && <p className="text-xs text-gray-600 italic mb-3">&ldquo;{changesNote.trim()}&rdquo;</p>}
+              <div className="flex gap-2">
+                <button
+                  disabled={changesSaving}
+                  onClick={sendRequestChanges}
+                  className="bg-orange-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-orange-700 disabled:opacity-50 transition-colors"
+                >
+                  {changesSaving ? "Sending…" : "Send request"}
+                </button>
+                <button
+                  onClick={() => setChangesConfirm(false)}
+                  className="bg-white text-gray-700 border border-gray-200 text-sm px-4 py-2 rounded-xl hover:bg-gray-50 transition-colors"
+                >
+                  ← Back
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 

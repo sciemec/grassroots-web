@@ -30,7 +30,7 @@ interface CaseData {
   title: string;
   sport: string;
   category: string;
-  status: "draft" | "pending_vouch" | "in_review" | "live" | "paused" | "closed" | "rejected" | "funded";
+  status: "draft" | "pending_vouch" | "in_review" | "live" | "paused" | "closed" | "rejected" | "funded" | "changes_requested";
   story_short: string | null;
   story: string | null;
   cover_image_url: string | null;
@@ -50,6 +50,8 @@ interface CaseData {
   beneficiary_type?: string | null;
   gains?: { badges: string[] };
   owner_passport_url?: string | null;
+  change_request?: { reasons: string[]; note: string | null } | null;
+  resubmitted_at?: string | null;
 }
 
 interface DraftReport {
@@ -80,8 +82,9 @@ const STATUS_LABEL: Record<string, string> = {
   live:          "Live",
   paused:        "Paused",
   closed:        "Closed",
-  rejected:      "Not Approved",
-  funded:        "Funded",
+  rejected:           "Not Approved",
+  funded:             "Funded",
+  changes_requested:  "Changes Requested",
 };
 
 const STATUS_COLOUR: Record<string, string> = {
@@ -91,20 +94,21 @@ const STATUS_COLOUR: Record<string, string> = {
   live:          "bg-green-100 text-green-800",
   paused:        "bg-orange-100 text-orange-800",
   closed:        "bg-gray-100 text-gray-700",
-  rejected:      "bg-red-100 text-red-700",
-  funded:        "bg-purple-100 text-purple-800",
+  rejected:           "bg-red-100 text-red-700",
+  funded:             "bg-purple-100 text-purple-800",
+  changes_requested:  "bg-orange-100 text-orange-800",
 };
 
 // ── Progress tracker ───────────────────────────────────────────────────────────
 
 function ProgressTracker({ status, vouched }: { status: CaseData["status"]; vouched: boolean }) {
-  const PAST_VOUCH  = ["in_review", "live", "paused", "closed", "funded", "rejected"];
+  const PAST_VOUCH  = ["in_review", "changes_requested", "live", "paused", "closed", "funded", "rejected"];
   const PAST_REVIEW = ["live", "paused", "closed", "funded", "rejected"];
 
   const steps = [
     { label: "Draft",      done: true,                                    active: status === "draft" },
     { label: "Vouch",      done: vouched || PAST_VOUCH.includes(status),  active: status === "pending_vouch" },
-    { label: "GRS Review", done: PAST_REVIEW.includes(status),            active: status === "in_review" },
+    { label: "GRS Review", done: PAST_REVIEW.includes(status),            active: status === "in_review" || status === "changes_requested" },
     { label: "Live",       done: status === "live" || status === "funded", active: false },
   ];
 
@@ -152,12 +156,22 @@ function NextStepCard({
       <div className="rounded-2xl bg-[#1a5c2a] p-5 text-white">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide opacity-70">Next step</p>
         <p className="mb-3 text-base font-semibold">Continue building your case</p>
-        <Link
-          href={`/sponsorships/new?case=${caseData.id}`}
-          className="inline-block rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#1a5c2a] transition-colors hover:bg-green-50"
-        >
-          Continue editing →
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/sponsorships/new?case=${caseData.id}`}
+            className="inline-block rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#1a5c2a] transition-colors hover:bg-green-50"
+          >
+            Continue editing →
+          </Link>
+          <Link
+            href={`/sponsorships/${caseData.id}?preview=1`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/40 px-4 py-2 text-sm font-semibold text-white/90 transition-colors hover:bg-white/10"
+          >
+            <Eye size={14} /> Preview
+          </Link>
+        </div>
       </div>
     );
   }
@@ -178,10 +192,20 @@ function NextStepCard({
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Waiting for vouch</p>
           <p className="mb-1 text-sm font-semibold text-gray-900">Vouch requested — waiting for confirmation</p>
           <p className="mb-3 text-xs text-gray-600">Once your voucher confirms, GRS will begin reviewing your case.</p>
-          <a href={waVouchHref} target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 bg-[#25D366] text-white text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-[#1ebe59] transition-colors">
-            <WAIcon /> Follow up on WhatsApp
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <a href={waVouchHref} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 bg-[#25D366] text-white text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-[#1ebe59] transition-colors">
+              <WAIcon /> Follow up on WhatsApp
+            </a>
+            <Link
+              href={`/sponsorships/${caseData.id}?preview=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 px-3 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100"
+            >
+              <Eye size={12} /> Preview
+            </Link>
+          </div>
         </div>
       );
     }
@@ -201,6 +225,14 @@ function NextStepCard({
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1ebe59]">
             <WAIcon /> Ask coach to vouch
           </a>
+          <Link
+            href={`/sponsorships/${caseData.id}?preview=1`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400 px-4 py-2 text-sm font-semibold text-amber-700 transition-colors hover:bg-amber-50"
+          >
+            <Eye size={14} /> Preview
+          </Link>
         </div>
       </div>
     );
@@ -211,7 +243,58 @@ function NextStepCard({
       <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-blue-700">Waiting for GRS approval</p>
         <p className="mb-1 text-sm font-semibold text-gray-900">Your case is under review — usually within 24 hours</p>
-        <p className="text-xs text-gray-600">We will notify you when your case goes live. You can still edit your case while it is under review.</p>
+        <p className="mb-3 text-xs text-gray-600">We will notify you when your case goes live. You can still edit your case while it is under review.</p>
+        <Link
+          href={`/sponsorships/${caseData.id}?preview=1`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-400 px-4 py-2 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+        >
+          <Eye size={14} /> Preview public page
+        </Link>
+      </div>
+    );
+  }
+
+  if (status === "changes_requested" && caseData.change_request) {
+    const REASON_MAP: Record<string, { label: string; href: string }> = {
+      story_too_short:   { label: "Story needs more detail",        href: `/sponsorships/new?case=${caseData.id}&step=3` },
+      clearer_photo:     { label: "Clearer profile photo needed",   href: `/sponsorships/new?case=${caseData.id}&step=4` },
+      add_video:         { label: "Add a video",                    href: `/sponsorships/new?case=${caseData.id}&step=4` },
+      needs_with_prices: { label: "List your needs with prices",    href: `/sponsorships/new?case=${caseData.id}&step=3` },
+      get_a_vouch:       { label: "Get a coach/teacher to vouch",   href: `/account/cases/${caseData.id}#vouch` },
+      guardian_consent:  { label: "Guardian consent required",      href: `/account/cases/${caseData.id}` },
+      payment_details:   { label: "Add payment details",            href: `/sponsorships/new?case=${caseData.id}&step=3` },
+    };
+    return (
+      <div className="rounded-2xl border border-orange-200 bg-orange-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-orange-700">Action required — changes needed</p>
+        <p className="mb-3 text-sm font-semibold text-gray-900">GRS needs a few changes before your case can go live:</p>
+        <ul className="mb-3 space-y-2">
+          {caseData.change_request.reasons.map((r) => {
+            const item = REASON_MAP[r];
+            if (!item) return null;
+            return (
+              <li key={r} className="flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-800">{item.label}</span>
+                <Link
+                  href={item.href}
+                  className="shrink-0 rounded-lg bg-orange-600 px-3 py-1 text-xs font-semibold text-white hover:bg-orange-700 transition-colors"
+                >
+                  Fix this →
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        {caseData.change_request.note && (
+          <p className="mb-3 text-xs text-gray-600 italic border-l-2 border-orange-300 pl-3">{caseData.change_request.note}</p>
+        )}
+        <button
+          onClick={onScrollToVouch}
+          className="hidden"
+          aria-hidden
+        />
       </div>
     );
   }
@@ -406,6 +489,8 @@ export default function OwnerCaseDetailPage() {
   const [updateCopied,    setUpdateCopied]    = useState(false);
   const [updateError,     setUpdateError]     = useState<string | null>(null);
   const [shareCopied,     setShareCopied]     = useState(false);
+  const [resubmitting,    setResubmitting]    = useState(false);
+  const [resubmitError,   setResubmitError]   = useState<string | null>(null);
 
   const UPDATE_TEMPLATES = [
     { label: "Weekly update",  text: "Week X update: Training hard and making good progress. [Add your detail here.]" },
@@ -429,6 +514,21 @@ export default function OwnerCaseDetailPage() {
       setUpdateError(ax.response?.data?.message ?? "Could not post update.");
     } finally {
       setUpdatePosting(false);
+    }
+  };
+
+  const resubmit = async () => {
+    if (!caseData || resubmitting) return;
+    setResubmitting(true);
+    setResubmitError(null);
+    try {
+      await api.post(`/sponsorships/${caseData.id}/resubmit`);
+      setCaseData((prev) => prev ? { ...prev, status: "in_review", change_request: null } : prev);
+    } catch (err) {
+      const ax = err as AxiosError<{ message?: string }>;
+      setResubmitError(ax.response?.data?.message ?? "Could not resubmit. Please try again.");
+    } finally {
+      setResubmitting(false);
     }
   };
 
@@ -757,8 +857,24 @@ export default function OwnerCaseDetailPage() {
           <NextStepCard caseData={caseData} onScrollToVouch={scrollToVouch} />
         )}
 
+        {/* 3b — Resubmit button (changes_requested only) */}
+        {isOwner && caseData.status === "changes_requested" && (
+          <div className="mb-4">
+            {resubmitError && (
+              <div className="mb-2 rounded-xl bg-red-50 border border-red-200 text-red-700 px-4 py-2 text-sm">{resubmitError}</div>
+            )}
+            <button
+              onClick={resubmit}
+              disabled={resubmitting}
+              className="w-full rounded-2xl bg-[#1a5c2a] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#145222] disabled:opacity-60"
+            >
+              {resubmitting ? "Submitting…" : "I&apos;ve made the changes — Resubmit for review →"}
+            </button>
+          </div>
+        )}
+
         {/* 4 — Eligibility checklist */}
-        {isOwnerOrAdmin && ["draft", "pending_vouch", "in_review"].includes(caseData.status) && token && (
+        {isOwnerOrAdmin && ["draft", "pending_vouch", "in_review", "changes_requested"].includes(caseData.status) && token && (
           <EligibilityChecklist caseId={caseData.id} token={token} />
         )}
 
