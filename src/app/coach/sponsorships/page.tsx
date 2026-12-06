@@ -53,18 +53,22 @@ const MISSING_LABEL: Record<string, string> = {
   story:                   "✍️ Story too short",
 };
 
-function MissingChip({ tag }: { tag: string }) {
+const LETTER_CHIP_TAGS = new Set(["team_letter", "letter_rejected"]);
+
+function MissingChip({ tag, href }: { tag: string; href?: string }) {
   const label = MISSING_LABEL[tag] ?? tag;
   const isWarn = tag.includes("mismatch") || tag.includes("rejected");
-  return (
-    <span
-      className={`inline-flex items-center text-xs px-2 py-0.5 rounded-full font-medium mr-1 mb-1 ${
-        isWarn ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
-      }`}
-    >
-      {label}
-    </span>
-  );
+  const cls = `inline-flex items-center text-xs px-2 py-0.5 rounded-full font-medium mr-1 mb-1 ${
+    isWarn ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
+  }`;
+  if (href) {
+    return (
+      <Link href={href} className={cls + " underline-offset-2 hover:underline"}>
+        {label}
+      </Link>
+    );
+  }
+  return <span className={cls}>{label}</span>;
 }
 
 function CaseRow({ c }: { c: CoachCase }) {
@@ -86,7 +90,11 @@ function CaseRow({ c }: { c: CoachCase }) {
       {c.missing.length > 0 && (
         <div className="flex flex-wrap mt-1">
           {c.missing.map((m) => (
-            <MissingChip key={m} tag={m} />
+            <MissingChip
+              key={m}
+              tag={m}
+              href={LETTER_CHIP_TAGS.has(m) ? `/account/cases/${c.id}` : undefined}
+            />
           ))}
         </div>
       )}

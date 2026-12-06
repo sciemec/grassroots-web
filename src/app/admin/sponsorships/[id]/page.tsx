@@ -40,6 +40,10 @@ interface CaseDetail {
   rejection_reason?: string | null;
   edited_after_submit_at?: string | null;
   is_archived?: boolean;
+  // Team letter fields
+  admin_letter_status?: string | null;
+  has_letter?: boolean;
+  coach_declaration?: boolean;
 }
 
 interface AdminReport {
@@ -99,6 +103,15 @@ export default function AdminCaseDetailPage() {
   // Archive / restore
   const [archiveWorking,  setArchiveWorking]  = useState(false);
   const [restoreWorking,  setRestoreWorking]  = useState(false);
+
+  // Team letter review
+  const [letterWorking,         setLetterWorking]         = useState(false);
+  const [letterMsg,             setLetterMsg]             = useState<string | null>(null);
+  const [letterViewUrl,         setLetterViewUrl]         = useState<string | null>(null);
+  const [letterViewLoading,     setLetterViewLoading]     = useState(false);
+  const [showLetterApproveConfirm, setShowLetterApproveConfirm] = useState(false);
+  const [showLetterRejectConfirm,  setShowLetterRejectConfirm]  = useState(false);
+  const [letterRejectNote,      setLetterRejectNote]      = useState("");
 
   // Report panel
   const [report,           setReport]           = useState<AdminReport | null>(null);
@@ -183,6 +196,52 @@ export default function AdminCaseDetailPage() {
       })
       .catch(() => {});
   }, [token, id, base, reportLoaded]);
+
+  const fetchLetterUrl = async () => {
+    if (!token || !id || letterViewLoading) return;
+    setLetterViewLoading(true);
+    setLetterMsg(null);
+    try {
+      const r = await fetch(`${base}/admin/sponsorships/${id}/team-letter`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.url) {
+        setLetterViewUrl(j.url);
+        window.open(j.url, "_blank", "noopener,noreferrer");
+      } else {
+        setLetterMsg((j as { message?: string }).message ?? "Could not load letter.");
+      }
+    } catch {
+      setLetterMsg("Network error — could not load letter.");
+    } finally {
+      setLetterViewLoading(false);
+    }
+  };
+
+  const reviewLetter = async (status: "approved" | "rejected", note?: string) => {
+    if (!token || !id || letterWorking) return;
+    setLetterWorking(true);
+    setLetterMsg(null);
+    try {
+      const r = await fetch(`${base}/admin/sponsorships/${id}/letter-review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, note: note ?? undefined }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((j as { message?: string }).message ?? "Failed");
+      setCaseData((prev) => prev ? { ...prev, admin_letter_status: status } : prev);
+      setLetterMsg(status === "approved" ? "✅ Letter approved — coach notified." : "❌ Letter rejected — coach notified.");
+      setShowLetterApproveConfirm(false);
+      setShowLetterRejectConfirm(false);
+      setLetterRejectNote("");
+    } catch (err: unknown) {
+      setLetterMsg((err as Error).message ?? "Could not submit review.");
+    } finally {
+      setLetterWorking(false);
+    }
+  };
 
   const generateReport = async () => {
     if (!token || reportWorking) return;
@@ -771,6 +830,135 @@ export default function AdminCaseDetailPage() {
         <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-xs text-red-800 mb-5">
           <span className="font-semibold block mb-0.5">Rejection reason</span>
           {c.rejection_reason}
+        </div>
+      )}
+
+      {/* Team letter review — shown for team/school/academy cases */}
+      {(c.has_letter || c.admin_letter_status || c.coach_declaration) && (
+        <div className="bg-white border border-gray-200 rounded-2xl px-5 py-4 mb-5">
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              Club / School Letter
+            </h2>
+            {c.admin_letter_status ? (
+              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                c.admin_letter_status === "approved" ? "bg-green-100 text-green-800" :
+                c.admin_letter_status === "rejected" ? "bg-red-100 text-red-700" :
+                                                        "bg-amber-100 text-amber-800"
+              }`}>
+                {c.admin_letter_status === "approved" ? "✓ Letter approved" :
+                 c.admin_letter_status === "rejected" ? "✗ Letter rejected" :
+                                                         "Letter pending review"}
+              </span>
+            ) : (
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-500">
+                No letter uploaded yet
+              </span>
+            )}
+          </div>
+
+          {c.coach_declaration && (
+            <p className="text-xs text-gray-500 mb-3">
+              ✓ Coach declared they have authority to create this team case.
+            </p>
+          )}
+
+          {letterMsg && (
+            <div className={`text-xs rounded-lg px-3 py-2 mb-3 font-medium ${
+              letterMsg.startsWith("✅") ? "bg-green-50 border border-green-200 text-green-800" :
+              letterMsg.startsWith("❌") ? "bg-red-50 border border-red-200 text-red-700" :
+                                           "bg-amber-50 border border-amber-200 text-amber-800"
+            }`}>
+              {letterMsg}
+            </div>
+          )}
+
+          <div className="flex gap-2 flex-wrap">
+            {c.has_letter && (
+              <button
+                onClick={fetchLetterUrl}
+                disabled={letterViewLoading}
+                className="text-sm font-semibold text-[#1a5c2a] border border-[#1a5c2a] px-4 py-2 rounded-xl hover:bg-[#1a5c2a]/5 disabled:opacity-60 transition-colors"
+              >
+                {letterViewLoading ? "Loading…" : "View Letter ↗"}
+              </button>
+            )}
+            {c.has_letter && c.admin_letter_status !== "approved" && !showLetterApproveConfirm && !showLetterRejectConfirm && (
+              <button
+                onClick={() => setShowLetterApproveConfirm(true)}
+                disabled={letterWorking}
+                className="text-sm font-semibold text-white bg-green-600 px-4 py-2 rounded-xl hover:bg-green-700 disabled:opacity-60 transition-colors"
+              >
+                Approve
+              </button>
+            )}
+            {c.has_letter && c.admin_letter_status !== "rejected" && !showLetterApproveConfirm && !showLetterRejectConfirm && (
+              <button
+                onClick={() => setShowLetterRejectConfirm(true)}
+                disabled={letterWorking}
+                className="text-sm font-semibold text-red-700 border border-red-200 bg-red-50 px-4 py-2 rounded-xl hover:bg-red-100 disabled:opacity-60 transition-colors"
+              >
+                Reject
+              </button>
+            )}
+          </div>
+
+          {/* Approve confirm modal */}
+          {showLetterApproveConfirm && (
+            <div className="mt-4 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
+              <p className="text-sm text-green-900 font-semibold mb-1">Approve this letter?</p>
+              <p className="text-xs text-green-800 mb-3">
+                This clears the letter gate and allows the case to proceed to publish. The coach will be notified.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => reviewLetter("approved")}
+                  disabled={letterWorking}
+                  className="text-sm font-semibold text-white bg-green-600 px-4 py-2 rounded-xl hover:bg-green-700 disabled:opacity-60 transition-colors"
+                >
+                  {letterWorking ? "Approving…" : "Yes, approve"}
+                </button>
+                <button
+                  onClick={() => setShowLetterApproveConfirm(false)}
+                  className="text-sm text-gray-700 border border-gray-200 bg-white px-4 py-2 rounded-xl hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Reject confirm modal */}
+          {showLetterRejectConfirm && (
+            <div className="mt-4 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+              <p className="text-sm text-red-900 font-semibold mb-1">Reject this letter?</p>
+              <p className="text-xs text-red-800 mb-2">
+                Provide a reason so the coach knows what to fix before re-uploading.
+              </p>
+              <textarea
+                value={letterRejectNote}
+                onChange={(e) => setLetterRejectNote(e.target.value)}
+                rows={3}
+                placeholder="Reason for rejection (required)…"
+                className="w-full border border-red-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-300 mb-3 bg-white"
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={() => reviewLetter("rejected", letterRejectNote)}
+                  disabled={letterWorking || letterRejectNote.trim().length < 5}
+                  className="text-sm font-semibold text-white bg-red-700 px-4 py-2 rounded-xl hover:bg-red-800 disabled:opacity-50 transition-colors"
+                >
+                  {letterWorking ? "Rejecting…" : "Confirm rejection"}
+                </button>
+                <button
+                  onClick={() => { setShowLetterRejectConfirm(false); setLetterRejectNote(""); }}
+                  className="text-sm text-gray-700 border border-gray-200 bg-white px-4 py-2 rounded-xl hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
