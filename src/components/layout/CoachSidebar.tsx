@@ -50,6 +50,7 @@ const NAV_ITEMS = [
   { href: '/coach/notifications',        label: 'Notifications',      icon: <Bell size={18} /> },
   { href: '/arena',                      label: 'The Arena',          icon: <Globe size={18} /> },
   { href: '/sponsorships',               label: 'Sponsorship',        icon: <HandCoins size={18} /> },
+  { href: '/coach/sponsorships',         label: "Players' Cases",     icon: <HandCoins size={18} /> },
   { href: '/coach/vouch-requests',       label: 'Vouch Requests',     icon: <UserCheck size={18} /> },
 ];
 
