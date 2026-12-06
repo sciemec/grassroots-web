@@ -19,6 +19,8 @@ interface PlayerCard {
   age_group: string | null;
   gender: "Male" | "Female" | null;
   source?: "platform" | "registered";
+  has_live_case?: boolean;
+  case_public_code?: string | null;
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -170,6 +172,11 @@ function PlayerTile({
           <span className="px-2 py-0.5 rounded-full text-xs font-medium"
             style={{ background: "#dcfce7", color: "#166534" }}>
             Self Registered
+          </span>
+        )}
+        {player.has_live_case && (
+          <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-50 text-purple-700">
+            Active Case
           </span>
         )}
       </div>

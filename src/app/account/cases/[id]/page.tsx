@@ -48,6 +48,8 @@ interface CaseData {
   age_group: string | null;
   auto_accept_introductions: boolean;
   beneficiary_type?: string | null;
+  gains?: { badges: string[] };
+  owner_passport_url?: string | null;
 }
 
 interface DraftReport {
@@ -716,22 +718,56 @@ export default function OwnerCaseDetailPage() {
           <ProgressTracker status={caseData.status} vouched={caseData.vouched} />
         </div>
 
-        {/* 2 — Next step card */}
+        {/* 2 — What you've gained (always shown for owner) */}
+        {isOwner && (
+          <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-5">
+            <h2 className="mb-3 text-sm font-semibold text-indigo-900">What you&apos;ve gained</h2>
+            {(caseData.gains?.badges ?? []).length > 0 ? (
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                {(caseData.gains?.badges ?? []).map((key) => {
+                  const BADGE_LABELS: Record<string, string> = {
+                    case_submitted:    "📋 Case Submitted",
+                    case_vouched:      "✅ Case Vouched",
+                    case_live:         "🎉 Case Live",
+                    case_proof_posted: "📸 Proof Posted",
+                  };
+                  return (
+                    <span key={key} className="rounded-full bg-white border border-indigo-200 px-2.5 py-1 text-xs font-medium text-indigo-800">
+                      {BADGE_LABELS[key] ?? key}
+                    </span>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mb-3 text-xs text-indigo-700">No badges yet — submit your case to earn your first one.</p>
+            )}
+            {caseData.owner_passport_url && (
+              <Link
+                href={caseData.owner_passport_url}
+                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline"
+              >
+                View your Talent Passport →
+              </Link>
+            )}
+          </div>
+        )}
+
+        {/* 3 — Next step card */}
         {isOwnerOrAdmin && (
           <NextStepCard caseData={caseData} onScrollToVouch={scrollToVouch} />
         )}
 
-        {/* 3 — Eligibility checklist */}
+        {/* 4 — Eligibility checklist */}
         {isOwnerOrAdmin && ["draft", "pending_vouch", "in_review"].includes(caseData.status) && token && (
           <EligibilityChecklist caseId={caseData.id} token={token} />
         )}
 
-        {/* 4 — Case summary (read-only, edit via wizard) */}
+        {/* 5 — Case summary (read-only, edit via wizard) */}
         {isOwnerOrAdmin && (
           <CaseSummaryCard caseData={caseData} />
         )}
 
-        {/* 5 — Vouch panel */}
+        {/* 6 — Vouch panel */}
         {needsVouch && (
           <div id="vouch">
             <VouchPanel
