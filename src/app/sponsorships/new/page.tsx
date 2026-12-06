@@ -222,8 +222,11 @@ function NewSponsorshipWizardInner() {
   const [editRewardError,   setEditRewardError]   = useState<string | null>(null);
   const [needDeleteError, setNeedDeleteError] = useState<string | null>(null);
 
-  const isCoach = user?.role === "coach" || user?.role === "admin";
-  const isMinor = MINOR_GROUPS.has(ageGroup);
+  const isCoach   = user?.role === "coach" || user?.role === "admin";
+  const isMinor   = MINOR_GROUPS.has(ageGroup);
+  const forParam  = searchParamsHook?.get('for') ?? null;
+  const forPlayer = isCoach && forParam === 'player';
+  const forTeam   = isCoach && forParam === 'team';
 
   // effectiveResumeId: URL ?case= param OR the ID returned by latest-draft when
   // useSearchParams() was null on first render (Next.js 14 can return null before hydration).
@@ -234,6 +237,16 @@ function NewSponsorshipWizardInner() {
   const [guardianChildren,        setGuardianChildren]        = useState<GuardianChild[]>([]);
   const [guardianChildrenLoading, setGuardianChildrenLoading] = useState(false);
   const [selectedChildId,         setSelectedChildId]         = useState<string | null>(null);
+
+  // Squad member picker — shown when coach arrives with ?for=player
+  interface SquadMember { id: string; name: string; position: string; age_phase: string }
+  const [squadMembers,           setSquadMembers]           = useState<SquadMember[]>([]);
+  const [squadLoading,           setSquadLoading]           = useState(false);
+  const [selectedSquadMemberId,  setSelectedSquadMemberId]  = useState<string | null>(null);
+
+  // Team case extra fields — used when ?for=team
+  const [beneficiaryName,  setBeneficiaryName]  = useState("");
+  const [coachDeclaration, setCoachDeclaration] = useState(false);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -247,6 +260,18 @@ function NewSponsorshipWizardInner() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParamsHook]);
+
+  // Load squad members when coach arrives with ?for=player
+  useEffect(() => {
+    if (!hydrated || !token || !forPlayer) return;
+    setSquadLoading(true);
+    api.get('/coach/squad-members', { signal: AbortSignal.timeout(15_000) })
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .then((r) => { setSquadMembers((r.data as any)?.data ?? []); })
+      .catch(() => { /* silent — picker shows "no squad members" */ })
+      .finally(() => setSquadLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, token, forPlayer]);
 
   // ── Resume from ?case={id} or pendingResumeId ────────────────────────────
   // Req 8: fires FIRST as soon as effectiveResumeId is known.
@@ -390,7 +415,8 @@ function NewSponsorshipWizardInner() {
   // FIX: sets pendingResumeId so the resume effect fires even if router.replace
   // is a no-op (URL already contained ?case= but searchParams hadn't loaded yet).
   useEffect(() => {
-    if (!hydrated || !token || effectiveResumeId || forceNew) return;
+    // forPlayer / forTeam always start fresh — never resume an existing draft
+    if (!hydrated || !token || effectiveResumeId || forceNew || forPlayer || forTeam) return;
     const ctrl = new AbortController();
     const tid  = setTimeout(() => ctrl.abort(), 15_000);
     api.get(`/sponsorships/latest-draft`, { signal: ctrl.signal })
@@ -554,6 +580,8 @@ function NewSponsorshipWizardInner() {
   const canContinue = () => {
     if (step === 1) {
       if (title.trim().length <= 5 || !sport || !category) return false;
+      if (forPlayer && !selectedSquadMemberId) return false;
+      if (forTeam && (!beneficiaryName.trim() || !coachDeclaration)) return false;
       if (guardianChildren.length > 0 && !selectedChildId) return false;
       return true;
     }
@@ -621,6 +649,83 @@ function NewSponsorshipWizardInner() {
       } else {
         const isTimeout = ax.code === "ERR_CANCELED" || (err as Error)?.name === "AbortError";
         setTopError(isTimeout ? "Request timed out. Please check your connection and try again." : ax.response?.data?.message ?? "Could not create case. Please try again.");
+      }
+      return null;
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  };
+
+  // ── Coach: create draft for a specific squad member ──────────────────────
+
+  const createDraftForPlayer = async (): Promise<string | null> => {
+    if (creatingRef.current) return null;
+    creatingRef.current = true;
+    setCreating(true);
+    setTopError(null);
+    setFieldErrors({});
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const res = await api.post('/sponsorships/for-player', {
+        squad_member_id: selectedSquadMemberId,
+        title:           title.trim(),
+        sport:           sport.toLowerCase(),
+        category,
+        wizard_step:     2,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const json = res.data as any;
+      const id: string = (json.data ?? json).id;
+      setDraftId(id);
+      return id;
+    } catch (err) {
+      const ax = err as AxiosError<{ message?: string; errors?: Record<string, string[]> }>;
+      if (ax.response?.status === 422 && ax.response.data?.errors) {
+        const errs: Record<string, string> = {};
+        for (const [f, msgs] of Object.entries(ax.response.data.errors)) errs[f] = msgs[0];
+        setFieldErrors(errs);
+      } else {
+        setTopError(ax.response?.data?.message ?? "Could not create case. Please try again.");
+      }
+      return null;
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  };
+
+  // ── Coach: create draft team case ─────────────────────────────────────────
+
+  const createDraftForTeam = async (): Promise<string | null> => {
+    if (creatingRef.current) return null;
+    creatingRef.current = true;
+    setCreating(true);
+    setTopError(null);
+    setFieldErrors({});
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const res = await api.post('/sponsorships/for-team', {
+        title:             title.trim(),
+        beneficiary_type:  beneficiaryType === 'player' ? 'team' : beneficiaryType,
+        beneficiary_name:  beneficiaryName.trim(),
+        sport:             sport.toLowerCase(),
+        category,
+        coach_declaration: coachDeclaration,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const json = res.data as any;
+      const id: string = (json.data ?? json).id;
+      setDraftId(id);
+      return id;
+    } catch (err) {
+      const ax = err as AxiosError<{ message?: string; errors?: Record<string, string[]> }>;
+      if (ax.response?.status === 422 && ax.response.data?.errors) {
+        const errs: Record<string, string> = {};
+        for (const [f, msgs] of Object.entries(ax.response.data.errors)) errs[f] = msgs[0];
+        setFieldErrors(errs);
+      } else {
+        setTopError(ax.response?.data?.message ?? "Could not create team case. Please try again.");
       }
       return null;
     } finally {
@@ -824,9 +929,17 @@ function NewSponsorshipWizardInner() {
         setStep(2);
         return;
       }
-      const id = await createDraft();
+      let id: string | null;
+      if (forPlayer) {
+        id = await createDraftForPlayer();
+      } else if (forTeam) {
+        id = await createDraftForTeam();
+      } else {
+        id = await createDraft();
+      }
       if (!id) return;
-      router.replace(`/sponsorships/new?case=${id}`);
+      const forSuffix = forParam ? `&for=${forParam}` : '';
+      router.replace(`/sponsorships/new?case=${id}${forSuffix}`);
       setStep(2);
       return;
     }
@@ -932,7 +1045,12 @@ function NewSponsorshipWizardInner() {
     setSubmitError(null);
     try {
       await api.post(`/sponsorships/${draftId}/submit-for-vouch`);
-      router.push(`/account/cases/${draftId}`);
+      // Coach-created cases: go back to the coach cases list
+      if (forPlayer || forTeam) {
+        router.push('/coach/sponsorships');
+      } else {
+        router.push(`/account/cases/${draftId}`);
+      }
     } catch (err) {
       const ax = err as AxiosError<{ message?: string }>;
       setSubmitError(ax.response?.data?.message ?? "Submit failed. Please try again.");
@@ -1111,6 +1229,57 @@ function NewSponsorshipWizardInner() {
                 <h2 className="font-semibold text-gray-900 mb-4">Case Basics</h2>
               </div>
 
+              {/* Squad member picker — coach creating case for a player */}
+              {forPlayer && (
+                <div>
+                  <label className="text-xs font-medium text-gray-700 block mb-1">
+                    Which player is this case for? <span className="text-red-500">*</span>
+                  </label>
+                  {squadLoading && (
+                    <div className="flex items-center gap-2 text-xs text-gray-400">
+                      <Loader2 size={12} className="animate-spin" /> Loading your squad…
+                    </div>
+                  )}
+                  {!squadLoading && squadMembers.length === 0 && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      No squad members found.{" "}
+                      <a href="/coach/squad" className="text-[#1a5c2a] underline">Add players to your squad</a>{" "}
+                      first, then come back.
+                    </p>
+                  )}
+                  {!squadLoading && squadMembers.length > 0 && (
+                    <div className="space-y-2">
+                      {squadMembers.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setSelectedSquadMemberId(m.id)}
+                          className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-colors ${
+                            selectedSquadMemberId === m.id
+                              ? "border-[#1a5c2a] bg-[#f0fdf4]"
+                              : "border-gray-200 hover:border-gray-300"
+                          }`}
+                        >
+                          <div className="w-8 h-8 rounded-full bg-[#1a5c2a]/10 flex items-center justify-center flex-shrink-0">
+                            <span className="text-xs font-bold text-[#1a5c2a]">{m.name.charAt(0).toUpperCase()}</span>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-gray-900 truncate">{m.name}</p>
+                            <p className="text-xs text-gray-400">{m.position} · {m.age_phase.replace(/_/g, ' ')}</p>
+                          </div>
+                          {selectedSquadMemberId === m.id && (
+                            <CheckCircle2 size={16} className="text-[#1a5c2a] flex-shrink-0" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {!selectedSquadMemberId && !squadLoading && squadMembers.length > 0 && (
+                    <p className="text-xs text-red-500 mt-1">Please select a player.</p>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="text-xs font-medium text-gray-700 block mb-1">Title <span className="text-red-500">*</span></label>
                 <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120}
@@ -1148,7 +1317,45 @@ function NewSponsorshipWizardInner() {
                 <FieldError msg={fieldErrors.category} />
               </div>
 
-              {isCoach && (
+              {/* Team case extra fields — beneficiary name + declaration */}
+              {forTeam && (
+                <>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-1">
+                      Team / squad name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={beneficiaryName}
+                      onChange={(e) => setBeneficiaryName(e.target.value)}
+                      maxLength={150}
+                      placeholder="e.g. Harare City FC U17 Boys"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                    />
+                  </div>
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={coachDeclaration}
+                      onChange={(e) => setCoachDeclaration(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+                    />
+                    <span className="text-xs text-gray-700">
+                      I am the coach of this team and parents/guardians have been informed that this case
+                      is being created on behalf of the team.{" "}
+                      <span className="text-red-500">*</span>
+                    </span>
+                  </label>
+                  <SectionNote>
+                    You will be asked to upload a club or school letter on the next step.
+                    An admin will review it before the case can go live.
+                    No individual players will be named or tagged in this case.
+                  </SectionNote>
+                </>
+              )}
+
+              {/* Case type toggle — only shown for coaches NOT arriving via ?for= */}
+              {isCoach && !forPlayer && !forTeam && (
                 <div>
                   <label className="text-xs font-medium text-gray-700 block mb-1">Case type</label>
                   <div className="flex gap-2">
@@ -1162,7 +1369,7 @@ function NewSponsorshipWizardInner() {
                 </div>
               )}
               {/* Gentle prompt when title suggests a team but type is Individual */}
-              {isCoach && beneficiaryType === "player" && /\b(team|club|squad|academy)\b/i.test(title.trim()) && (
+              {isCoach && !forPlayer && !forTeam && beneficiaryType === "player" && /\b(team|club|squad|academy)\b/i.test(title.trim()) && (
                 <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5 text-xs text-blue-800">
                   Your title mentions a team or group — did you mean <strong>Team / Squad</strong>?{" "}
                   <button type="button" onClick={() => setBeneficiaryType("team")}

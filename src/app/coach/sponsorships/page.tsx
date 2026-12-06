@@ -189,13 +189,13 @@ export default function CoachSponsorshipsPage() {
         <h1 className="text-xl font-bold text-gray-900">My players&apos; cases</h1>
         <div className="flex gap-2 flex-wrap">
           <Link
-            href="/account/cases/new?for=player"
+            href="/sponsorships/new?for=player"
             className="text-sm px-4 py-2 rounded-lg bg-[#1a5c2a] text-white font-semibold hover:bg-[#154f24] transition-colors"
           >
             + Case for a player
           </Link>
           <Link
-            href="/account/cases/new?for=team"
+            href="/sponsorships/new?type=team&for=team"
             className="text-sm px-4 py-2 rounded-lg border border-[#1a5c2a] text-[#1a5c2a] font-semibold hover:bg-green-50 transition-colors"
           >
             + Case for a team
