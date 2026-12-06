@@ -22,6 +22,7 @@ interface SponsorshipCase {
   submitted_at: string | null;
   hours_waiting: number | null;
   edited_after_submit_at: string | null;
+  resubmitted_at: string | null;
   is_archived?: boolean;
 }
 
@@ -73,7 +74,7 @@ interface ConfirmAction {
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const CASE_STATUSES = ["in_review", "pending_vouch", "live", "draft", "funded", "closed", "rejected", "archived"];
+const CASE_STATUSES = ["in_review", "pending_vouch", "changes_requested", "live", "draft", "funded", "closed", "rejected", "archived"];
 
 const CASE_STATUS_COLORS: Record<string, string> = {
   live:          "bg-green-100 text-green-800",
@@ -81,8 +82,9 @@ const CASE_STATUS_COLORS: Record<string, string> = {
   pending_vouch: "bg-purple-100 text-purple-800",
   draft:         "bg-gray-100 text-gray-700",
   funded:        "bg-blue-100 text-blue-800",
-  closed:        "bg-gray-100 text-gray-500",
-  rejected:      "bg-red-100 text-red-700",
+  closed:             "bg-gray-100 text-gray-500",
+  rejected:           "bg-red-100 text-red-700",
+  changes_requested:  "bg-orange-100 text-orange-800",
 };
 
 interface CaseCounts {
@@ -93,6 +95,7 @@ interface CaseCounts {
   funded: number;
   closed: number;
   rejected: number;
+  changes_requested: number;
   archived: number;
   flagged: number;
   all: number;
@@ -391,6 +394,11 @@ export default function AdminSponsorshipsPage() {
                             {c.edited_after_submit_at && (
                               <span className="text-xs bg-orange-100 text-orange-700 rounded px-1.5 py-0.5" title="Owner edited after submitting">
                                 ✎ edited
+                              </span>
+                            )}
+                            {c.resubmitted_at && (
+                              <span className="text-xs bg-green-100 text-green-700 rounded px-1.5 py-0.5" title="Owner resubmitted after changes">
+                                ↑ updated
                               </span>
                             )}
                           </div>

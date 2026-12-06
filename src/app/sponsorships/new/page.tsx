@@ -291,7 +291,7 @@ function NewSponsorshipWizardInner() {
         clearTimeout(tid);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const d = (res.data as any)?.data;
-        if (!d || !["draft", "pending_vouch", "in_review"].includes(d.status) || d.owner_user_id !== user.id) {
+        if (!d || !["draft", "pending_vouch", "in_review", "changes_requested"].includes(d.status) || d.owner_user_id !== user.id) {
           setResumeError("This case is not available to edit. It may not exist, or it may have been closed or published.");
           return;
         }
