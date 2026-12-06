@@ -618,7 +618,7 @@ export default function SponsorshipsPage() {
                       {/* Thumbnail */}
                       <div className="w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gradient-to-br from-[#1a5c2a] to-[#2e7d45] flex items-center justify-center">
                         {c?.cover_image_url ? (
-                          <img src={c.cover_image_url} alt="" className="w-full h-full object-cover" />
+                          <img src={c.cover_image_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         ) : (
                           <span className="text-2xl opacity-60">{sportEmoji}</span>
                         )}

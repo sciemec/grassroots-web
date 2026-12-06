@@ -1021,10 +1021,10 @@ export default function SponsorshipDetailClient({ id, submitted = false }: { id:
                   >
                     {item.thumbnail_url ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={item.thumbnail_url} alt={item.caption ?? ""} className="w-full h-full object-cover" />
+                      <img src={item.thumbnail_url} alt={item.caption ?? ""} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : item.type === "photo" ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={item.url} alt={item.caption ?? ""} className="w-full h-full object-cover" />
+                      <img src={item.url} alt={item.caption ?? ""} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full bg-gray-100 flex items-center justify-center text-gray-400 text-2xl">
                         ▶

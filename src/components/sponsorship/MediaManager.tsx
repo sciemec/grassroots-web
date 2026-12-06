@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   ChevronUp, ChevronDown, Trash2, Star, Upload, Film, Youtube, X, Plus, Lock, Users,
 } from "lucide-react";
+import { compressImage } from "@/lib/compress-image";
+import { fetchWithRetry } from "@/lib/upload-with-retry";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 const MAX_ITEMS = 12;
@@ -66,6 +68,11 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoProgress,  setVideoProgress]  = useState(0);
   const [videoQueued,    setVideoQueued]    = useState(false);
+  const [videoFileSizeMB,  setVideoFileSizeMB]  = useState<number | null>(null);
+  const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
+
+  // Photo upload retry status
+  const [photoRetryMsg, setPhotoRetryMsg] = useState<string | null>(null);
 
   // Arena / Vault picker — tabbed
   const [arenaOwn,     setArenaOwn]     = useState<ArenaPost[]>([]);
@@ -189,16 +196,40 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
   const uploadPhoto = async (file: File) => {
     setSaving(true);
     setError(null);
+    setPhotoRetryMsg(null);
+
+    // Compress before upload (strips EXIF/GPS, corrects phone rotation)
+    const compressed = await compressImage(file);
+
     const noCoverYet = !items.some((i) => i.is_cover);
     const fd = new FormData();
-    fd.append("photo", file);
+    fd.append("photo", compressed, compressed.name);
     if (photoCaption.trim()) fd.append("caption", photoCaption.trim());
 
-    const r = await fetch(`${BASE}/sponsorships/${caseId}/media/photo`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-      body: fd,
-    });
+    let r: Response;
+    try {
+      r = await fetchWithRetry(
+        `${BASE}/sponsorships/${caseId}/media/photo`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          body: fd,
+        },
+        {
+          onStatus: (status, attempt, total) => {
+            if (status === "retrying") setPhotoRetryMsg(`Retrying… (${attempt - 1}/${total - 1})`);
+            if (status === "failed")   setPhotoRetryMsg(null);
+          },
+        },
+      );
+    } catch {
+      notify("Upload failed — tap to retry.", true);
+      setPhotoRetryMsg(null);
+      setSaving(false);
+      return;
+    }
+    setPhotoRetryMsg(null);
+
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.data) {
       let newItem = j.data;
@@ -770,9 +801,9 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
             disabled={saving}
             className="w-full bg-[#1a5c2a] text-white text-sm font-semibold py-2 rounded-lg hover:bg-[#145222] disabled:opacity-60 flex items-center justify-center gap-2"
           >
-            {saving ? "Uploading…" : <><Plus size={15} /> Choose Photo</>}
+            {saving ? (photoRetryMsg ?? "Uploading…") : <><Plus size={15} /> Choose Photo</>}
           </button>
-          <p className="text-xs text-gray-400">JPG or PNG. Max 20 MB. EXIF stripped automatically.</p>
+          <p className="text-xs text-gray-400">JPG or PNG. Max 20 MB. EXIF and GPS data stripped automatically.</p>
         </div>
       )}
 
@@ -828,20 +859,63 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) uploadVideo(f);
+              if (!f) return;
               e.target.value = "";
+              const mb = f.size / (1024 * 1024);
+              setVideoFileSizeMB(mb);
+              if (mb > 50) {
+                // Show warning — user must confirm before upload starts
+                setPendingVideoFile(f);
+              } else {
+                setPendingVideoFile(null);
+                uploadVideo(f);
+              }
             }}
           />
-          <button
-            onClick={() => videoFileRef.current?.click()}
-            disabled={videoUploading}
-            className="w-full bg-[#1a5c2a] text-white text-sm font-semibold py-2 rounded-lg hover:bg-[#145222] disabled:opacity-60 flex items-center justify-center gap-2"
-          >
-            {videoUploading
-              ? (videoProgress > 0 ? `Uploading ${videoProgress}%…` : "Starting…")
-              : <><Film size={15} /> Choose Video File</>
-            }
-          </button>
+
+          {/* Large-file warning */}
+          {pendingVideoFile && !videoUploading && (
+            <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2.5 text-sm text-amber-900 space-y-2">
+              <p className="font-semibold">
+                {pendingVideoFile.name} &mdash; {videoFileSizeMB?.toFixed(1)} MB
+              </p>
+              <p className="text-xs text-amber-800">
+                This will use a lot of data — try a shorter clip or send it via WhatsApp instead.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => { uploadVideo(pendingVideoFile); setPendingVideoFile(null); }}
+                  className="text-xs font-semibold bg-amber-700 text-white px-3 py-1.5 rounded-lg hover:bg-amber-800 transition-colors"
+                >
+                  Upload anyway
+                </button>
+                <button
+                  onClick={() => { setPendingVideoFile(null); setVideoFileSizeMB(null); }}
+                  className="text-xs font-semibold text-amber-800 border border-amber-300 bg-white px-3 py-1.5 rounded-lg hover:bg-amber-50 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Normal upload button — hidden while pending warning is shown */}
+          {!pendingVideoFile && (
+            <button
+              onClick={() => videoFileRef.current?.click()}
+              disabled={videoUploading}
+              className="w-full bg-[#1a5c2a] text-white text-sm font-semibold py-2 rounded-lg hover:bg-[#145222] disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {videoUploading
+                ? (videoProgress > 0 ? `Uploading ${videoProgress}%…` : "Starting…")
+                : <><Film size={15} /> Choose Video File</>
+              }
+            </button>
+          )}
+
+          {videoFileSizeMB !== null && !pendingVideoFile && !videoUploading && (
+            <p className="text-xs text-gray-400">{videoFileSizeMB.toFixed(1)} MB selected</p>
+          )}
           <p className="text-xs text-gray-400">
             MP4, MOV, or WebM. Max 100 MB. Video is saved to your Arena and linked to this case.
           </p>
