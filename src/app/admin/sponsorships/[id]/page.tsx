@@ -93,6 +93,9 @@ export default function AdminCaseDetailPage() {
   // Confirm modal for Close / Re-open
   const [confirmStatus, setConfirmStatus] = useState<"closed" | "in_review" | null>(null);
 
+  // Confirm modal for Move to review (draft → in_review)
+  const [confirmMoveToReview, setConfirmMoveToReview] = useState(false);
+
   // Archive / restore
   const [archiveWorking,  setArchiveWorking]  = useState(false);
   const [restoreWorking,  setRestoreWorking]  = useState(false);
@@ -407,7 +410,8 @@ export default function AdminCaseDetailPage() {
   const canReject  = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
   const canClose   = !isArchived && c.status === "live";
   const canReopen  = !isArchived && (c.status === "closed" || c.status === "rejected");
-  const canArchive = !isArchived && c.status === "draft";
+  const canArchive       = !isArchived && c.status === "draft";
+  const canMoveToReview  = !isArchived && c.status === "draft";
 
   return (
     <div className="p-6 max-w-3xl mx-auto">
@@ -555,6 +559,15 @@ export default function AdminCaseDetailPage() {
               className="bg-gray-50 text-gray-600 border border-gray-300 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-gray-100 transition-colors disabled:opacity-60"
             >
               {archiveWorking ? "Archiving…" : "Archive draft"}
+            </button>
+          )}
+          {canMoveToReview && (
+            <button
+              onClick={() => setConfirmMoveToReview(true)}
+              disabled={updating}
+              className="bg-amber-50 text-amber-700 border border-amber-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-amber-100 transition-colors disabled:opacity-60"
+            >
+              Move to review
             </button>
           )}
           {c.status === "live" && (
@@ -1006,6 +1019,32 @@ export default function AdminCaseDetailPage() {
             Payee details not yet submitted by owner.
           </div>
         )
+      )}
+
+      {/* ── CONFIRM MODAL (Move to review) ───────────────────────────────── */}
+      {confirmMoveToReview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-2">Move to review?</h2>
+            <p className="text-sm text-gray-600 mb-6">
+              Move <strong>&ldquo;{c.title}&rdquo;</strong> to review on behalf of the owner?
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setConfirmMoveToReview(false)}
+                className="px-4 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => { setConfirmMoveToReview(false); await updateStatus("in_review"); }}
+                className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 transition-colors"
+              >
+                Move to review
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── CONFIRM MODAL (Close / Re-open) ──────────────────────────────── */}
