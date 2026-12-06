@@ -572,6 +572,13 @@ export default function AdminCaseDetailPage() {
         </div>
       )}
 
+      {c.status === "pending_vouch" && !c.grs_verified && !c.vouched_by && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-4 py-3 text-sm mb-4">
+          <span className="font-semibold">Trust gate not yet met.</span>{" "}
+          Needs a confirmed vouch <em>or</em> GRS Verification before Approve will pass.
+        </div>
+      )}
+
       {/* Admin actions — hidden for archived cases */}
       {!isArchived && (
         <div className="flex gap-2 flex-wrap mb-6">
