@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
 import { PublicNavbar } from "@/components/layout/public-navbar";
 import ProgressDisplay from "@/components/sponsorship/ProgressDisplay";
+import RewardsPanel from "@/components/sponsorship/RewardsPanel";
+import SupportNowModal from "@/components/sponsorship/SupportNowModal";
 
 interface MediaItem {
   id: string;
@@ -54,6 +56,8 @@ interface SponsorshipCase {
   rewards?: Reward[];
   packages?: SponsorPackage[];   // backward compat
   tiers?: RecognitionTier[];     // backward compat
+  support_paused?: boolean;
+  support_paused_reason?: string | null;
   // raw backend fields that need normalising
   vouched_by?: { org_name?: string | null; confirmed_at?: string | null } | null;
   financial_literacy?: { owner?: boolean; player?: boolean; guardian?: boolean } | null;
@@ -316,6 +320,10 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
 
   // auto-accept error
   const [autoAcceptError, setAutoAcceptError] = useState<string | null>(null);
+
+  // direct support modal
+  const [showSupportModal,  setShowSupportModal]  = useState(false);
+  const [supportRewardId,   setSupportRewardId]   = useState<string | null>(null);
 
   // withdraw intro (inline confirm + loading state)
   const [withdrawingId,     setWithdrawingId]     = useState<string | null>(null);
@@ -1411,70 +1419,46 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
             </div>
           )}
 
-          {/* Rewards — public: live cases; also shown in preview so owner sees the full picture */}
-          {(c.status === "live" || previewMode) && (c.rewards ?? []).length > 0 && (
+          {/* Rewards — public: live cases; clicking a reward pre-selects it in the SupportNow modal */}
+          {c.status === "live" && !isOwner && (c.rewards ?? []).length > 0 && !previewMode && (
+            <RewardsPanel
+              rewards={c.rewards!}
+              selectedId={supportRewardId}
+              onSelectReward={(id) => {
+                setSupportRewardId(id);
+                setShowSupportModal(true);
+              }}
+            />
+          )}
+
+          {/* Rewards — owner preview only (non-interactive display) */}
+          {(isOwner || previewMode) && (c.rewards ?? []).length > 0 && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               <h2 className="font-semibold text-gray-900 mb-1 text-sm">Rewards</h2>
-              <p className="text-xs text-gray-500 mb-3">Choose a reward to claim when you support this case. Every amount helps.</p>
-              <div className="space-y-3 mb-3">
+              <p className="text-xs text-gray-500 mb-3">These rewards will be shown to supporters on the live case page.</p>
+              <div className="space-y-2">
                 {c.rewards!.map((reward) => {
                   const remaining = reward.quantity_limit != null ? reward.quantity_limit - reward.claimed_count : null;
-                  const isSoldOut = remaining !== null && remaining <= 0;
                   return (
-                    <div key={reward.id} className={`border rounded-xl overflow-hidden ${isSoldOut ? 'opacity-50' : 'border-gray-100 bg-gray-50'}`}>
-                      <div className="flex items-start gap-3 px-3 py-2.5">
-                        {reward.photo_url && (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img src={reward.photo_url} alt={reward.title} className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />
+                    <div key={reward.id} className="border border-gray-100 bg-gray-50 rounded-xl px-3 py-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-gray-900">{reward.title}</p>
+                        {reward.amount_cents != null && (
+                          <span className="text-sm font-bold text-[#1a5c2a] shrink-0">
+                            ${(reward.amount_cents / 100).toFixed(0)}{reward.duration ? ` · ${reward.duration}` : ""}
+                          </span>
                         )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-semibold text-gray-900 leading-snug">{reward.title}</p>
-                            {reward.amount_cents != null && (
-                              <span className="text-sm font-bold text-[#1a5c2a] shrink-0">
-                                ${(reward.amount_cents / 100).toFixed(0)}{reward.duration ? ` · ${reward.duration}` : ''}
-                              </span>
-                            )}
-                          </div>
-                          {reward.description && (
-                            <p className="text-xs text-gray-500 mt-0.5">{reward.description}</p>
-                          )}
-                          <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                            {remaining !== null && (
-                              <span className={`text-xs font-medium ${remaining <= 0 ? 'text-red-600' : remaining <= 3 ? 'text-amber-700' : 'text-gray-500'}`}>
-                                {remaining <= 0 ? 'Sold out' : `${remaining} left`}
-                              </span>
-                            )}
-                            {reward.needs_address && (
-                              <span className="text-xs text-gray-400">Address required</span>
-                            )}
-                          </div>
-                        </div>
                       </div>
-                      {!isSoldOut && (
-                        <div className="border-t border-gray-100 px-3 py-2">
-                          {!user ? (
-                            <a
-                              href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
-                              className="text-xs font-semibold text-[#1a5c2a] hover:underline"
-                            >
-                              Log in to choose this reward
-                            </a>
-                          ) : canRequestIntro ? (
-                            <button
-                              onClick={() => { setSelectedPackageId(reward.id); setShowIntroModal(true); }}
-                              className="text-xs font-semibold text-[#1a5c2a] hover:underline"
-                            >
-                              Choose this reward
-                            </button>
-                          ) : null}
-                        </div>
+                      {reward.description && <p className="text-xs text-gray-500 mt-0.5">{reward.description}</p>}
+                      {remaining !== null && (
+                        <span className={`text-xs font-medium mt-1 block ${remaining <= 0 ? "text-red-600" : "text-gray-500"}`}>
+                          {remaining <= 0 ? "Sold out" : `${remaining} left`}
+                        </span>
                       )}
                     </div>
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-400">GRS does not collect or hold any money. Sponsors and the case owner agree support directly, paid to the supplier or provider.</p>
             </div>
           )}
 
@@ -1600,26 +1584,56 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
             </div>
           )}
 
-          {/* CTA card — non-owner sponsors on live cases; always hidden in preview */}
+          {/* CTA card — non-owner on live cases; always hidden in preview */}
           {!isOwner && c.status === "live" && !previewMode && (
-            <div className="bg-white rounded-2xl border border-gray-200 p-5">
-              {!user ? (
-                <Link
-                  href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
-                  className="block w-full text-center bg-[#1a5c2a] hover:bg-[#145222] text-white font-semibold text-sm py-3 rounded-xl transition-colors"
-                >
-                  Sign in to Ask to Connect
-                </Link>
-              ) : canRequestIntro ? (
+            <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
+
+              {/* support_paused warning */}
+              {c.support_paused && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs text-yellow-800">
+                  <span className="font-semibold">Direct support paused.</span>{" "}
+                  {c.support_paused_reason ?? "The case owner is awaiting proof of receipt. Check back soon."}
+                </div>
+              )}
+
+              {/* Primary: Support now */}
+              {!c.support_paused ? (
                 <button
-                  onClick={() => setShowIntroModal(true)}
+                  onClick={() => { setSupportRewardId(null); setShowSupportModal(true); }}
                   className="w-full bg-[#1a5c2a] hover:bg-[#145222] text-white font-semibold text-sm py-3 rounded-xl transition-colors"
                 >
-                  Ask to Connect
+                  Support now
                 </button>
-              ) : null}
-              <p className="text-xs text-gray-400 text-center mt-3">
-                Your interest is shared with the athlete. GRS facilitates the introduction.
+              ) : (
+                <button
+                  disabled
+                  className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed"
+                >
+                  Support paused
+                </button>
+              )}
+
+              {/* Secondary: Become a sponsor (intro flow) */}
+              {(canRequestIntro || !user) && (
+                !user ? (
+                  <Link
+                    href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
+                    className="block w-full text-center border border-[#1a5c2a] text-[#1a5c2a] hover:bg-[#f0fdf4] font-semibold text-sm py-2.5 rounded-xl transition-colors"
+                  >
+                    Become a sponsor
+                  </Link>
+                ) : (
+                  <button
+                    onClick={() => setShowIntroModal(true)}
+                    className="w-full border border-[#1a5c2a] text-[#1a5c2a] hover:bg-[#f0fdf4] font-semibold text-sm py-2.5 rounded-xl transition-colors"
+                  >
+                    Become a sponsor
+                  </button>
+                )
+              )}
+
+              <p className="text-xs text-gray-400 text-center">
+                Support now = direct payment to the athlete. Sponsor = formal partnership via GRS.
               </p>
             </div>
           )}
@@ -1986,25 +2000,34 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
         </div>
       )}
 
-      {/* Mobile sticky CTA — sponsors only, live case, non-owner, hidden in preview */}
-      {!isOwner && c.status === "live" && !previewMode && (canRequestIntro || !user) && (
+      {/* Mobile sticky CTA — live case, non-owner, hidden in preview */}
+      {!isOwner && c.status === "live" && !previewMode && (
         <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 z-40">
-          {!user ? (
-            <Link
-              href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
-              className="block w-full text-center bg-[#1a5c2a] text-white font-semibold text-sm py-3 rounded-xl"
-            >
-              Sign in to Ask to Connect
-            </Link>
+          {c.support_paused ? (
+            <button disabled className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed">
+              Support paused
+            </button>
           ) : (
             <button
-              onClick={() => setShowIntroModal(true)}
+              onClick={() => { setSupportRewardId(null); setShowSupportModal(true); }}
               className="w-full bg-[#1a5c2a] text-white font-semibold text-sm py-3 rounded-xl"
             >
-              Ask to Connect
+              Support now
             </button>
           )}
         </div>
+      )}
+
+      {/* Support Now Modal */}
+      {showSupportModal && caseData && (
+        <SupportNowModal
+          caseId={caseData.id}
+          caseTitle={caseData.title}
+          base={base}
+          rewards={caseData.rewards ?? []}
+          initialRewardId={supportRewardId}
+          onClose={() => setShowSupportModal(false)}
+        />
       )}
 
       {/* Intro Request Modal */}
