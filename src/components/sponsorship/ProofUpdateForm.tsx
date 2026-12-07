@@ -26,9 +26,12 @@ interface Props {
   token: string;
   needItems: NeedItem[];
   onProofAdded: (p: ProofUpdate) => void;
+  kind?: "update" | "proof";
+  title?: string;
+  subtitle?: string;
 }
 
-export default function ProofUpdateForm({ caseId, token, needItems, onProofAdded }: Props) {
+export default function ProofUpdateForm({ caseId, token, needItems, onProofAdded, kind = "update", title, subtitle }: Props) {
   const [body,          setBody]          = useState("");
   const [needItemId,    setNeedItemId]    = useState("");
   const [photoUrl1,     setPhotoUrl1]     = useState("");
@@ -61,6 +64,7 @@ export default function ProofUpdateForm({ caseId, token, needItems, onProofAdded
         },
         body: JSON.stringify({
           body: body.trim(),
+          kind,
           need_item_id: needItemId || undefined,
           photo_urls: photoUrls.length > 0 ? photoUrls : undefined,
         }),
@@ -91,9 +95,9 @@ export default function ProofUpdateForm({ caseId, token, needItems, onProofAdded
   return (
     <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
       <div>
-        <h2 className="font-semibold text-gray-900 text-sm">Post a Proof Update</h2>
+        <h2 className="font-semibold text-gray-900 text-sm">{title ?? "Post a Proof Update"}</h2>
         <p className="text-xs text-gray-500 mt-0.5">
-          Share evidence that items or support have been received.
+          {subtitle ?? "Share evidence that items or support have been received."}
         </p>
       </div>
 

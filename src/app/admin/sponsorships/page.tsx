@@ -61,8 +61,9 @@ interface AgreementsApiResponse {
   total: number;
 }
 
-type View = "cases" | "agreements";
+type View = "cases" | "agreements" | "contributions";
 type AgreementStatusFilter = "all" | "draft" | "confirmed";
+type ContribStatusFilter = "pending" | "verified" | "rejected" | "all";
 type ConfirmActionType = "reject" | "close" | "delete" | "restore";
 
 interface ConfirmAction {
@@ -147,6 +148,40 @@ export default function AdminSponsorshipsPage() {
   const [agrError, setAgrError]               = useState<string | null>(null);
   const [expandedId, setExpandedId]           = useState<string | null>(null);
 
+  // ── Contributions state ───────────────────────────────────────────────────
+  interface ContribRow {
+    id: string;
+    case_id: string;
+    type: string;
+    value_cents: number | null;
+    supporter_name: string | null;
+    source_name: string | null;
+    ecash_reference: string | null;
+    reward_id: string | null;
+    reward_title: string | null;
+    payee_confirmed: boolean | null;
+    screenshot_url: string | null;
+    verified_at: string | null;
+    rejected_at: string | null;
+    rejection_note: string | null;
+    created_at: string;
+    case_title: string;
+    reporter_name: string;
+  }
+  const [contribs, setContribs]               = useState<ContribRow[]>([]);
+  const [contribsLoading, setContribsLoading] = useState(false);
+  const [contribsLoaded, setContribsLoaded]   = useState(false);
+  const [contribsError, setContribsError]     = useState<string | null>(null);
+  const [contribStatusFilter, setContribStatusFilter] = useState<ContribStatusFilter>("pending");
+  const [contribPage, setContribPage]         = useState(1);
+  const [contribLastPage, setContribLastPage] = useState(1);
+  const [contribTotal, setContribTotal]       = useState(0);
+  const [contribPendingCount, setContribPendingCount] = useState<number | null>(null);
+  const [contribAction, setContribAction]     = useState<{ type: "verify" | "reject"; id: string } | null>(null);
+  const [contribRejectNote, setContribRejectNote] = useState("");
+  const [contribWorking, setContribWorking]   = useState(false);
+  const [screenshotWorking, setScreenshotWorking] = useState<string | null>(null);
+
   // ── Confirm modal state ───────────────────────────────────────────────────
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
 
@@ -195,6 +230,110 @@ export default function AdminSponsorshipsPage() {
       .catch(() => setAgrError("Failed to load agreements."))
       .finally(() => setAgrLoading(false));
   }, [view, agrStatusFilter, agrPage, token, base]);
+
+  // ── Contributions fetch (lazy — first switch to Contributions tab) ───────
+  useEffect(() => { setContribPage(1); }, [contribStatusFilter]);
+
+  useEffect(() => {
+    if (view !== "contributions") return;
+    if (!token) return;
+    setContribsLoading(true);
+    setContribsError(null);
+    const params = new URLSearchParams({ status: contribStatusFilter, page: String(contribPage) });
+    fetch(`${base}/admin/contributions?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((j) => {
+        setContribs(j.data ?? []);
+        setContribLastPage(j.last_page ?? 1);
+        setContribTotal(j.total ?? 0);
+        setContribsLoaded(true);
+      })
+      .catch(() => setContribsError("Failed to load contributions."))
+      .finally(() => setContribsLoading(false));
+  }, [view, contribStatusFilter, contribPage, token, base]);
+
+  // Fetch pending count on mount for the badge
+  useEffect(() => {
+    if (!token || contribPendingCount !== null) return;
+    fetch(`${base}/admin/contributions?status=pending&page=1`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.ok ? r.json() : null)
+      .then((j) => { if (j) setContribPendingCount(j.total ?? 0); })
+      .catch(() => {});
+  }, [token, contribPendingCount, base]);
+
+  const verifyContrib = async (contribId: string) => {
+    if (!token || contribWorking) return;
+    setContribWorking(true);
+    try {
+      const r = await fetch(`${base}/admin/contributions/${contribId}/verify`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setContribs((prev) => prev.map((c) => c.id === contribId ? { ...c, verified_at: new Date().toISOString() } : c));
+        setContribAction(null);
+        if (contribStatusFilter === "pending") setContribs((prev) => prev.filter((c) => c.id !== contribId));
+        setContribPendingCount((n) => n !== null && n > 0 ? n - 1 : 0);
+      } else {
+        setContribsError((j as { message?: string }).message ?? "Verify failed.");
+      }
+    } catch {
+      setContribsError("Network error.");
+    } finally {
+      setContribWorking(false);
+    }
+  };
+
+  const rejectContrib = async (contribId: string, note: string) => {
+    if (!token || contribWorking) return;
+    setContribWorking(true);
+    try {
+      const r = await fetch(`${base}/admin/contributions/${contribId}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ rejection_note: note }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        if (contribStatusFilter === "pending") setContribs((prev) => prev.filter((c) => c.id !== contribId));
+        else setContribs((prev) => prev.map((c) => c.id === contribId ? { ...c, rejected_at: new Date().toISOString(), rejection_note: note } : c));
+        setContribAction(null);
+        setContribRejectNote("");
+        setContribPendingCount((n) => n !== null && n > 0 ? n - 1 : 0);
+      } else {
+        setContribsError((j as { message?: string }).message ?? "Reject failed.");
+      }
+    } catch {
+      setContribsError("Network error.");
+    } finally {
+      setContribWorking(false);
+    }
+  };
+
+  const viewScreenshot = async (contribId: string) => {
+    if (screenshotWorking) return;
+    setScreenshotWorking(contribId);
+    try {
+      const r = await fetch(`${base}/admin/contributions/${contribId}/screenshot`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && (j as { url?: string }).url) {
+        window.open((j as { url: string }).url, "_blank");
+      } else {
+        setContribsError("Could not load screenshot.");
+      }
+    } catch {
+      setContribsError("Network error loading screenshot.");
+    } finally {
+      setScreenshotWorking(null);
+    }
+  };
 
   // ── Case status update ────────────────────────────────────────────────────
   const updateCaseStatus = async (caseId: string, newStatus: string) => {
@@ -289,7 +428,9 @@ export default function AdminSponsorshipsPage() {
           <p className="text-sm text-gray-500 mt-0.5">
             {view === "cases"
               ? `${casesTotal} case${casesTotal !== 1 ? "s" : ""} · ${caseStatusFilter.replace(/_/g, " ")}`
-              : `${agrTotal} agreement${agrTotal !== 1 ? "s" : ""}${agrStatusFilter !== "all" ? ` · ${agrStatusFilter}` : ""}`}
+              : view === "agreements"
+              ? `${agrTotal} agreement${agrTotal !== 1 ? "s" : ""}${agrStatusFilter !== "all" ? ` · ${agrStatusFilter}` : ""}`
+              : `${contribTotal} contribution${contribTotal !== 1 ? "s" : ""} · ${contribStatusFilter}`}
           </p>
         </div>
         <Link
@@ -302,7 +443,7 @@ export default function AdminSponsorshipsPage() {
 
       {/* View tabs */}
       <div className="flex gap-1 p-1 bg-gray-100 rounded-xl w-fit mb-6">
-        {(["cases", "agreements"] as View[]).map((v) => (
+        {(["cases", "agreements", "contributions"] as View[]).map((v) => (
           <button
             key={v}
             onClick={() => setView(v)}
@@ -316,6 +457,11 @@ export default function AdminSponsorshipsPage() {
             {v === "agreements" && agrLoaded && agrTotal > 0 && (
               <span className="ml-1.5 text-xs bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full font-semibold">
                 {agrTotal}
+              </span>
+            )}
+            {v === "contributions" && contribPendingCount !== null && contribPendingCount > 0 && (
+              <span className="ml-1.5 text-xs bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded-full font-semibold">
+                {contribPendingCount}
               </span>
             )}
           </button>
@@ -635,6 +781,148 @@ export default function AdminSponsorshipsPage() {
                   <button onClick={() => setAgrPage((p) => Math.max(1, p - 1))} disabled={agrPage === 1} className="px-4 py-1.5 rounded-lg border text-sm disabled:opacity-40 hover:bg-gray-50">Previous</button>
                   <span className="text-sm text-gray-600">Page {agrPage} of {agrLastPage}</span>
                   <button onClick={() => setAgrPage((p) => Math.min(agrLastPage, p + 1))} disabled={agrPage === agrLastPage} className="px-4 py-1.5 rounded-lg border text-sm disabled:opacity-40 hover:bg-gray-50">Next</button>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* ── CONTRIBUTIONS VIEW ─────────────────────────────────────────────── */}
+      {view === "contributions" && (
+        <>
+          <div className="flex gap-2 flex-wrap mb-5">
+            {(["pending", "verified", "rejected", "all"] as ContribStatusFilter[]).map((s) => (
+              <button
+                key={s}
+                onClick={() => setContribStatusFilter(s)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors capitalize ${
+                  contribStatusFilter === s
+                    ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
+                    : "bg-white text-gray-600 border-gray-300 hover:border-[#1a5c2a]"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+
+          {contribsError && (
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-4">{contribsError}</div>
+          )}
+
+          {contribsLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-14 bg-gray-100 rounded-xl animate-pulse" />
+              ))}
+            </div>
+          ) : contribs.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <p className="font-medium text-gray-500">No {contribStatusFilter !== "all" ? contribStatusFilter : ""} contributions</p>
+            </div>
+          ) : (
+            <>
+              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden divide-y divide-gray-100">
+                {contribs.map((row) => {
+                  const isPending  = !row.verified_at && !row.rejected_at;
+                  const isVerified = !!row.verified_at;
+                  const name   = row.supporter_name ? row.supporter_name.split(" ")[0] : (row.source_name ?? "—");
+                  const amount = row.value_cents ? `$${(row.value_cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : "—";
+                  return (
+                    <div key={row.id} className="px-4 py-3">
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs mb-1.5">
+                        <span className="font-semibold text-gray-900">{name}</span>
+                        <span className="text-gray-700 font-medium">{amount}</span>
+                        {row.reward_title && (
+                          <span className="text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full">{row.reward_title}</span>
+                        )}
+                        {row.ecash_reference && (
+                          <span className="text-gray-500 font-mono">Ref: {row.ecash_reference}</span>
+                        )}
+                        {row.payee_confirmed === true  && <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">Payee YES</span>}
+                        {row.payee_confirmed === false && <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">Payee NO</span>}
+                        {row.payee_confirmed === null  && <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">Waiting</span>}
+                        {isVerified && <span className="text-green-700 font-semibold">✓ Verified</span>}
+                        {row.rejected_at && <span className="text-red-700 font-semibold">✗ Rejected</span>}
+                        <span className="text-gray-400">{new Date(row.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+                      </div>
+                      <div className="text-xs text-gray-400 mb-2">
+                        <Link href={`/admin/sponsorships/${row.case_id}`} className="text-[#1a5c2a] hover:underline">{row.case_title}</Link>
+                      </div>
+                      {row.rejected_at && row.rejection_note && (
+                        <p className="text-xs text-red-600 italic mb-2">{row.rejection_note}</p>
+                      )}
+                      <div className="flex gap-2 flex-wrap">
+                        {row.screenshot_url?.startsWith("private:") && (
+                          <button
+                            onClick={() => viewScreenshot(row.id)}
+                            disabled={screenshotWorking === row.id}
+                            className="text-xs font-medium text-[#1a5c2a] border border-[#1a5c2a] rounded-lg px-2.5 py-1 hover:bg-[#1a5c2a]/5 disabled:opacity-60 transition-colors"
+                          >
+                            {screenshotWorking === row.id ? "Loading…" : "Screenshot ↗"}
+                          </button>
+                        )}
+                        {isPending && contribAction?.id !== row.id && (
+                          <>
+                            <button
+                              onClick={() => setContribAction({ type: "verify", id: row.id })}
+                              className="text-xs font-semibold text-white bg-green-600 hover:bg-green-700 rounded-lg px-3 py-1 transition-colors"
+                            >
+                              Verify
+                            </button>
+                            <button
+                              onClick={() => { setContribAction({ type: "reject", id: row.id }); setContribRejectNote(""); }}
+                              className="text-xs font-semibold text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 rounded-lg px-3 py-1 transition-colors"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        {contribAction?.id === row.id && contribAction.type === "verify" && (
+                          <div className="flex gap-2 items-center">
+                            <span className="text-xs text-gray-600">Confirm verify?</span>
+                            <button onClick={() => verifyContrib(row.id)} disabled={contribWorking}
+                              className="text-xs font-semibold text-white bg-green-600 rounded-lg px-3 py-1 disabled:opacity-60">
+                              {contribWorking ? "…" : "Yes, verify"}
+                            </button>
+                            <button onClick={() => setContribAction(null)} className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>
+                          </div>
+                        )}
+                        {contribAction?.id === row.id && contribAction.type === "reject" && (
+                          <div className="w-full mt-1 space-y-2">
+                            <textarea
+                              value={contribRejectNote}
+                              onChange={(e) => setContribRejectNote(e.target.value)}
+                              rows={2}
+                              maxLength={1000}
+                              placeholder="Reason for rejection (required, min 5 chars)…"
+                              className="w-full border border-red-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-red-300 bg-white"
+                            />
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => rejectContrib(row.id, contribRejectNote)}
+                                disabled={contribWorking || contribRejectNote.trim().length < 5}
+                                className="text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg px-3 py-1.5 disabled:opacity-50 transition-colors"
+                              >
+                                {contribWorking ? "Rejecting…" : "Confirm rejection"}
+                              </button>
+                              <button onClick={() => { setContribAction(null); setContribRejectNote(""); }}
+                                className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {contribLastPage > 1 && (
+                <div className="flex justify-center items-center gap-3 mt-6">
+                  <button onClick={() => setContribPage((p) => Math.max(1, p - 1))} disabled={contribPage === 1} className="px-4 py-1.5 rounded-lg border text-sm disabled:opacity-40 hover:bg-gray-50">Previous</button>
+                  <span className="text-sm text-gray-600">Page {contribPage} of {contribLastPage}</span>
+                  <button onClick={() => setContribPage((p) => Math.min(contribLastPage, p + 1))} disabled={contribPage === contribLastPage} className="px-4 py-1.5 rounded-lg border text-sm disabled:opacity-40 hover:bg-gray-50">Next</button>
                 </div>
               )}
             </>

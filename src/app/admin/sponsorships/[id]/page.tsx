@@ -47,6 +47,9 @@ interface CaseDetail {
   // Change request
   change_request?: { reasons: string[]; note: string | null; requested_by: string; requested_at: string } | null;
   resubmitted_at?: string | null;
+  // Direct support
+  support_paused?: boolean;
+  support_paused_reason?: string | null;
 }
 
 interface AdminReport {
@@ -146,6 +149,142 @@ export default function AdminCaseDetailPage() {
   const [reportMsg,        setReportMsg]         = useState<string | null>(null);
   const [showPrivateDetail,setShowPrivateDetail] = useState(false);
   const [resolveNote,      setResolveNote]       = useState("");
+
+  // Clear proof pause
+  const [confirmClearPause, setConfirmClearPause] = useState(false);
+  const [clearPauseWorking, setClearPauseWorking] = useState(false);
+
+  const clearProofPause = async () => {
+    if (!token || clearPauseWorking) return;
+    setClearPauseWorking(true);
+    setActionMsg(null);
+    setActionError(null);
+    try {
+      const r = await fetch(`${base}/admin/sponsorships/${id}/clear-proof-pause`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setCaseData((prev) => prev ? { ...prev, support_paused: false, support_paused_reason: null } : prev);
+        setActionMsg("Support pause cleared — direct support is now open again.");
+      } else {
+        setActionError((j as { message?: string }).message ?? "Could not clear pause.");
+      }
+    } catch {
+      setActionError("Network error.");
+    } finally {
+      setClearPauseWorking(false);
+      setConfirmClearPause(false);
+    }
+  };
+
+  // Contributions panel
+  interface ContribRow {
+    id: string;
+    type: string;
+    value_cents: number | null;
+    supporter_name: string | null;
+    source_name: string | null;
+    ecash_reference: string | null;
+    reward_id: string | null;
+    reward_title: string | null;
+    payee_confirmed: boolean | null;
+    screenshot_url: string | null;
+    verified_at: string | null;
+    rejected_at: string | null;
+    rejection_note: string | null;
+    created_at: string;
+    case_title?: string;
+    reporter_name?: string;
+  }
+  const [contribs, setContribs]           = useState<ContribRow[]>([]);
+  const [contribsLoading, setContribsLoading] = useState(false);
+  const [contribsLoaded, setContribsLoaded]   = useState(false);
+  const [contribsError, setContribsError]     = useState<string | null>(null);
+  const [contribAction, setContribAction]     = useState<{ type: "verify" | "reject"; id: string } | null>(null);
+  const [contribRejectNote, setContribRejectNote] = useState("");
+  const [contribWorking, setContribWorking]   = useState(false);
+  const [screenshotWorking, setScreenshotWorking] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token || !id || contribsLoaded) return;
+    setContribsLoaded(true);
+    setContribsLoading(true);
+    fetch(`${base}/admin/contributions?case_id=${id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((j) => setContribs(j.data ?? []))
+      .catch(() => setContribsError("Could not load contributions."))
+      .finally(() => setContribsLoading(false));
+  }, [token, id, contribsLoaded, base]);
+
+  const verifyContrib = async (contribId: string) => {
+    if (!token || contribWorking) return;
+    setContribWorking(true);
+    try {
+      const r = await fetch(`${base}/admin/contributions/${contribId}/verify`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setContribs((prev) => prev.map((c) => c.id === contribId ? { ...c, verified_at: (j.data as ContribRow)?.verified_at ?? new Date().toISOString() } : c));
+        setContribAction(null);
+      } else {
+        setContribsError((j as { message?: string }).message ?? "Verify failed.");
+      }
+    } catch {
+      setContribsError("Network error.");
+    } finally {
+      setContribWorking(false);
+    }
+  };
+
+  const rejectContrib = async (contribId: string, note: string) => {
+    if (!token || contribWorking) return;
+    setContribWorking(true);
+    try {
+      const r = await fetch(`${base}/admin/contributions/${contribId}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ rejection_note: note }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setContribs((prev) => prev.map((c) => c.id === contribId ? { ...c, rejected_at: (j.data as ContribRow)?.rejected_at ?? new Date().toISOString(), rejection_note: note } : c));
+        setContribAction(null);
+        setContribRejectNote("");
+      } else {
+        setContribsError((j as { message?: string }).message ?? "Reject failed.");
+      }
+    } catch {
+      setContribsError("Network error.");
+    } finally {
+      setContribWorking(false);
+    }
+  };
+
+  const viewScreenshot = async (contribId: string) => {
+    if (screenshotWorking) return;
+    setScreenshotWorking(contribId);
+    try {
+      const r = await fetch(`${base}/admin/contributions/${contribId}/screenshot`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && (j as { url?: string }).url) {
+        window.open((j as { url: string }).url, "_blank");
+      } else {
+        setContribsError("Could not load screenshot.");
+      }
+    } catch {
+      setContribsError("Network error loading screenshot.");
+    } finally {
+      setScreenshotWorking(null);
+    }
+  };
 
   // Payee details
   interface PayeeDetails {
@@ -850,6 +989,15 @@ export default function AdminCaseDetailPage() {
               ✓ GRS Verified{c.grs_verified_via_call ? " (call)" : ""}
             </span>
           )}
+          {c.support_paused && (
+            <button
+              onClick={() => setConfirmClearPause(true)}
+              disabled={clearPauseWorking}
+              className="bg-orange-50 text-orange-700 border border-orange-200 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-orange-100 transition-colors disabled:opacity-60"
+            >
+              Clear proof pause
+            </button>
+          )}
           <Link
             href={`/admin/introductions?case=${c.id}`}
             className="ml-auto text-xs text-[#1a5c2a] hover:underline self-center"
@@ -1493,6 +1641,158 @@ export default function AdminCaseDetailPage() {
             Payee details not yet submitted by owner.
           </div>
         )
+      )}
+
+      {/* ── CONTRIBUTIONS PANEL ──────────────────────────────────────────── */}
+      {(c.status === "live" || c.status === "building") && (
+        <div className="bg-white border border-gray-200 rounded-2xl px-5 py-4 mb-5">
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              Direct Support Contributions
+            </h2>
+            {c.support_paused && (
+              <span className="text-xs font-semibold bg-orange-100 text-orange-800 border border-orange-200 px-2 py-0.5 rounded-full">
+                Support paused
+              </span>
+            )}
+          </div>
+
+          {contribsError && (
+            <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">
+              {contribsError}
+            </div>
+          )}
+
+          {contribsLoading ? (
+            <p className="text-xs text-gray-400">Loading…</p>
+          ) : contribs.filter((r) => r.type === "direct_support").length === 0 ? (
+            <p className="text-xs text-gray-400 italic">No direct support contributions yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {contribs.filter((r) => r.type === "direct_support").map((row) => {
+                const isPending  = !row.verified_at && !row.rejected_at;
+                const isVerified = !!row.verified_at;
+                const isRejected = !!row.rejected_at;
+                const name = row.supporter_name ? row.supporter_name.split(" ")[0] : "—";
+                const amount = row.value_cents ? `$${(row.value_cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : "—";
+                const payeeBadge = row.payee_confirmed === true
+                  ? <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">Payee YES</span>
+                  : row.payee_confirmed === false
+                  ? <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">Payee NO</span>
+                  : <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">Waiting</span>;
+                return (
+                  <div key={row.id} className={`rounded-xl border px-4 py-3 ${
+                    isVerified ? "border-green-200 bg-green-50" :
+                    isRejected ? "border-red-100 bg-red-50" :
+                                 "border-gray-200 bg-white"
+                  }`}>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs mb-2">
+                      <span className="font-semibold text-gray-900">{name}</span>
+                      <span className="text-gray-700 font-medium">{amount}</span>
+                      {row.reward_title && <span className="text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full">{row.reward_title}</span>}
+                      {row.ecash_reference && <span className="text-gray-500 font-mono">Ref: {row.ecash_reference}</span>}
+                      {payeeBadge}
+                      {isVerified && <span className="text-green-700 font-semibold">✓ Verified</span>}
+                      {isRejected && <span className="text-red-700 font-semibold">✗ Rejected</span>}
+                      <span className="text-gray-400">{new Date(row.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+                    </div>
+                    {isRejected && row.rejection_note && (
+                      <p className="text-xs text-red-600 italic mb-2">{row.rejection_note}</p>
+                    )}
+                    <div className="flex gap-2 flex-wrap">
+                      {row.screenshot_url?.startsWith("private:") && (
+                        <button
+                          onClick={() => viewScreenshot(row.id)}
+                          disabled={screenshotWorking === row.id}
+                          className="text-xs font-medium text-[#1a5c2a] border border-[#1a5c2a] rounded-lg px-2.5 py-1 hover:bg-[#1a5c2a]/5 disabled:opacity-60 transition-colors"
+                        >
+                          {screenshotWorking === row.id ? "Loading…" : "Screenshot ↗"}
+                        </button>
+                      )}
+                      {isPending && contribAction?.id !== row.id && (
+                        <>
+                          <button
+                            onClick={() => setContribAction({ type: "verify", id: row.id })}
+                            className="text-xs font-semibold text-white bg-green-600 hover:bg-green-700 rounded-lg px-3 py-1 transition-colors"
+                          >
+                            Verify
+                          </button>
+                          <button
+                            onClick={() => { setContribAction({ type: "reject", id: row.id }); setContribRejectNote(""); }}
+                            className="text-xs font-semibold text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 rounded-lg px-3 py-1 transition-colors"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {contribAction?.id === row.id && contribAction.type === "verify" && (
+                        <div className="flex gap-2 items-center">
+                          <span className="text-xs text-gray-600">Confirm verify?</span>
+                          <button onClick={() => verifyContrib(row.id)} disabled={contribWorking}
+                            className="text-xs font-semibold text-white bg-green-600 rounded-lg px-3 py-1 disabled:opacity-60">
+                            {contribWorking ? "…" : "Yes, verify"}
+                          </button>
+                          <button onClick={() => setContribAction(null)} className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>
+                        </div>
+                      )}
+                      {contribAction?.id === row.id && contribAction.type === "reject" && (
+                        <div className="w-full mt-1 space-y-2">
+                          <textarea
+                            value={contribRejectNote}
+                            onChange={(e) => setContribRejectNote(e.target.value)}
+                            rows={2}
+                            maxLength={1000}
+                            placeholder="Reason for rejection (required, min 5 chars)…"
+                            className="w-full border border-red-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-red-300 bg-white"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => rejectContrib(row.id, contribRejectNote)}
+                              disabled={contribWorking || contribRejectNote.trim().length < 5}
+                              className="text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg px-3 py-1.5 disabled:opacity-50 transition-colors"
+                            >
+                              {contribWorking ? "Rejecting…" : "Confirm rejection"}
+                            </button>
+                            <button onClick={() => { setContribAction(null); setContribRejectNote(""); }}
+                              className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── CONFIRM MODAL (Clear proof pause) ───────────────────────────── */}
+      {confirmClearPause && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-2">Clear proof pause?</h2>
+            <p className="text-sm text-gray-600 mb-6">
+              This will re-enable direct support submissions for <strong>&ldquo;{c.title}&rdquo;</strong>.
+              Only do this after confirming with the payee that receipt is acknowledged.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setConfirmClearPause(false)}
+                className="px-4 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={clearProofPause}
+                disabled={clearPauseWorking}
+                className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-60 transition-colors"
+              >
+                {clearPauseWorking ? "Clearing…" : "Yes, clear pause"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── CONFIRM MODAL (Move to review) ───────────────────────────────── */}

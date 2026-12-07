@@ -53,6 +53,8 @@ interface CaseData {
   owner_passport_url?: string | null;
   change_request?: { reasons: string[]; note: string | null } | null;
   resubmitted_at?: string | null;
+  support_paused?: boolean;
+  support_paused_reason?: string | null;
 }
 
 interface DraftReport {
@@ -1192,6 +1194,32 @@ export default function OwnerCaseDetailPage() {
                 {updatePosting ? "Posting…" : updatePosted ? "Posted!" : "Post Update"}
               </button>
             </div>
+          </div>
+        )}
+
+        {/* 9b — Support paused banner + proof form (owner action required) */}
+        {isLive && caseData.support_paused && token && isOwnerOrAdmin && (
+          <div className="rounded-2xl border border-orange-300 bg-orange-50 p-5 space-y-4">
+            <div>
+              <p className="text-sm font-semibold text-orange-900">Direct support is paused</p>
+              <p className="text-xs text-orange-700 mt-0.5">
+                {caseData.support_paused_reason ?? "GRS has paused new direct support while awaiting confirmation from the payee."}
+              </p>
+              <p className="text-xs text-orange-600 mt-2">
+                Ask the payee to reply to the GRS WhatsApp confirmation message, then post proof of receipt below. Once verified, support will resume.
+              </p>
+            </div>
+            <ProofUpdateForm
+              caseId={caseData.id}
+              token={token}
+              needItems={[]}
+              kind="proof"
+              title="Post proof of receipt"
+              subtitle="Upload a photo showing the support was received. This will clear the pause once GRS reviews."
+              onProofAdded={() => {
+                setCaseData((prev) => prev ? { ...prev, support_paused: false, support_paused_reason: null } : prev);
+              }}
+            />
           </div>
         )}
 
