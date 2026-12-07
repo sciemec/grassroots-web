@@ -186,6 +186,7 @@ export default function AdminCaseDetailPage() {
     value_cents: number | null;
     supporter_name: string | null;
     supporter_phone: string | null;
+    supporter_message: string | null;
     source_name: string | null;
     ecash_reference: string | null;
     reward_id: string | null;
@@ -1700,6 +1701,9 @@ export default function AdminCaseDetailPage() {
                     </div>
                     {isRejected && row.rejection_note && (
                       <p className="text-xs text-red-600 italic mb-2">{row.rejection_note}</p>
+                    )}
+                    {row.supporter_message && (
+                      <p className="text-xs text-gray-600 italic mb-2">&ldquo;{row.supporter_message}&rdquo;</p>
                     )}
                     <div className="flex gap-2 flex-wrap">
                       {row.screenshot_url?.startsWith("private:") && (

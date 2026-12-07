@@ -30,6 +30,7 @@ interface DirectContrib {
   value_cents: number | null;
   supporter_name: string | null;
   supporter_phone: string | null;
+  supporter_message: string | null;
   ecash_reference: string | null;
   reward_id: string | null;
   payee_confirmed: boolean | null;
@@ -1304,6 +1305,9 @@ export default function OwnerCaseDetailPage() {
                     </div>
                     {isRejected && c.rejection_note && (
                       <p className="text-xs text-red-600 italic mt-1">{c.rejection_note}</p>
+                    )}
+                    {c.supporter_message && (
+                      <p className="text-xs text-gray-600 italic mt-1">&ldquo;{c.supporter_message}&rdquo;</p>
                     )}
                     {c.screenshot_url?.startsWith("private:") && (
                       <button

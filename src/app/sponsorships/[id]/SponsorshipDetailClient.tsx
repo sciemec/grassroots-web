@@ -322,8 +322,9 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
   const [autoAcceptError, setAutoAcceptError] = useState<string | null>(null);
 
   // direct support modal
-  const [showSupportModal,  setShowSupportModal]  = useState(false);
-  const [supportRewardId,   setSupportRewardId]   = useState<string | null>(null);
+  const [showSupportModal,       setShowSupportModal]       = useState(false);
+  const [supportRewardId,        setSupportRewardId]        = useState<string | null>(null);
+  const [supportRewardAmtCents,  setSupportRewardAmtCents]  = useState<number | null>(null);
 
   // withdraw intro (inline confirm + loading state)
   const [withdrawingId,     setWithdrawingId]     = useState<string | null>(null);
@@ -1432,7 +1433,9 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
               rewards={c.rewards!}
               selectedId={supportRewardId}
               onSelectReward={(id) => {
+                const rw = (c.rewards ?? []).find((r) => r.id === id);
                 setSupportRewardId(id);
+                setSupportRewardAmtCents(rw?.amount_cents ?? null);
                 setShowSupportModal(true);
               }}
             />
@@ -1606,7 +1609,7 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
               {/* Primary: Support now */}
               {!c.support_paused ? (
                 <button
-                  onClick={() => { setSupportRewardId(null); setShowSupportModal(true); }}
+                  onClick={() => { setSupportRewardId(null); setSupportRewardAmtCents(null); setShowSupportModal(true); }}
                   className="w-full bg-[#1a5c2a] hover:bg-[#145222] text-white font-semibold text-sm py-3 rounded-xl transition-colors"
                 >
                   Support now
@@ -2016,7 +2019,7 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
             </button>
           ) : (
             <button
-              onClick={() => { setSupportRewardId(null); setShowSupportModal(true); }}
+              onClick={() => { setSupportRewardId(null); setSupportRewardAmtCents(null); setShowSupportModal(true); }}
               className="w-full bg-[#1a5c2a] text-white font-semibold text-sm py-3 rounded-xl"
             >
               Support now
@@ -2033,7 +2036,8 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
           base={base}
           rewards={caseData.rewards ?? []}
           initialRewardId={supportRewardId}
-          onClose={() => setShowSupportModal(false)}
+          initialAmountCents={supportRewardAmtCents}
+          onClose={() => { setShowSupportModal(false); setSupportRewardAmtCents(null); }}
         />
       )}
 

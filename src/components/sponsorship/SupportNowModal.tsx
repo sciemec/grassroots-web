@@ -39,6 +39,7 @@ interface Props {
   base: string;
   rewards?: Reward[];
   initialRewardId?: string | null;
+  initialAmountCents?: number | null;
   onClose: () => void;
 }
 
@@ -46,14 +47,17 @@ function fmt(cents: number) {
   return "USD " + (cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
-export default function SupportNowModal({ caseId, caseTitle, base, rewards = [], initialRewardId = null, onClose }: Props) {
+export default function SupportNowModal({ caseId, caseTitle, base, rewards = [], initialRewardId = null, initialAmountCents = null, onClose }: Props) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   // Step 1 fields
   const [selectedRewardId, setSelectedRewardId] = useState<string | null>(initialRewardId);
-  const [amount,           setAmount]           = useState("");
+  const [amount,           setAmount]           = useState(
+    initialAmountCents ? String(initialAmountCents / 100) : ""
+  );
   const [name,             setName]             = useState("");
   const [phone,            setPhone]            = useState("");
+  const [message,          setMessage]          = useState("");
   const [showPublicly,     setShowPublicly]      = useState(false);
   const [step1Error,       setStep1Error]        = useState<string | null>(null);
   const [revealLoading,    setRevealLoading]     = useState(false);
@@ -117,6 +121,7 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
       form.append("phone",        phone.trim());
       form.append("amount_cents", String(amountCents));
       form.append("show_publicly", showPublicly ? "1" : "0");
+      if (message.trim()) form.append("supporter_message", message.trim());
       if (ecashRef.trim()) form.append("ecash_reference", ecashRef.trim());
       if (selectedRewardId) form.append("reward_id", selectedRewardId);
       if (screenshot) form.append("screenshot", screenshot);
@@ -262,6 +267,23 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
                   className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#1a5c2a]"
                 />
                 <p className="text-[11px] text-gray-400 mt-1">Used to send you a confirmation. Never shared publicly.</p>
+              </div>
+
+              {/* Optional message */}
+              <div>
+                <label className="text-xs font-semibold text-gray-700 block mb-1">
+                  Note to the athlete <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <textarea
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value.slice(0, 300))}
+                  placeholder="Words of encouragement…"
+                  rows={2}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#1a5c2a] resize-none"
+                />
+                {message.length > 250 && (
+                  <p className="text-[11px] text-gray-400 text-right mt-0.5">{message.length}/300</p>
+                )}
               </div>
 
               {/* Show publicly toggle */}

@@ -50,6 +50,7 @@ interface ContribRow {
   // direct_support fields
   supporter_name: string | null;
   supporter_phone: string | null;
+  supporter_message: string | null;
   payee_confirmed: boolean | null;
   ecash_reference: string | null;
   screenshot_url: string | null;
@@ -264,6 +265,9 @@ export default function AdminContributionsPage() {
                   )}
                   {row.ecash_reference && (
                     <div><span className="font-medium text-gray-500">Ref: </span><span className="text-gray-900 font-mono">{row.ecash_reference}</span></div>
+                  )}
+                  {row.supporter_message && (
+                    <div><span className="font-medium text-gray-500">Message: </span><span className="text-gray-900 italic">&ldquo;{row.supporter_message}&rdquo;</span></div>
                   )}
                   {row.reward_title && (
                     <div><span className="font-medium text-gray-500">Reward: </span><span className="text-purple-700">{row.reward_title}</span></div>
