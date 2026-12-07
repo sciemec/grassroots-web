@@ -63,6 +63,7 @@ interface AdminReport {
 
 const STATUS_COLORS: Record<string, string> = {
   live:               "bg-green-100 text-green-800",
+  building:           "bg-yellow-100 text-yellow-800",
   in_review:          "bg-amber-100 text-amber-800",
   pending_vouch:      "bg-purple-100 text-purple-800",
   draft:              "bg-gray-100 text-gray-700",
@@ -97,6 +98,13 @@ export default function AdminCaseDetailPage() {
   const [overrideReason, setOverrideReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason,   setRejectReason]   = useState("");
+
+  // Building / verify-live
+  const [buildingWorking,    setBuildingWorking]    = useState(false);
+  const [buildingError,      setBuildingError]      = useState<string | null>(null);
+  const [verifyLiveWorking,  setVerifyLiveWorking]  = useState(false);
+  const [verifyLiveError,    setVerifyLiveError]    = useState<string | null>(null);
+  const [confirmBuildingOpen, setConfirmBuildingOpen] = useState(false);
 
   // Confirm modal for Close / Re-open
   const [confirmStatus, setConfirmStatus] = useState<"closed" | "in_review" | null>(null);
@@ -403,6 +411,60 @@ export default function AdminCaseDetailPage() {
     }
   };
 
+  const publishAsBuilding = async () => {
+    if (!caseData || buildingWorking) return;
+    setBuildingWorking(true);
+    setBuildingError(null);
+    setActionMsg(null);
+    setActionError(null);
+    try {
+      const res = await fetch(`${base}/admin/sponsorships/${caseData.id}/publish-building`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await res.json();
+      if (!res.ok) {
+        setBuildingError(j.message ?? "Could not publish as Building.");
+        return;
+      }
+      setCaseData((prev) => prev ? { ...prev, status: "building" } : prev);
+      setActionMsg("Case is now publicly visible with Building status.");
+      setConfirmBuildingOpen(false);
+    } catch {
+      setBuildingError("Network error — could not reach the server.");
+    } finally {
+      setBuildingWorking(false);
+    }
+  };
+
+  const verifyLive = async () => {
+    if (!caseData || verifyLiveWorking) return;
+    setVerifyLiveWorking(true);
+    setVerifyLiveError(null);
+    setActionMsg(null);
+    setActionError(null);
+    try {
+      const body: Record<string, string> = {};
+      if (overrideReason.trim().length >= 10) body.override_reason = overrideReason.trim();
+      const res = await fetch(`${base}/admin/sponsorships/${caseData.id}/verify-live`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const j = await res.json();
+      if (!res.ok) {
+        setVerifyLiveError(j.message ?? "Could not verify as Live.");
+        return;
+      }
+      setCaseData((prev) => prev ? { ...prev, status: "live" } : prev);
+      setActionMsg("Case is now fully Live.");
+    } catch {
+      setVerifyLiveError("Network error — could not reach the server.");
+    } finally {
+      setVerifyLiveWorking(false);
+    }
+  };
+
   const sendRequestChanges = async () => {
     if (!caseData || changesSaving) return;
     setChangesSaving(true);
@@ -505,10 +567,12 @@ export default function AdminCaseDetailPage() {
 
   const c = caseData;
   const isArchived = !!c.is_archived;
-  const canApprove         = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
-  const canReject          = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
-  const canRequestChanges  = !isArchived && ["draft", "pending_vouch", "in_review", "changes_requested"].includes(c.status);
-  const canClose   = !isArchived && c.status === "live";
+  const canApprove            = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
+  const canPublishAsBuilding  = !isArchived && ["draft", "in_review", "pending_vouch"].includes(c.status);
+  const canVerifyLive         = !isArchived && c.status === "building";
+  const canReject             = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
+  const canRequestChanges     = !isArchived && ["draft", "pending_vouch", "in_review", "changes_requested"].includes(c.status);
+  const canClose   = !isArchived && (c.status === "live" || c.status === "building");
   const canReopen  = !isArchived && (c.status === "closed" || c.status === "rejected");
   const canArchive       = !isArchived && c.status === "draft";
   const canMoveToReview  = !isArchived && c.status === "draft";
@@ -530,7 +594,7 @@ export default function AdminCaseDetailPage() {
           >
             Preview ↗
           </Link>
-          {!isArchived && c.status === "live" && (
+          {!isArchived && (c.status === "live" || c.status === "building") && (
             <Link
               href={`/sponsorships/${c.public_code ?? c.id}`}
               target="_blank"
@@ -629,6 +693,46 @@ export default function AdminCaseDetailPage() {
         </div>
       )}
 
+      {/* Building / verify-live error banners */}
+      {buildingError && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-4 py-3 text-sm mb-4">
+          <div className="font-semibold mb-0.5">Cannot publish as Building</div>
+          <div>{buildingError}</div>
+        </div>
+      )}
+      {verifyLiveError && (
+        <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm mb-4">
+          <div className="font-semibold mb-0.5">Cannot verify as Live</div>
+          <div>{verifyLiveError}</div>
+        </div>
+      )}
+
+      {/* Confirm Building modal */}
+      {confirmBuildingOpen && (
+        <div className="bg-yellow-50 border border-yellow-300 rounded-2xl px-5 py-4 mb-5">
+          <h3 className="text-sm font-semibold text-yellow-900 mb-1">Publish as Building?</h3>
+          <p className="text-xs text-yellow-800 mb-3">
+            The case will appear publicly with a yellow &ldquo;Building&rdquo; badge. Support buttons
+            will be disabled for visitors. Full gates (vouch, payee, FL) are not required yet.
+          </p>
+          <div className="flex gap-2">
+            <button
+              onClick={publishAsBuilding}
+              disabled={buildingWorking}
+              className="bg-yellow-500 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-yellow-600 disabled:opacity-60 transition-colors"
+            >
+              {buildingWorking ? "Publishing…" : "Yes, publish as Building"}
+            </button>
+            <button
+              onClick={() => setConfirmBuildingOpen(false)}
+              className="text-sm text-gray-600 px-4 py-2 rounded-xl hover:bg-gray-100 transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Admin actions — hidden for archived cases */}
       {!isArchived && (
         <div className="flex gap-2 flex-wrap mb-6">
@@ -639,6 +743,24 @@ export default function AdminCaseDetailPage() {
               className="bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-green-700 transition-colors disabled:opacity-60"
             >
               {updating ? "Checking…" : "Approve → Live"}
+            </button>
+          )}
+          {canPublishAsBuilding && !confirmBuildingOpen && (
+            <button
+              onClick={() => { setBuildingError(null); setConfirmBuildingOpen(true); }}
+              disabled={buildingWorking}
+              className="bg-yellow-100 text-yellow-800 border border-yellow-300 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-yellow-200 transition-colors disabled:opacity-60"
+            >
+              Publish as Building
+            </button>
+          )}
+          {canVerifyLive && (
+            <button
+              onClick={verifyLive}
+              disabled={verifyLiveWorking}
+              className="bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-green-700 transition-colors disabled:opacity-60"
+            >
+              {verifyLiveWorking ? "Verifying…" : "Verify → Live"}
             </button>
           )}
           {canReject && !showRejectForm && (

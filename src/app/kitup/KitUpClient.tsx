@@ -34,6 +34,7 @@ interface CaseSummary {
   title: string;
   sport: string;
   category: string;
+  status?: string;
   story_short: string | null;
   cover_image_url: string | null;
   trust_level?: string | null;
@@ -89,9 +90,9 @@ export default function KitUpClient() {
       .catch(() => {});
   }, []);
 
-  // Fetch live cases — featured_kitup sorted first by the API
+  // Fetch live + building cases — featured_kitup sorted first, live before building by the API
   useEffect(() => {
-    fetch(`${BASE}/sponsorships?status=live&per_page=50`)
+    fetch(`${BASE}/sponsorships?per_page=50`)
       .then((r) => r.json())
       .then((j) => {
         const _r = j?.data?.data ?? j?.data;
@@ -414,6 +415,11 @@ export default function KitUpClient() {
                     {c.is_featured_kitup && (
                       <div className="absolute top-2 left-2 bg-[#c8962a] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                         Featured
+                      </div>
+                    )}
+                    {c.status === "building" && (
+                      <div className="absolute top-2 right-2 bg-yellow-400 text-yellow-900 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        Building
                       </div>
                     )}
                     <div className="absolute bottom-2 right-2">

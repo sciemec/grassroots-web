@@ -74,14 +74,15 @@ interface ConfirmAction {
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const CASE_STATUSES = ["in_review", "pending_vouch", "changes_requested", "live", "draft", "funded", "closed", "rejected", "archived"];
+const CASE_STATUSES = ["in_review", "pending_vouch", "changes_requested", "building", "live", "draft", "funded", "closed", "rejected", "archived"];
 
 const CASE_STATUS_COLORS: Record<string, string> = {
-  live:          "bg-green-100 text-green-800",
-  in_review:     "bg-amber-100 text-amber-800",
-  pending_vouch: "bg-purple-100 text-purple-800",
-  draft:         "bg-gray-100 text-gray-700",
-  funded:        "bg-blue-100 text-blue-800",
+  live:               "bg-green-100 text-green-800",
+  building:           "bg-yellow-100 text-yellow-800",
+  in_review:          "bg-amber-100 text-amber-800",
+  pending_vouch:      "bg-purple-100 text-purple-800",
+  draft:              "bg-gray-100 text-gray-700",
+  funded:             "bg-blue-100 text-blue-800",
   closed:             "bg-gray-100 text-gray-500",
   rejected:           "bg-red-100 text-red-700",
   changes_requested:  "bg-orange-100 text-orange-800",
@@ -90,6 +91,7 @@ const CASE_STATUS_COLORS: Record<string, string> = {
 interface CaseCounts {
   in_review: number;
   pending_vouch: number;
+  building?: number;
   live: number;
   draft: number;
   funded: number;

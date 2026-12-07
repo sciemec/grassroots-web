@@ -229,9 +229,10 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
   draft:         { label: "Draft",         color: "#6b7280", bg: "#f3f4f6", step: 0 },
   pending_vouch: { label: "Pending Vouch", color: "#7c3aed", bg: "#ede9fe", step: 1 },
   in_review:     { label: "Under Review",  color: "#d97706", bg: "#fef3c7", step: 2 },
-  live:          { label: "Active",        color: "#16a34a", bg: "#dcfce7", step: 3 },
-  funded:        { label: "Funded",        color: "#0369a1", bg: "#dbeafe", step: 4 },
-  closed:        { label: "Closed",        color: "#6b7280", bg: "#f3f4f6", step: 5 },
+  building:      { label: "Building",      color: "#b45309", bg: "#fef3c7", step: 3 },
+  live:          { label: "Active",        color: "#16a34a", bg: "#dcfce7", step: 4 },
+  funded:        { label: "Funded",        color: "#0369a1", bg: "#dbeafe", step: 5 },
+  closed:        { label: "Closed",        color: "#6b7280", bg: "#f3f4f6", step: 6 },
 };
 
 const JOURNEY_STEPS = ["Draft", "Vouch", "Review", "Live"];
@@ -882,12 +883,22 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
       <div className="max-w-5xl mx-auto px-4 py-6 flex flex-col lg:flex-row gap-5 items-start">
 
         {/* ══ LEFT COLUMN ═══════════════════════════════════════════════════ */}
-        <div className={`flex-1 min-w-0 space-y-5 ${!isOwner && c.status === "live" && (canRequestIntro || !user) ? "pb-20 lg:pb-0" : ""}`}>
+        <div className={`flex-1 min-w-0 space-y-5 ${!isOwner && (c.status === "live" || c.status === "building") && !previewMode && (canRequestIntro || !user || c.status === "building") ? "pb-20 lg:pb-0" : ""}`}>
 
           {/* Case submitted success banner */}
           {submitted && (
             <div className="bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 text-sm font-medium">
               Your case has been submitted! Our team will review it and you&apos;ll be notified when it goes live.
+            </div>
+          )}
+
+          {/* Building status banner — shown to all visitors */}
+          {c.status === "building" && (
+            <div className="bg-yellow-50 border border-yellow-300 rounded-xl px-4 py-3 text-sm">
+              <span className="font-semibold text-yellow-900">Building case — not yet verified.</span>
+              <span className="text-yellow-800 ml-1">
+                This case is publicly visible while completing verification. Support opens once fully verified.
+              </span>
             </div>
           )}
 
@@ -1574,6 +1585,21 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
             </div>
           </div>
 
+          {/* CTA card — building cases: disabled state with explanation */}
+          {!isOwner && c.status === "building" && !previewMode && (
+            <div className="bg-white rounded-2xl border border-yellow-200 p-5">
+              <button
+                disabled
+                className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed"
+              >
+                Support opens once verified
+              </button>
+              <p className="text-xs text-yellow-700 text-center mt-3">
+                This case is building towards full verification. Check back soon.
+              </p>
+            </div>
+          )}
+
           {/* CTA card — non-owner sponsors on live cases; always hidden in preview */}
           {!isOwner && c.status === "live" && !previewMode && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
@@ -1950,6 +1976,15 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
         </div>
         {/* ══ END RIGHT COLUMN ══════════════════════════════════════════════ */}
       </div>
+
+      {/* Mobile sticky CTA — building case: disabled */}
+      {!isOwner && c.status === "building" && !previewMode && (
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-yellow-200 px-4 py-3 z-40">
+          <button disabled className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed">
+            Support opens once verified
+          </button>
+        </div>
+      )}
 
       {/* Mobile sticky CTA — sponsors only, live case, non-owner, hidden in preview */}
       {!isOwner && c.status === "live" && !previewMode && (canRequestIntro || !user) && (

@@ -16,6 +16,7 @@ interface Campaign {
   title: string;
   beneficiary_name: string;
   category: string;
+  status?: string;
   target_cents: number;
   raised_cents: number;
   donor_count: number;
@@ -150,6 +151,11 @@ export default function CampaignStrip() {
                     >
                       {label}
                     </span>
+                    {c.status === "building" && (
+                      <span className="flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-800">
+                        Building
+                      </span>
+                    )}
                     {c.vouched_by && (
                       <span className="ml-auto flex items-center gap-1 text-[10px] font-semibold" style={{ color: GRS_GREEN }}>
                         <ShieldCheck size={11} /> Vouched

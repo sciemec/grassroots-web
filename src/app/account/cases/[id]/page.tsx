@@ -30,7 +30,7 @@ interface CaseData {
   title: string;
   sport: string;
   category: string;
-  status: "draft" | "pending_vouch" | "in_review" | "live" | "paused" | "closed" | "rejected" | "funded" | "changes_requested";
+  status: "draft" | "pending_vouch" | "in_review" | "building" | "live" | "paused" | "closed" | "rejected" | "funded" | "changes_requested";
   story_short: string | null;
   story: string | null;
   cover_image_url: string | null;
@@ -76,24 +76,26 @@ interface PromisedSupporter {
 // ── Status helpers ─────────────────────────────────────────────────────────────
 
 const STATUS_LABEL: Record<string, string> = {
-  draft:         "Draft",
-  pending_vouch: "Pending Vouch",
-  in_review:     "Under Review",
-  live:          "Live",
-  paused:        "Paused",
-  closed:        "Closed",
+  draft:              "Draft",
+  pending_vouch:      "Pending Vouch",
+  in_review:          "Under Review",
+  building:           "Building",
+  live:               "Live",
+  paused:             "Paused",
+  closed:             "Closed",
   rejected:           "Not Approved",
   funded:             "Funded",
   changes_requested:  "Changes Requested",
 };
 
 const STATUS_COLOUR: Record<string, string> = {
-  draft:         "bg-gray-100 text-gray-700",
-  pending_vouch: "bg-amber-100 text-amber-800",
-  in_review:     "bg-blue-100 text-blue-800",
-  live:          "bg-green-100 text-green-800",
-  paused:        "bg-orange-100 text-orange-800",
-  closed:        "bg-gray-100 text-gray-700",
+  draft:              "bg-gray-100 text-gray-700",
+  pending_vouch:      "bg-amber-100 text-amber-800",
+  in_review:          "bg-blue-100 text-blue-800",
+  building:           "bg-yellow-100 text-yellow-800",
+  live:               "bg-green-100 text-green-800",
+  paused:             "bg-orange-100 text-orange-800",
+  closed:             "bg-gray-100 text-gray-700",
   rejected:           "bg-red-100 text-red-700",
   funded:             "bg-purple-100 text-purple-800",
   changes_requested:  "bg-orange-100 text-orange-800",
@@ -102,14 +104,14 @@ const STATUS_COLOUR: Record<string, string> = {
 // ── Progress tracker ───────────────────────────────────────────────────────────
 
 function ProgressTracker({ status, vouched }: { status: CaseData["status"]; vouched: boolean }) {
-  const PAST_VOUCH  = ["in_review", "changes_requested", "live", "paused", "closed", "funded", "rejected"];
-  const PAST_REVIEW = ["live", "paused", "closed", "funded", "rejected"];
+  const PAST_VOUCH  = ["in_review", "changes_requested", "building", "live", "paused", "closed", "funded", "rejected"];
+  const PAST_REVIEW = ["building", "live", "paused", "closed", "funded", "rejected"];
 
   const steps = [
     { label: "Draft",      done: true,                                    active: status === "draft" },
     { label: "Vouch",      done: vouched || PAST_VOUCH.includes(status),  active: status === "pending_vouch" },
     { label: "GRS Review", done: PAST_REVIEW.includes(status),            active: status === "in_review" || status === "changes_requested" },
-    { label: "Live",       done: status === "live" || status === "funded", active: false },
+    { label: "Live",       done: status === "live" || status === "funded", active: status === "building" },
   ];
 
   return (
@@ -295,6 +297,50 @@ function NextStepCard({
           className="hidden"
           aria-hidden
         />
+      </div>
+    );
+  }
+
+  if (status === "building") {
+    const hasVouch = vouches.some((v) => v.status === "confirmed");
+    const remaining = [
+      !hasVouch     && { label: "Get a confirmed vouch or GRS verification",  href: `#vouch` },
+      !caseData.fl_passed && { label: "Complete the Financial Literacy module", href: `/account` },
+    ].filter(Boolean) as { label: string; href: string }[];
+
+    return (
+      <div className="rounded-2xl border border-yellow-300 bg-yellow-50 p-5">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-yellow-700">Your case is visible!</p>
+        <p className="mb-1 text-sm font-semibold text-gray-900">
+          Your case is publicly visible. Complete these steps to unlock sponsor connections:
+        </p>
+        {remaining.length > 0 ? (
+          <ul className="mb-3 space-y-2 mt-2">
+            {remaining.map((item) => (
+              <li key={item.label} className="flex items-center justify-between gap-3">
+                <span className="text-xs text-gray-800">⬜ {item.label}</span>
+                <Link
+                  href={item.href}
+                  className="shrink-0 rounded-lg bg-yellow-600 px-3 py-1 text-xs font-semibold text-white hover:bg-yellow-700 transition-colors"
+                >
+                  Complete →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mb-3 text-xs text-green-700">All steps complete — awaiting GRS verification!</p>
+        )}
+        <div className="flex flex-wrap gap-2 mt-1">
+          {public_code && (
+            <Link
+              href={`/sponsorships/${public_code}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1a5c2a] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#145222]"
+            >
+              <Eye size={14} /> View public page
+            </Link>
+          )}
+        </div>
       </div>
     );
   }
