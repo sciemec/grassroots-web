@@ -420,18 +420,18 @@ export default function AdminCaseDetailPage() {
     try {
       const res = await fetch(`${base}/admin/sponsorships/${caseData.id}/publish-building`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       });
-      const j = await res.json();
+      const j = await res.json().catch(() => ({})) as { message?: string; data?: unknown };
       if (!res.ok) {
-        setBuildingError(j.message ?? "Could not publish as Building.");
+        setBuildingError(j.message ?? `Server error (${res.status}) — check logs.`);
         return;
       }
       setCaseData((prev) => prev ? { ...prev, status: "building" } : prev);
       setActionMsg("Case is now publicly visible with Building status.");
       setConfirmBuildingOpen(false);
-    } catch {
-      setBuildingError("Network error — could not reach the server.");
+    } catch (err) {
+      setBuildingError(err instanceof Error ? err.message : "Network error — could not reach the server.");
     } finally {
       setBuildingWorking(false);
     }
