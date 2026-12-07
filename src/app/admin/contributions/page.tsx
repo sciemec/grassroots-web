@@ -47,6 +47,13 @@ interface ContribRow {
   verified_by_admin: string | null;
   verified_at: string | null;
   created_at: string;
+  // direct_support fields
+  supporter_name: string | null;
+  supporter_phone: string | null;
+  payee_confirmed: boolean | null;
+  ecash_reference: string | null;
+  screenshot_url: string | null;
+  reward_title: string | null;
 }
 
 interface PageMeta {
@@ -245,6 +252,30 @@ export default function AdminContributionsPage() {
                   </div>
                 )}
               </div>
+
+              {/* Direct support details */}
+              {row.type === "direct_support" && (
+                <div className="mb-3 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-xs space-y-1">
+                  {row.supporter_name && (
+                    <div><span className="font-medium text-gray-500">Supporter: </span><span className="text-gray-900">{row.supporter_name}</span></div>
+                  )}
+                  {row.supporter_phone && (
+                    <div><span className="font-medium text-gray-500">Phone: </span><span className="text-gray-900 font-mono">{row.supporter_phone}</span></div>
+                  )}
+                  {row.ecash_reference && (
+                    <div><span className="font-medium text-gray-500">Ref: </span><span className="text-gray-900 font-mono">{row.ecash_reference}</span></div>
+                  )}
+                  {row.reward_title && (
+                    <div><span className="font-medium text-gray-500">Reward: </span><span className="text-purple-700">{row.reward_title}</span></div>
+                  )}
+                  <div>
+                    <span className="font-medium text-gray-500">Payee: </span>
+                    {row.payee_confirmed === true  && <span className="text-green-700 font-medium">Confirmed ✓</span>}
+                    {row.payee_confirmed === false && <span className="text-red-600 font-medium">Disputed ✗</span>}
+                    {row.payee_confirmed === null  && <span className="text-gray-400">Waiting</span>}
+                  </div>
+                </div>
+              )}
 
               {/* Evidence link */}
               {row.evidence_url && (

@@ -185,6 +185,7 @@ export default function AdminCaseDetailPage() {
     type: string;
     value_cents: number | null;
     supporter_name: string | null;
+    supporter_phone: string | null;
     source_name: string | null;
     ecash_reference: string | null;
     reward_id: string | null;
@@ -1689,6 +1690,7 @@ export default function AdminCaseDetailPage() {
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs mb-2">
                       <span className="font-semibold text-gray-900">{name}</span>
                       <span className="text-gray-700 font-medium">{amount}</span>
+                      {row.supporter_phone && <span className="text-gray-600 font-mono">{row.supporter_phone}</span>}
                       {row.reward_title && <span className="text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full">{row.reward_title}</span>}
                       {row.ecash_reference && <span className="text-gray-500 font-mono">Ref: {row.ecash_reference}</span>}
                       {payeeBadge}

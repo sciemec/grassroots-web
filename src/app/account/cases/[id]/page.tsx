@@ -24,6 +24,22 @@ interface VouchRecord {
   voucher?: { id: string; name: string } | null;
 }
 
+interface DirectContrib {
+  id: string;
+  type: string;
+  value_cents: number | null;
+  supporter_name: string | null;
+  supporter_phone: string | null;
+  ecash_reference: string | null;
+  reward_id: string | null;
+  payee_confirmed: boolean | null;
+  screenshot_url: string | null;
+  verified_at: string | null;
+  rejected_at: string | null;
+  rejection_note: string | null;
+  created_at: string;
+}
+
 interface CaseData {
   id: string;
   public_code?: string | null;
@@ -584,6 +600,20 @@ export default function OwnerCaseDetailPage() {
     }
   };
 
+  const viewContribScreenshot = async (contribId: string) => {
+    if (!caseData || screenshotWorking) return;
+    setScreenshotWorking(contribId);
+    try {
+      const r = await fetch(`${BASE}/sponsorships/${caseData.id}/contributions/${contribId}/screenshot`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.url) window.open(j.url, "_blank");
+    } finally {
+      setScreenshotWorking(null);
+    }
+  };
+
   const grantTeamConsent = async () => {
     if (!caseData || teamConsentSaving || !teamConsentChecked) return;
     setTeamConsentSaving(true);
@@ -634,6 +664,11 @@ export default function OwnerCaseDetailPage() {
   const [showMediaForm,   setShowMediaForm]   = useState(false);
   const [mediaReqCopied,  setMediaReqCopied]  = useState(false);
 
+  // Direct-support contributions (owner view — phone shown only on verified rows)
+  const [directContribs,       setDirectContribs]       = useState<DirectContrib[]>([]);
+  const [directContribsLoaded, setDirectContribsLoaded] = useState(false);
+  const [screenshotWorking,    setScreenshotWorking]    = useState<string | null>(null);
+
   // ── Load case ────────────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -677,6 +712,20 @@ export default function OwnerCaseDetailPage() {
       .then((r) => { if (r.data?.data) setLocalSupporters(r.data.data); })
       .catch(() => {})
       .finally(() => setSuppLoading(false));
+
+  // Load direct-support contributions (owner view)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caseData?.id]);
+
+  useEffect(() => {
+    if (!caseData || directContribsLoaded) return;
+    setDirectContribsLoaded(true);
+    api.get<{ data: DirectContrib[] }>(`/sponsorships/${caseData.id}/contributions/all`)
+      .then((r) => {
+        const direct = (r.data?.data ?? []).filter((c) => c.type === "direct_support");
+        setDirectContribs(direct);
+      })
+      .catch(() => {});
   }, [caseData?.id]);
 
   // Load draft report
@@ -1220,6 +1269,55 @@ export default function OwnerCaseDetailPage() {
                 setCaseData((prev) => prev ? { ...prev, support_paused: false, support_paused_reason: null } : prev);
               }}
             />
+          </div>
+        )}
+
+        {/* 9c — Direct supporters list (owner/admin — phone visible only on verified rows) */}
+        {isOwnerOrAdmin && directContribs.length > 0 && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <h2 className="text-sm font-semibold text-gray-900 mb-3">Direct Supporters</h2>
+            <div className="space-y-3">
+              {directContribs.map((c) => {
+                const isVerified = !!c.verified_at;
+                const isRejected = !!c.rejected_at;
+                const amount = c.value_cents ? `$${(c.value_cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : "—";
+                return (
+                  <div key={c.id} className={`rounded-xl border px-4 py-3 ${
+                    isVerified ? "border-green-200 bg-green-50" :
+                    isRejected ? "border-red-100 bg-red-50" :
+                                 "border-gray-100 bg-gray-50"
+                  }`}>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                      <span className="font-semibold text-gray-900">{c.supporter_name ?? "—"}</span>
+                      <span className="font-medium text-gray-700">{amount}</span>
+                      {c.ecash_reference && <span className="font-mono text-gray-500">Ref: {c.ecash_reference}</span>}
+                      {isVerified && c.supporter_phone && (
+                        <span className="font-mono text-[#1a5c2a]">{c.supporter_phone}</span>
+                      )}
+                      {c.payee_confirmed === true  && <span className="bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">Payee YES</span>}
+                      {c.payee_confirmed === false && <span className="bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">Payee NO</span>}
+                      {c.payee_confirmed === null  && <span className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">Waiting</span>}
+                      {isVerified  && <span className="text-green-700 font-semibold">✓ Verified</span>}
+                      {isRejected  && <span className="text-red-700 font-semibold">✗ Rejected</span>}
+                      {!isVerified && !isRejected && <span className="text-amber-600">Pending</span>}
+                      <span className="text-gray-400">{new Date(c.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+                    </div>
+                    {isRejected && c.rejection_note && (
+                      <p className="text-xs text-red-600 italic mt-1">{c.rejection_note}</p>
+                    )}
+                    {c.screenshot_url?.startsWith("private:") && (
+                      <button
+                        onClick={() => viewContribScreenshot(c.id)}
+                        disabled={screenshotWorking === c.id}
+                        className="mt-2 text-xs font-medium text-[#1a5c2a] border border-[#1a5c2a] rounded-lg px-2.5 py-1 hover:bg-[#1a5c2a]/5 disabled:opacity-60 transition-colors"
+                      >
+                        {screenshotWorking === c.id ? "Loading…" : "Screenshot ↗"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
