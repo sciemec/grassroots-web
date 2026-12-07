@@ -176,7 +176,8 @@ function NewSponsorshipWizardInner() {
   const [payeeQuoteError,      setPayeeQuoteError]      = useState<string | null>(null);
 
   // Step 4 — Media
-  const [hasCover, setHasCover] = useState(false);
+  const [hasCover,    setHasCover]    = useState(false);
+  const [publicCode,  setPublicCode]  = useState<string | null>(null);
 
   // ── Resume & autosave ─────────────────────────────────────────────────────
   const resumeId = searchParamsHook?.get('case') ?? null;
@@ -193,6 +194,8 @@ function NewSponsorshipWizardInner() {
   const [draftSaveError,  setDraftSaveError]  = useState<string | null>(null);
   const [resumeError,    setResumeError]    = useState<string | null>(null);
   const [resumeRetryKey, setResumeRetryKey] = useState(0);
+  // draftPrompt: when latest-draft finds an existing draft, ask the user before resuming
+  const [draftPrompt, setDraftPrompt] = useState<{ id: string; title: string } | null>(null);
   // Fallback: when useSearchParams() returns null on first render (Next.js 14 SSR pass),
   // latest-draft sets this so the resume effect can fire even if router.replace is a no-op.
   const [pendingResumeId, setPendingResumeId] = useState<string | null>(null);
@@ -298,6 +301,7 @@ function NewSponsorshipWizardInner() {
         }
         setCaseStatus(d.status);
         setDraftId(d.id);
+        if (d.public_code) setPublicCode(d.public_code);
         setTitle(d.title ?? "");
         setSport(d.sport ?? "");
         setCategory(d.category ?? "");
@@ -426,9 +430,8 @@ function NewSponsorshipWizardInner() {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const draft = (r.data as any)?.data;
         if (draft) {
-          setResumeLoading(true); // show loading before resume effect fires
-          router.replace(`/sponsorships/new?case=${draft.id}`);
-          setPendingResumeId(draft.id); // ensures resume fires even if replace is a no-op
+          // Show "continue draft?" prompt instead of silently redirecting (prevents duplicate drafts)
+          setDraftPrompt({ id: draft.id, title: draft.title ?? '' });
         }
       })
       .catch(() => { clearTimeout(tid); /* silent — user stays on blank form */ });
@@ -1210,6 +1213,34 @@ function NewSponsorshipWizardInner() {
             </div>
           )}
 
+          {/* Draft-prompt — ask before resuming so users don't create duplicates */}
+          {draftPrompt && !effectiveResumeId && (
+            <div className="mb-5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-2">
+              <p className="text-sm font-semibold text-amber-900">You have an unfinished case</p>
+              <p className="text-xs text-amber-700 truncate">&ldquo;{draftPrompt.title || 'Untitled draft'}&rdquo;</p>
+              <div className="flex gap-2">
+                <button type="button"
+                  onClick={() => {
+                    setDraftPrompt(null);
+                    setResumeLoading(true);
+                    router.replace(`/sponsorships/new?case=${draftPrompt.id}`);
+                    setPendingResumeId(draftPrompt.id);
+                  }}
+                  className="flex-1 text-xs font-semibold text-white bg-[#1a5c2a] rounded-lg px-3 py-2 hover:bg-[#154a22] transition-colors">
+                  Continue draft
+                </button>
+                <button type="button"
+                  onClick={() => {
+                    setDraftPrompt(null);
+                    router.replace('/sponsorships/new?new=1');
+                  }}
+                  className="flex-1 text-xs font-semibold text-gray-700 border border-gray-300 bg-white rounded-lg px-3 py-2 hover:bg-gray-50 transition-colors">
+                  Start new
+                </button>
+              </div>
+            </div>
+          )}
+
           <StepBar step={step} total={TOTAL_STEPS} />
 
           {/* Autosave indicator */}
@@ -1533,8 +1564,11 @@ function NewSponsorshipWizardInner() {
               {/* Story */}
               <div>
                 <label className="text-xs font-medium text-gray-700 block mb-1">The full story <span className="text-red-500">*</span></label>
+                <div className="bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 mb-2 text-xs text-blue-800">
+                  <strong>Answer 3 questions:</strong> Who are you? Where do you play? What&apos;s your dream?
+                </div>
                 <textarea value={story} onChange={(e) => setStory(e.target.value)} maxLength={3000} rows={7}
-                  placeholder="Tell the athlete's story in detail — who they are, what they need, and why a sponsor should connect."
+                  placeholder="e.g. My name is Tawanda, I play for Mufakose FC in Harare. My dream is to represent Zimbabwe Under-20..."
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
                 <div className="flex justify-between mt-0.5">
                   <FieldError msg={fieldErrors.story} />
@@ -1614,8 +1648,28 @@ function NewSponsorshipWizardInner() {
 
                 {needDeleteError && <p className="text-xs text-red-600">{needDeleteError}</p>}
 
+                {/* Quick-pick chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  <p className="w-full text-xs text-gray-500 mb-0.5">Quick add:</p>
+                  {[
+                    { item: 'Football boots', qty: 1, usd: 35 },
+                    { item: 'Full kit set',   qty: 1, usd: 25 },
+                    { item: 'Trial fee',      qty: 1, usd: 20 },
+                    { item: 'Transport',      qty: 1, usd: 15 },
+                  ].map((chip) => (
+                    <button key={chip.item} type="button"
+                      onClick={() => setNeedItems((p) => [...p, {
+                        tempId: `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+                        item: chip.item, qty: chip.qty, unit_cost_cents: chip.usd * 100,
+                      }])}
+                      className="text-xs border border-[#1a5c2a]/30 text-[#1a5c2a] bg-[#f0fdf4] rounded-full px-2.5 py-0.5 hover:bg-[#1a5c2a]/10 transition-colors">
+                      {chip.item} ${chip.usd}
+                    </button>
+                  ))}
+                </div>
+
                 {/* Add row — stacked on mobile: item full-width, then qty + cost + button */}
-                <p className="text-xs text-gray-400">Add one item per row.</p>
+                <p className="text-xs text-gray-400">Or add a custom item per row.</p>
                 <div className="flex flex-col gap-2">
                   <input type="text" value={newNeedItem} onChange={(e) => setNewNeedItem(e.target.value)} placeholder="e.g. Football boots" maxLength={200}
                     className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
@@ -1898,6 +1952,7 @@ function NewSponsorshipWizardInner() {
               <MediaManager
                 caseId={draftId}
                 token={token}
+                publicCode={publicCode ?? undefined}
                 onCoverChange={setHasCover}
               />
             </div>

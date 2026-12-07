@@ -46,11 +46,13 @@ interface Props {
   caseId: string;
   token: string | null;
   isTeam?: boolean;
+  /** Case public_code (e.g. "ABC12345"). When set, a WhatsApp fallback button is shown. */
+  publicCode?: string;
   /** Called whenever the cover status changes (true = at least one item is_cover). */
   onCoverChange?: (hasCover: boolean) => void;
 }
 
-export default function MediaManager({ caseId, token, isTeam = false, onCoverChange }: Props) {
+export default function MediaManager({ caseId, token, isTeam = false, publicCode, onCoverChange }: Props) {
   const [items,         setItems]         = useState<MediaItem[]>([]);
   const [loading,       setLoading]       = useState(true);
   const [addMode,       setAddMode]       = useState<"photo" | "video" | "arena" | "youtube" | null>(null);
@@ -222,15 +224,35 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
           },
         },
       );
-    } catch {
-      notify("Upload failed — tap to retry.", true);
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Network error";
+      const sizeMB = (file.size / 1024 / 1024).toFixed(1);
+      notify(`Upload failed (${sizeMB} MB, ${file.type}) — tap to retry.`, true);
       setPhotoRetryMsg(null);
       setSaving(false);
+      // Fire-and-forget server log so we can diagnose real-device failures
+      fetch(`${BASE}/sponsorships/${caseId}/media/upload-error`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ file_size_bytes: file.size, file_type: file.type, error_message: errMsg }),
+      }).catch(() => {});
       return;
     }
     setPhotoRetryMsg(null);
 
     const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const sizeMB = (compressed.size / 1024 / 1024).toFixed(1);
+      notify((j as { message?: string }).message ?? `Upload failed (${sizeMB} MB, ${file.type}).`, true);
+      // Log server-side rejections (422 HEIC, 503 GD missing, etc.)
+      fetch(`${BASE}/sponsorships/${caseId}/media/upload-error`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ file_size_bytes: file.size, file_type: file.type, error_message: `HTTP ${r.status}: ${(j as { message?: string }).message ?? ""}` }),
+      }).catch(() => {});
+      setSaving(false);
+      return;
+    }
     if (r.ok && j.data) {
       let newItem = j.data;
       if (noCoverYet) {
@@ -247,8 +269,6 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
       setAddMode(null);
       setPhotoCaption("");
       notify(noCoverYet ? "Photo added and set as cover." : "Photo added.");
-    } else {
-      notify((j as { message?: string }).message ?? "Upload failed.", true);
     }
     setSaving(false);
   };
@@ -769,6 +789,24 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
         <p className="text-xs text-gray-400 mt-2">Gallery is full (max {MAX_ITEMS} items).</p>
       )}
 
+      {/* WhatsApp fallback — shown when publicCode is available */}
+      {publicCode && (
+        <div className="mt-3 border border-gray-100 rounded-xl px-4 py-3 bg-gray-50 space-y-1">
+          <p className="text-xs font-medium text-gray-600">Can&apos;t upload here? Send directly on WhatsApp:</p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "263713825479"}?text=${encodeURIComponent(`ADD MEDIA ${publicCode}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-white bg-[#25D366] hover:bg-[#1ebe5d] rounded-lg px-3 py-1.5 transition-colors"
+            >
+              <Upload size={12} /> Send photos on WhatsApp
+            </a>
+          </div>
+          <p className="text-xs text-gray-400">Reply <strong>ADD MEDIA {publicCode}</strong> in WhatsApp then send your photos.</p>
+        </div>
+      )}
+
       {/* ── Add mode panels ──────────────────────────────────────────────── */}
 
       {addMode === "photo" && (
@@ -788,7 +826,7 @@ export default function MediaManager({ caseId, token, isTeam = false, onCoverCha
           <input
             ref={fileRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
