@@ -61,6 +61,13 @@ interface AdminReport {
   private_detail?: Record<string, unknown> | null;
 }
 
+const PAYEE_LABELS: Record<string, string> = {
+  send_money_directly: "Send money directly to a named account",
+  items_direct:        "Items delivered directly to the athlete / team",
+  pay_supplier:        "Pay a named shop or supplier on the athlete's behalf",
+  pay_institution:     "Pay the school or academy directly",
+};
+
 const STATUS_COLORS: Record<string, string> = {
   live:               "bg-green-100 text-green-800",
   building:           "bg-yellow-100 text-yellow-800",
@@ -1411,7 +1418,7 @@ export default function AdminCaseDetailPage() {
       {c.suggested_payee && (
         <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm text-gray-700 mb-5">
           <span className="font-semibold text-gray-500 text-xs uppercase tracking-wide block mb-1">Suggested payee / support</span>
-          {c.suggested_payee}
+          {PAYEE_LABELS[c.suggested_payee!] ?? c.suggested_payee}
         </div>
       )}
 

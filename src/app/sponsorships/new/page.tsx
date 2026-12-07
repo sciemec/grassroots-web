@@ -245,8 +245,9 @@ function NewSponsorshipWizardInner() {
   const [selectedSquadMemberId,  setSelectedSquadMemberId]  = useState<string | null>(null);
 
   // Team case extra fields — used when ?for=team
-  const [beneficiaryName,  setBeneficiaryName]  = useState("");
-  const [coachDeclaration, setCoachDeclaration] = useState(false);
+  const [beneficiaryName,       setBeneficiaryName]       = useState("");
+  const [coachDeclaration,      setCoachDeclaration]      = useState(false);
+  const [teamGuardianConsent,   setTeamGuardianConsent]   = useState(false);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -472,11 +473,14 @@ function NewSponsorshipWizardInner() {
         deadline_at:     deadline      || null,
       });
       Object.assign(body, { is_minor_beneficiary: isMinor });
-      if (isMinor) Object.assign(body, {
+      if (isMinor && beneficiaryType === 'player') Object.assign(body, {
         guardian_name:         guardianName.trim()         || null,
         guardian_relationship: guardianRelationship.trim() || null,
         guardian_whatsapp:     guardianWhatsapp.trim()     || null,
       });
+      if (MINOR_GROUPS.has(ageGroup) && beneficiaryType !== 'player') {
+        Object.assign(body, { team_guardian_consent: teamGuardianConsent });
+      }
       try {
         await api.patch(`/sponsorships/${draftId}`, body);
         setSaveStatus("saved");
@@ -587,7 +591,8 @@ function NewSponsorshipWizardInner() {
     }
     if (step === 2) {
       if (!ageGroup) return false;
-      if (isMinor && (!guardianName.trim() || !guardianWhatsapp.trim())) return false;
+      if (isMinor && beneficiaryType === 'player' && (!guardianName.trim() || !guardianWhatsapp.trim())) return false;
+      if (MINOR_GROUPS.has(ageGroup) && beneficiaryType !== 'player' && !teamGuardianConsent) return false;
       return true;
     }
     if (step === 3) {
@@ -948,10 +953,13 @@ function NewSponsorshipWizardInner() {
 
     if (step === 2) {
       const body: Record<string, unknown> = { age_group: ageGroup, province: province.trim() || null, story_short: storyShort.trim() || null, is_minor_beneficiary: isMinor };
-      if (isMinor) {
+      if (isMinor && beneficiaryType === 'player') {
         body.guardian_name         = guardianName.trim() || null;
         body.guardian_relationship = guardianRelationship.trim() || null;
         body.guardian_whatsapp     = guardianWhatsapp.trim() || null;
+      }
+      if (MINOR_GROUPS.has(ageGroup) && beneficiaryType !== 'player') {
+        body.team_guardian_consent = teamGuardianConsent;
       }
       const ok = await patchDraft(id, body);
       if (!ok) return;
@@ -1102,11 +1110,14 @@ function NewSponsorshipWizardInner() {
       story_short: storyShort.trim() || null,
     });
     body.is_minor_beneficiary = isMinor;
-    if (isMinor) Object.assign(body, {
+    if (isMinor && beneficiaryType === 'player') Object.assign(body, {
       guardian_name:         guardianName.trim()         || null,
       guardian_relationship: guardianRelationship.trim() || null,
       guardian_whatsapp:     guardianWhatsapp.trim()     || null,
     });
+    if (MINOR_GROUPS.has(ageGroup) && beneficiaryType !== 'player') {
+      body.team_guardian_consent = teamGuardianConsent;
+    }
     if (step >= 3) Object.assign(body, {
       story:           story.trim(),
       suggested_payee: (supportMethod && supportMethod !== "add_later") ? supportMethod : null,
@@ -1467,7 +1478,7 @@ function NewSponsorshipWizardInner() {
                 </div>
               </div>
 
-              {isMinor && (
+              {isMinor && beneficiaryType === 'player' && (
                 <div className="border border-amber-200 bg-amber-50 rounded-xl p-4 space-y-3">
                   <p className="text-xs font-semibold text-amber-800">Guardian Details Required</p>
                   <p className="text-xs text-amber-700">GRS requires a guardian&apos;s consent for athletes under 18. Their details are kept private.</p>
@@ -1490,6 +1501,25 @@ function NewSponsorshipWizardInner() {
                     <p className="text-xs text-gray-400 mt-0.5">GRS will contact the guardian to confirm consent before the case goes live.</p>
                     <FieldError msg={fieldErrors.guardian_whatsapp} />
                   </div>
+                </div>
+              )}
+
+              {MINOR_GROUPS.has(ageGroup) && beneficiaryType !== 'player' && (
+                <div className="border border-amber-200 bg-amber-50 rounded-xl p-4">
+                  <p className="text-xs font-semibold text-amber-800 mb-2">Parental / Guardian Consent Required</p>
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={teamGuardianConsent}
+                      onChange={(e) => setTeamGuardianConsent(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+                    />
+                    <span className="text-xs text-gray-700">
+                      I confirm that parents/guardians of players in this team have agreed to their
+                      children appearing in photos and videos on this case.{" "}
+                      <span className="text-red-500">*</span>
+                    </span>
+                  </label>
                 </div>
               )}
             </div>

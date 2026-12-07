@@ -45,6 +45,7 @@ const MISSING_LABEL: Record<string, string> = {
   guardian_consent:        "⏳ Awaiting parent consent",
   consent_pending:         "📱 Consent code sent",
   consent_phone_mismatch:  "⚠️ Consent: check phone",
+  team_guardian_consent:   "☑️ Parents/guardian media consent needed",
   coach_declaration:       "☑️ Coach declaration needed",
   team_letter:             "📄 Upload club letter",
   letter_pending:          "🔍 Letter under review",

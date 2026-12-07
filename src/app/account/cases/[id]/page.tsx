@@ -48,6 +48,7 @@ interface CaseData {
   age_group: string | null;
   auto_accept_introductions: boolean;
   beneficiary_type?: string | null;
+  team_guardian_consent_at?: string | null;
   gains?: { badges: string[] };
   owner_passport_url?: string | null;
   change_request?: { reasons: string[]; note: string | null } | null;
@@ -535,8 +536,11 @@ export default function OwnerCaseDetailPage() {
   const [updateCopied,    setUpdateCopied]    = useState(false);
   const [updateError,     setUpdateError]     = useState<string | null>(null);
   const [shareCopied,     setShareCopied]     = useState(false);
-  const [resubmitting,    setResubmitting]    = useState(false);
-  const [resubmitError,   setResubmitError]   = useState<string | null>(null);
+  const [resubmitting,       setResubmitting]       = useState(false);
+  const [resubmitError,      setResubmitError]      = useState<string | null>(null);
+  const [teamConsentSaving,  setTeamConsentSaving]  = useState(false);
+  const [teamConsentChecked, setTeamConsentChecked] = useState(false);
+  const [teamConsentError,   setTeamConsentError]   = useState<string | null>(null);
 
   const UPDATE_TEMPLATES = [
     { label: "Weekly update",  text: "Week X update: Training hard and making good progress. [Add your detail here.]" },
@@ -575,6 +579,21 @@ export default function OwnerCaseDetailPage() {
       setResubmitError(ax.response?.data?.message ?? "Could not resubmit. Please try again.");
     } finally {
       setResubmitting(false);
+    }
+  };
+
+  const grantTeamConsent = async () => {
+    if (!caseData || teamConsentSaving || !teamConsentChecked) return;
+    setTeamConsentSaving(true);
+    setTeamConsentError(null);
+    try {
+      await api.patch(`/sponsorships/${caseData.id}`, { team_guardian_consent: true });
+      setCaseData((prev) => prev ? { ...prev, team_guardian_consent_at: new Date().toISOString() } : prev);
+    } catch (err) {
+      const ax = err as AxiosError<{ message?: string }>;
+      setTeamConsentError(ax.response?.data?.message ?? "Could not save. Please try again.");
+    } finally {
+      setTeamConsentSaving(false);
     }
   };
 
@@ -922,6 +941,42 @@ export default function OwnerCaseDetailPage() {
         {/* 4 — Eligibility checklist */}
         {isOwnerOrAdmin && ["draft", "pending_vouch", "in_review", "changes_requested"].includes(caseData.status) && token && (
           <EligibilityChecklist caseId={caseData.id} token={token} />
+        )}
+
+        {/* 4b — Team guardian media consent (team/school/academy cases only) */}
+        {isOwner && ['team', 'school', 'academy'].includes(caseData.beneficiary_type ?? '')
+          && !caseData.team_guardian_consent_at && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Action required</p>
+            <p className="mb-3 text-sm font-semibold text-gray-900">Parent / Guardian media consent</p>
+            <p className="mb-3 text-xs text-gray-700">
+              Before this team case can be submitted, you must confirm that the parents or guardians
+              of players in this team have agreed to their children appearing in photos and videos on this case.
+            </p>
+            <label className="flex items-start gap-3 cursor-pointer mb-3">
+              <input
+                type="checkbox"
+                checked={teamConsentChecked}
+                onChange={(e) => setTeamConsentChecked(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+              />
+              <span className="text-xs text-gray-700">
+                I confirm that parents/guardians of players in this team have agreed to their
+                children appearing in photos and videos on this case.{" "}
+                <span className="text-red-500">*</span>
+              </span>
+            </label>
+            {teamConsentError && (
+              <p className="mb-2 text-xs text-red-600">{teamConsentError}</p>
+            )}
+            <button
+              onClick={grantTeamConsent}
+              disabled={!teamConsentChecked || teamConsentSaving}
+              className="rounded-xl bg-[#1a5c2a] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#145222] disabled:opacity-50"
+            >
+              {teamConsentSaving ? "Saving…" : "Confirm consent"}
+            </button>
+          </div>
         )}
 
         {/* 5 — Case summary (read-only, edit via wizard) */}
