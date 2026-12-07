@@ -362,7 +362,7 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
       return;
     }
 
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { Accept: "application/json" };
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
     // Public endpoint: 404 or 403 means the case exists but isn't live yet (not a network error).
@@ -371,8 +371,9 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
         ? `${base}/sponsorships/by-code/${id}`
         : `${base}/sponsorships/${id}`;
       return fetch(url, { headers }).then((r) => {
-        if (r.status === 404 || r.status === 403) { setNotLiveYet(true); return null; }
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        if (r.status === 404) { setNotFound(true); return null; }
+        if (r.status === 403) { setNotLiveYet(true); return null; }
+        if (!r.ok) throw new Error(`server:${r.status}`);
         return r.json();
       });
     };
@@ -383,14 +384,14 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
     const load: Promise<unknown> = previewMode
       ? fetch(`${base}/sponsorships/${id}/detail`, { headers }).then((r) => {
           if (r.status === 403 || r.status === 404) { setNotLiveYet(true); return null; }
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          if (!r.ok) throw new Error(`server:${r.status}`);
           return r.json();
         })
       : token && !isPublicCode
         ? fetch(`${base}/sponsorships/${id}/detail`, { headers }).then((r) => {
             if (r.status === 403) return fetchPublic();
             if (r.status === 404) { setNotFound(true); return null; }
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            if (!r.ok) throw new Error(`server:${r.status}`);
             return r.json();
           })
         : fetchPublic();
@@ -404,16 +405,17 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
           setCaseData(normalizeCase(raw as Record<string, unknown>));
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         // 404/403 are handled inside each fetch branch above (set state, return null).
         // This catch fires only on real network errors or unexpected HTTP statuses (5xx).
+        const isServerError = err instanceof Error && err.message.startsWith("server:");
         if (autoRetriedId.current !== id) {
           // First failure — auto-retry once after 3 s (Render cold start).
           autoRetriedId.current = id;
           autoRetryTimer = setTimeout(() => setLoadRetryKey((k) => k + 1), 3000);
         } else {
           // Already auto-retried — show explicit error with Retry button.
-          setLoadError("Couldn't load this case — check your connection.");
+          setLoadError(isServerError ? "server" : "network");
         }
       })
       .finally(() => setLoading(false));
@@ -717,13 +719,18 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
   }
 
   if (loadError) {
+    const isServerError = loadError === "server";
     return (
       <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
         <PublicNavbar />
         <div className="max-w-xl mx-auto px-4 py-20 text-center">
-          <div className="text-5xl mb-4">📡</div>
+          <div className="text-5xl mb-4">{isServerError ? "⚠️" : "📡"}</div>
           <h1 className="text-xl font-bold text-gray-900 mb-2">Couldn&apos;t load this case</h1>
-          <p className="text-gray-500 text-sm mb-6">Check your connection and try again.</p>
+          <p className="text-gray-500 text-sm mb-6">
+            {isServerError
+              ? "Server error — please try again later."
+              : "Check your connection and try again."}
+          </p>
           <button
             onClick={() => { setLoadError(null); setLoading(true); setLoadRetryKey((k) => k + 1); }}
             className="bg-[#1a5c2a] text-white text-sm font-semibold px-5 py-2.5 rounded-full"
