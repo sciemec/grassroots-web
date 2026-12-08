@@ -4,6 +4,7 @@ import { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Users, Dumbbell, Eye, Heart, Activity, Shield, BarChart2, Loader2 } from "lucide-react";
+import { FacebookButton } from "@/components/auth/FacebookButton";
 
 const ROLES = [
   { 
@@ -118,7 +119,19 @@ function RegisterContent() {
           })}
         </div>
         
-        <p className="text-center text-xs text-gray-500 font-semibold mt-8">
+        <div className="mt-8 max-w-sm mx-auto space-y-3">
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-gray-300" />
+            </div>
+            <div className="relative flex justify-center text-xs">
+              <span className="bg-[#f4f2ee] px-3 text-gray-400 font-medium">or sign up quickly with</span>
+            </div>
+          </div>
+          <FacebookButton />
+        </div>
+
+        <p className="text-center text-xs text-gray-500 font-semibold mt-4">
           Already have an account?{" "}
           <Link href="/login" className="text-[#1a5c2a] font-bold underline tracking-wide ml-1">
             Sign in

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore, roleHomePath, type AuthUser } from '@/lib/auth-store';
+import { FacebookButton } from '@/components/auth/FacebookButton';
 
 function LoginForm() {
   const router       = useRouter();
@@ -12,6 +13,7 @@ function LoginForm() {
   const loginStore   = useAuthStore((s) => s.login);
 
   const registered = searchParams?.get('registered') === '1';
+  const fbError    = searchParams?.get('fb_error');
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword]     = useState('');
@@ -128,6 +130,23 @@ function LoginForm() {
               <span>Account created! Sign in below to get started.</span>
             </div>
           )}
+
+          {fbError && (
+            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+              {decodeURIComponent(fbError)}
+            </div>
+          )}
+
+          <FacebookButton className="mb-4" />
+
+          <div className="relative mb-4">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-white/10" />
+            </div>
+            <div className="relative flex justify-center text-xs">
+              <span className="bg-[#0f2614] px-3 text-white/30">or sign in with email</span>
+            </div>
+          </div>
 
           {isWaking ? (
             <div className="mb-4 p-3 rounded-lg bg-amber-900/20 border border-amber-500/30 text-amber-300 text-sm">
