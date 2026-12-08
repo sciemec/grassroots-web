@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, CheckCircle, Activity } fr
 import { normalizePhone } from "@/lib/phone-normalize";
 import { COUNTRIES } from "@/lib/countries";
 import { useAuthStore } from "@/lib/auth-store";
+import { trackEvent } from "@/lib/meta-pixel";
 
 interface FormData {
   first_name: string;
@@ -134,6 +135,7 @@ export default function RegisterAthletePage() {
         localStorage.setItem("passport_token", data.user.passport_token);
       }
 
+      trackEvent('CompleteRegistration');
       router.push("/login?registered=1");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");

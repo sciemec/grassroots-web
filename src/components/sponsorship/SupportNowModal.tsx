@@ -8,6 +8,7 @@
 
 import { useState, useRef } from "react";
 import { X, ChevronRight, ShieldCheck, Upload, CheckCircle } from "lucide-react";
+import { trackEvent } from "@/lib/meta-pixel";
 
 const GRS_GREEN = "#1a5c2a";
 const GOLD      = "#c8962a";
@@ -136,6 +137,7 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
         return;
       }
       setSubmitted(true);
+      trackEvent('Contact', { content_id: caseId, content_type: 'sponsorship_support' });
     } catch {
       setSubmitError("Network error. Please try again.");
     } finally {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Shield, Eye, EyeOff, ArrowLeft, Check } from "lucide-react";
+import { trackEvent } from "@/lib/meta-pixel";
 
 interface FormData {
   name: string;
@@ -61,6 +62,7 @@ export default function GuardianRegisterPage() {
         setError(msg);
         return;
       }
+      trackEvent('CompleteRegistration');
       router.push("/login?registered=1");
     } catch {
       setError("Network error. Please check your connection and try again.");

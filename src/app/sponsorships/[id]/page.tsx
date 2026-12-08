@@ -20,6 +20,9 @@ async function fetchCase(id: string) {
   return json.data ?? json;
 }
 
+const APP_URL = "https://grassrootssports.live";
+const FALLBACK_OG = `${APP_URL}/og-image.png`;
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   try {
     const { id } = await params;
@@ -28,20 +31,30 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
     const sport = c.sport ? `${c.sport.charAt(0).toUpperCase() + c.sport.slice(1)} · ` : "";
     const description = c.story_short ?? `${sport}Athlete sponsorship case on GrassRoots Sports.`;
+    const canonicalUrl = `${APP_URL}/sponsorships/${c.public_code ?? id}`;
+    const ogImages = c.cover_image_url
+      ? [{ url: c.cover_image_url, width: 1200, height: 630, alt: c.title }]
+      : [{ url: FALLBACK_OG, width: 1200, height: 630, alt: "GrassRoots Sports" }];
 
     return {
       title: `${c.title} | GRS Sponsorships`,
       description,
+      alternates: { canonical: canonicalUrl },
       openGraph: {
+        type: "website",
+        url: canonicalUrl,
+        siteName: "GrassRoots Sports",
+        locale: "en_ZW",
         title: c.title,
         description,
-        images: c.cover_image_url ? [{ url: c.cover_image_url }] : [],
+        images: ogImages,
       },
       twitter: {
         card: "summary_large_image",
+        site: "@grassrootsports",
         title: c.title,
         description,
-        images: c.cover_image_url ? [c.cover_image_url] : [],
+        images: c.cover_image_url ? [c.cover_image_url] : [FALLBACK_OG],
       },
     };
   } catch {

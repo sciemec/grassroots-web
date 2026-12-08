@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
+import { trackEvent, trackCustomEvent } from "@/lib/meta-pixel";
 import { PublicNavbar } from "@/components/layout/public-navbar";
 import ProgressDisplay from "@/components/sponsorship/ProgressDisplay";
 import RewardsPanel from "@/components/sponsorship/RewardsPanel";
@@ -458,6 +459,28 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
     if (caseData?.share_count !== undefined) setShareCount(caseData.share_count ?? 0);
   }, [caseData?.share_count]);
 
+  // Track ViewContent once per page load when case data first arrives
+  const hasTrackedView = useRef(false);
+  useEffect(() => {
+    if (!caseData || hasTrackedView.current) return;
+    hasTrackedView.current = true;
+    trackEvent('ViewContent', {
+      content_name:     caseData.title,
+      content_category: caseData.sport,
+      content_type:     'sponsorship_case',
+      content_ids:      [caseData.public_code ?? caseData.id],
+    });
+  }, [caseData]);
+
+  // Track SupportNowOpened each time the modal transitions to open
+  useEffect(() => {
+    if (!showSupportModal || !caseData) return;
+    trackCustomEvent('SupportNowOpened', {
+      content_id: caseData.public_code ?? caseData.id,
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSupportModal]);
+
   // ─── actions ───────────────────────────────────────────────────────────────
 
   const copyLink = () => {
@@ -488,12 +511,14 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
     const text = `${caseData?.title ?? "Sponsorship case"} — ${need}\n\n${url}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
     logShare("whatsapp");
+    trackCustomEvent('Share', { content_id: caseData?.public_code ?? id, method: 'whatsapp' });
   };
 
   const shareFacebook = () => {
     const url = `${window.location.origin}/sponsorships/${caseData?.public_code ?? id}?ref=fb`;
     window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "_blank", "noopener");
     logShare("facebook");
+    trackCustomEvent('Share', { content_id: caseData?.public_code ?? id, method: 'facebook' });
   };
 
   const shareX = () => {
@@ -502,6 +527,7 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
     const text = `${caseData?.title ?? "Sponsorship case"} — ${need}`;
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank", "noopener");
     logShare("x");
+    trackCustomEvent('Share', { content_id: caseData?.public_code ?? id, method: 'x' });
   };
 
   const toggleAutoAccept = async () => {

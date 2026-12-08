@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, CheckCircle, Heart } from 
 import { normalizePhone } from "@/lib/phone-normalize";
 import { COUNTRIES } from "@/lib/countries";
 import { useAuthStore } from "@/lib/auth-store";
+import { trackEvent } from "@/lib/meta-pixel";
 
 interface FormData {
   first_name: string;
@@ -154,6 +155,7 @@ export default function RegisterFanPage() {
         localStorage.setItem("player_id", data.user.id);
       }
 
+      trackEvent('CompleteRegistration');
       router.push("/login?registered=1");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong.";

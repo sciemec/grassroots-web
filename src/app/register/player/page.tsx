@@ -8,6 +8,7 @@ import WaButton from "@/components/ui/WaButton";
 import { normalizePhone } from "@/lib/phone-normalize";
 import { COUNTRIES } from "@/lib/countries";
 import { useAuthStore } from "@/lib/auth-store";
+import { trackEvent } from "@/lib/meta-pixel";
 
 const GENDER_COACH: Record<"male" | "female", { label: string; coach: string }> = {
   male:   { label: "Male",   coach: "THUTO" },
@@ -287,6 +288,7 @@ export default function RegisterPlayerPage() {
       if (data.user?.id)           localStorage.setItem("player_id",       data.user.id);
       if (data.user?.passport_token) localStorage.setItem("passport_token", data.user.passport_token);
 
+      trackEvent('CompleteRegistration');
       setRegistered(true);
 
       // Upload photo if the player selected one — registration already succeeded regardless

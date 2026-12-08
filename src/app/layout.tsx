@@ -7,6 +7,8 @@ import { OfflineIndicator } from "@/components/ui/offline-indicator";
 import { PushPrompt } from "@/components/ui/push-prompt";
 import { AuthProvider } from "@/hooks/useAuth";
 import FestiveBanner from "@/components/home/FestiveBanner";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { CookieBanner } from "@/components/ui/CookieBanner";
 
 const APP_URL = "https://grassrootssports.live";
 const APP_NAME = "Grassroots Sport Pro";
@@ -87,6 +89,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {/* Seasonal festive banner — shown when a campaign is active */}
             <FestiveBanner />
 
+            {/* Meta Pixel — fires PageView on every route; consent-gated */}
+            <MetaPixel />
+
             {/* Global Viewport Context wrapper */}
             <div className="min-h-screen flex flex-col">
               {children}
@@ -97,7 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SwUpdateBanner />
             <OfflineIndicator />
             <PushPrompt />
-            
+            <CookieBanner />
           </AuthProvider>
         </Providers>
       </body>
