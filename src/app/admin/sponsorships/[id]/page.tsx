@@ -188,6 +188,7 @@ export default function AdminCaseDetailPage() {
     supporter_name: string | null;
     supporter_phone: string | null;
     supporter_message: string | null;
+    supporter_message_held: boolean;
     source_name: string | null;
     ecash_reference: string | null;
     reward_id: string | null;
@@ -231,10 +232,13 @@ export default function AdminCaseDetailPage() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-      const j = await r.json().catch(() => ({}));
+      const j = await r.json().catch(() => ({})) as { data?: ContribRow; message?: string; minor_payee_warning?: boolean };
       if (r.ok) {
-        setContribs((prev) => prev.map((c) => c.id === contribId ? { ...c, verified_at: (j.data as ContribRow)?.verified_at ?? new Date().toISOString() } : c));
+        setContribs((prev) => prev.map((c) => c.id === contribId ? { ...c, verified_at: j.data?.verified_at ?? new Date().toISOString(), supporter_message_held: false } : c));
         setContribAction(null);
+        if (j.minor_payee_warning) {
+          setContribsError("⚠️ Minor case — confirm the payee on record is the guardian or coach, not the child.");
+        }
       } else {
         setContribsError((j as { message?: string }).message ?? "Verify failed.");
       }
@@ -1740,6 +1744,11 @@ export default function AdminCaseDetailPage() {
                     )}
                     {row.supporter_message && (
                       <p className="text-xs text-gray-600 italic mb-2">&ldquo;{row.supporter_message}&rdquo;</p>
+                    )}
+                    {row.supporter_message_held && !row.supporter_message && (
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mb-2">
+                        ⚠️ Minor case — message held for review. Verify contribution to release to owner.
+                      </p>
                     )}
                     <div className="flex gap-2 flex-wrap">
                       {row.screenshot_url?.startsWith("private:") && (
