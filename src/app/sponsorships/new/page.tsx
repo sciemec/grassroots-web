@@ -164,12 +164,6 @@ function NewSponsorshipWizardInner() {
   interface CatalogueItem { id: string; name: string; category: string; sizes: string[] | null; price_usd: string }
   const [catalogue,       setCatalogue]       = useState<CatalogueItem[]>([]);
   const [catalogueLoading,setCatalogueLoading]= useState(false);
-  // Inline picker state — what the user is selecting before hitting "Add"
-  const [pickId,          setPickId]          = useState("");   // catalogue_item_id
-  const [pickSize,        setPickSize]        = useState("");
-  const [pickQty,         setPickQty]         = useState("1");
-  const [pickWhy,         setPickWhy]         = useState("");
-  const [pickError,       setPickError]       = useState<string | null>(null);
 
   // Step 6 — THUTO advisory (strength check)
   interface AdvisoryItem { item: string; met: boolean; tip: string }
@@ -655,6 +649,11 @@ function NewSponsorshipWizardInner() {
       if (needItems.some((n) => n.unit_cost_cents <= 0)) return false;
       // Catalogue items require a 'why' (min 10 chars)
       if (needItems.some((n) => n.catalogue_item_id && (!n.why || n.why.trim().length < 10))) return false;
+      // Catalogue items with sizes require a size selection
+      if (needItems.some((n) => {
+        const ci = catalogue.find((c) => c.id === n.catalogue_item_id);
+        return !!(ci?.sizes && ci.sizes.length > 0 && !n.size);
+      })) return false;
       // Payee validation skipped when user chose to add details later
       if (supportMethod !== "add_later") {
         // send_money_directly requires provider + account_name + account_number
@@ -845,6 +844,48 @@ function NewSponsorshipWizardInner() {
           ));
         }
       } catch { /* non-blocking — owner can add from case page */ }
+    }
+  };
+
+  // ── Kit catalogue helpers ────────────────────────────────────────────────
+
+  // Items with category "team" are only relevant for team cases
+  const visibleCatalogue = catalogue.filter((c) =>
+    c.category === "team" ? beneficiaryType === "team" : true
+  );
+
+  // Tap a chip → immediately add row (qty 1, blank size/why) and POST to API
+  const addFromChip = async (cat: CatalogueItem) => {
+    const uc = Math.round(parseFloat(cat.price_usd) * 100);
+    const tempId = `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const newRow: NeedRow = {
+      tempId,
+      item: cat.name,
+      qty: 1,
+      unit_cost_cents: uc,
+      catalogue_item_id: cat.id,
+      size: undefined,
+      why: undefined,
+    };
+    setNeedItems((p) => [...p, newRow]);
+    if (draftId) {
+      try {
+        const r = await api.post(`/sponsorships/${draftId}/needs`, {
+          item: newRow.item,
+          qty: 1,
+          unit_cost_cents: uc,
+          catalogue_item_id: cat.id,
+          size: null,
+          why: null,
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const serverId: string | undefined = (r.data as any)?.data?.id;
+        if (serverId) {
+          setNeedItems((prev) => prev.map((row) =>
+            row.tempId === tempId ? { ...row, id: serverId } : row
+          ));
+        }
+      } catch { /* non-blocking — row stays, id stays undefined, postNeedItems picks it up */ }
     }
   };
 
@@ -1784,209 +1825,149 @@ function NewSponsorshipWizardInner() {
                 </div>
               </div>
 
-              {/* Itemised needs — catalogue picker */}
+              {/* Itemised needs — tap-to-add */}
               <div className="space-y-3">
                 <div>
                   <p className="text-xs font-semibold text-gray-700">What do you need? <span className="text-red-500">*</span></p>
-                  <p className="text-xs text-gray-400 mt-0.5">Pick items from the list — the total auto-sets the target. Add more from your case page after submitting.</p>
+                  <p className="text-xs text-gray-400 mt-0.5">Tap an item to add it, then fill in size and reason on each row.</p>
                 </div>
 
-                {/* Added items table */}
+                {/* Editable need rows */}
+                {needItems.map((n) => {
+                  const catItem = catalogue.find((c) => c.id === n.catalogue_item_id);
+                  const hasSize = !!(catItem?.sizes && catItem.sizes.length > 0);
+                  const missesSize = hasSize && !n.size;
+                  const whyTrimmed = (n.why ?? "").trim();
+                  const missesWhy = whyTrimmed.length < 10;
+                  const isInvalid = missesSize || missesWhy;
+                  return (
+                    <div key={n.tempId} className={`rounded-xl border p-3 space-y-2.5 ${isInvalid ? "border-amber-400 bg-amber-50/40" : "border-[#e8ede9] bg-white"}`}>
+                      {/* Row header */}
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-sm font-semibold text-gray-800 leading-tight">{catItem?.name ?? n.item}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {catItem && <span className="text-xs text-gray-400">${catItem.price_usd}/ea</span>}
+                          <button type="button" onClick={async () => {
+                            if (n.id && draftId) {
+                              try { await api.delete(`/sponsorships/${draftId}/needs/${n.id}`); }
+                              catch (err) {
+                                const ax = err as AxiosError<{ message?: string }>;
+                                setNeedDeleteError(ax.response?.data?.message ?? "Could not remove item. Please try again.");
+                                return;
+                              }
+                            }
+                            setNeedItems((p) => p.filter((r) => r.tempId !== n.tempId));
+                          }} className="text-gray-300 hover:text-red-500 p-0.5">
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Size selector */}
+                      {hasSize && catItem?.sizes && (
+                        <div>
+                          <label className="text-xs font-medium text-gray-700 block mb-1">
+                            Size <span className="text-red-500">*</span>
+                          </label>
+                          <select
+                            value={n.size ?? ""}
+                            onChange={(e) => {
+                              const size = e.target.value;
+                              setNeedItems((prev) => prev.map((r) => r.tempId === n.tempId ? { ...r, size } : r));
+                              if (n.id && draftId) {
+                                api.patch(`/sponsorships/${draftId}/needs/${n.id}`, { size: size || null }).catch(() => {});
+                              }
+                            }}
+                            className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[14px] h-[40px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white"
+                          >
+                            <option value="">Select size…</option>
+                            {catItem.sizes.map((s) => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </div>
+                      )}
+
+                      {/* Qty stepper + row total */}
+                      <div className="flex items-center gap-3">
+                        <label className="text-xs font-medium text-gray-700 shrink-0">Qty</label>
+                        <div className="flex items-center gap-1">
+                          <button type="button"
+                            onClick={() => {
+                              const qty = Math.max(1, n.qty - 1);
+                              setNeedItems((prev) => prev.map((r) => r.tempId === n.tempId ? { ...r, qty } : r));
+                              if (n.id && draftId) api.patch(`/sponsorships/${draftId}/needs/${n.id}`, { qty }).catch(() => {});
+                            }}
+                            className="w-7 h-7 rounded-lg border border-gray-300 text-sm flex items-center justify-center hover:bg-gray-50">−</button>
+                          <span className="w-8 text-center text-sm font-semibold">{n.qty}</span>
+                          <button type="button"
+                            onClick={() => {
+                              const qty = Math.min(99, n.qty + 1);
+                              setNeedItems((prev) => prev.map((r) => r.tempId === n.tempId ? { ...r, qty } : r));
+                              if (n.id && draftId) api.patch(`/sponsorships/${draftId}/needs/${n.id}`, { qty }).catch(() => {});
+                            }}
+                            className="w-7 h-7 rounded-lg border border-gray-300 text-sm flex items-center justify-center hover:bg-gray-50">+</button>
+                        </div>
+                        <span className="ml-auto text-sm font-semibold text-[#1a5c2a]">{fmt(n.qty * n.unit_cost_cents)}</span>
+                      </div>
+
+                      {/* Why */}
+                      <div>
+                        <label className="text-xs font-medium text-gray-700 block mb-1">
+                          Why do you need it? <span className="text-red-500">*</span>
+                          <span className="text-gray-400 font-normal ml-1">(min 10 chars)</span>
+                        </label>
+                        <textarea
+                          value={n.why ?? ""}
+                          onChange={(e) => setNeedItems((prev) => prev.map((r) => r.tempId === n.tempId ? { ...r, why: e.target.value } : r))}
+                          onBlur={(e) => {
+                            const why = e.target.value.trim();
+                            if (n.id && draftId && (why.length === 0 || why.length >= 10)) {
+                              api.patch(`/sponsorships/${draftId}/needs/${n.id}`, { why: why || null }).catch(() => {});
+                            }
+                          }}
+                          rows={2} maxLength={400}
+                          placeholder="e.g. My current boots have holes and I slip on wet pitches."
+                          className={`w-full border rounded-[10px] px-[14px] py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none ${
+                            whyTrimmed.length > 0 && whyTrimmed.length < 10 ? "border-amber-400 bg-amber-50/20" : "border-[#c9d2cb]"
+                          }`}
+                        />
+                        {whyTrimmed.length > 0 && whyTrimmed.length < 10 && (
+                          <p className="text-xs text-amber-700 mt-0.5">{whyTrimmed.length}/10 characters minimum</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Running total */}
                 {needItems.length > 0 && (
-                  <div className="rounded-xl border border-gray-200 overflow-hidden">
-                    <table className="w-full text-xs">
-                      <thead className="bg-gray-50">
-                        <tr>
-                          <th className="text-left px-3 py-2 font-medium text-gray-500">Item</th>
-                          <th className="text-right px-2 py-2 font-medium text-gray-500">Qty</th>
-                          <th className="text-right px-2 py-2 font-medium text-gray-500">Total</th>
-                          <th className="px-2 py-2" />
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {needItems.map((n) => (
-                          <tr key={n.tempId} className={n.unit_cost_cents <= 0 ? "bg-amber-50" : ""}>
-                            <td className="px-3 py-2">
-                              <span className="text-gray-800">{n.item}</span>
-                              {n.size && <span className="ml-1 text-gray-400">({n.size})</span>}
-                              {n.why && <p className="text-gray-400 mt-0.5 italic">&ldquo;{n.why}&rdquo;</p>}
-                              {n.catalogue_item_id && (!n.why || n.why.trim().length < 10) && (
-                                <p className="text-amber-700 mt-0.5">Why do you need it? (required, min 10 chars)</p>
-                              )}
-                            </td>
-                            <td className="px-2 py-2 text-right text-gray-500">{n.qty}</td>
-                            <td className="px-2 py-2 text-right font-medium">
-                              {n.unit_cost_cents > 0 ? (
-                                <span className="text-gray-900">{fmt(n.qty * n.unit_cost_cents)}</span>
-                              ) : (
-                                <input
-                                  type="number" min={0.01} step={0.01} placeholder="$ unit"
-                                  className="w-20 border border-amber-400 bg-amber-50 rounded px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
-                                  onBlur={(e) => {
-                                    const uc = Math.round(parseFloat(e.target.value || "0") * 100);
-                                    if (uc > 0) setNeedItems((p) => p.map((r) => r.tempId === n.tempId ? { ...r, unit_cost_cents: uc, needs_pricing: false } : r));
-                                  }}
-                                />
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              <button type="button" onClick={async () => {
-                                if (n.id && draftId) {
-                                  try {
-                                    await api.delete(`/sponsorships/${draftId}/needs/${n.id}`);
-                                  } catch (err) {
-                                    const ax = err as AxiosError<{ message?: string }>;
-                                    setNeedDeleteError(ax.response?.data?.message ?? "Could not remove item. Please try again.");
-                                    return;
-                                  }
-                                }
-                                setNeedItems((p) => p.filter((r) => r.tempId !== n.tempId));
-                              }} className="text-gray-300 hover:text-red-500">
-                                <Trash2 size={12} />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="bg-gray-50">
-                        <tr>
-                          <td colSpan={2} className="px-3 py-2 text-xs font-semibold text-gray-500">Total</td>
-                          <td className="px-2 py-2 text-right font-bold text-[#1a5c2a] text-xs">{fmt(needsTotal)}</td>
-                          <td />
-                        </tr>
-                      </tfoot>
-                    </table>
+                  <div className="flex items-center justify-between px-1 py-1">
+                    <span className="text-xs font-semibold text-gray-500">Total</span>
+                    <span className="text-sm font-bold text-[#1a5c2a]">{fmt(needsTotal)}</span>
                   </div>
                 )}
 
                 {needDeleteError && <p className="text-xs text-red-600">{needDeleteError}</p>}
 
-                {/* Catalogue picker */}
+                {/* Catalogue chips — tap to add */}
                 {catalogueLoading ? (
                   <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 size={12} className="animate-spin" /> Loading items…</div>
-                ) : (
-                  <div className="border border-dashed border-gray-300 rounded-xl p-4 space-y-3">
-                    <p className="text-xs font-semibold text-gray-700">Add an item</p>
-
-                    {/* Item chips */}
+                ) : visibleCatalogue.length > 0 ? (
+                  <div className="border border-dashed border-[#1a5c2a]/30 rounded-xl p-3 space-y-2">
+                    <p className="text-xs font-semibold text-gray-600">Tap to add</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {catalogue.map((cat) => (
+                      {visibleCatalogue.map((cat) => (
                         <button key={cat.id} type="button"
-                          onClick={() => {
-                            setPickId(cat.id);
-                            setPickSize("");
-                            setPickQty("1");
-                            setPickWhy("");
-                            setPickError(null);
-                          }}
-                          className={`text-xs rounded-full px-2.5 py-1 border transition-colors ${
-                            pickId === cat.id
-                              ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
-                              : "border-[#1a5c2a]/30 text-[#1a5c2a] bg-[#f0fdf4] hover:bg-[#1a5c2a]/10"
-                          }`}>
+                          onClick={() => addFromChip(cat)}
+                          className="text-xs rounded-full px-2.5 py-1 border border-[#1a5c2a]/30 text-[#1a5c2a] bg-[#f0fdf4] hover:bg-[#1a5c2a]/10 active:bg-[#1a5c2a] active:text-white transition-colors">
                           {cat.name} <span className="opacity-70">${cat.price_usd}</span>
                         </button>
                       ))}
                     </div>
-
-                    {/* Inline picker fields — shown when an item is selected */}
-                    {pickId && (() => {
-                      const cat = catalogue.find((c) => c.id === pickId);
-                      if (!cat) return null;
-                      return (
-                        <div className="space-y-2 pt-1 border-t border-gray-100">
-                          <p className="text-xs font-semibold text-gray-800">{cat.name}</p>
-
-                          {cat.sizes && cat.sizes.length > 0 && (
-                            <div>
-                              <label className="text-xs font-medium text-gray-700 block mb-1">Size <span className="text-red-500">*</span></label>
-                              <div className="flex flex-wrap gap-1.5">
-                                {cat.sizes.map((s) => (
-                                  <button key={s} type="button"
-                                    onClick={() => setPickSize(s)}
-                                    className={`text-xs rounded-lg px-2.5 py-1 border transition-colors ${
-                                      pickSize === s
-                                        ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
-                                        : "border-gray-300 text-gray-700 hover:border-gray-400"
-                                    }`}>
-                                    {s}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex items-center gap-3">
-                            <div>
-                              <label className="text-xs font-medium text-gray-700 block mb-1">Quantity</label>
-                              <div className="flex items-center gap-1">
-                                <button type="button" onClick={() => setPickQty((q) => String(Math.max(1, parseInt(q,10)-1)))}
-                                  className="w-6 h-6 rounded border border-gray-300 text-sm flex items-center justify-center hover:bg-gray-50">−</button>
-                                <span className="w-8 text-center text-sm font-medium">{pickQty}</span>
-                                <button type="button" onClick={() => setPickQty((q) => String(Math.min(99, parseInt(q,10)+1)))}
-                                  className="w-6 h-6 rounded border border-gray-300 text-sm flex items-center justify-center hover:bg-gray-50">+</button>
-                              </div>
-                            </div>
-                            <div className="text-xs text-gray-500 mt-4">
-                              Total: <span className="font-semibold text-[#1a5c2a]">${(parseFloat(cat.price_usd) * parseInt(pickQty,10)).toFixed(2)}</span>
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="text-xs font-medium text-gray-700 block mb-1">
-                              Why do you need it? <span className="text-red-500">*</span>
-                              <span className="text-gray-400 font-normal ml-1">(min 10 characters)</span>
-                            </label>
-                            <textarea value={pickWhy} onChange={(e) => setPickWhy(e.target.value)} rows={2} maxLength={400}
-                              placeholder="e.g. My current boots have holes and I slip on wet pitches."
-                              className={`w-full border rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none ${pickWhy.trim().length > 0 && pickWhy.trim().length < 10 ? "border-amber-400" : "border-gray-300"}`} />
-                            {pickWhy.trim().length > 0 && pickWhy.trim().length < 10 && (
-                              <p className="text-xs text-amber-700 mt-0.5">{pickWhy.trim().length}/10 characters minimum</p>
-                            )}
-                          </div>
-
-                          {pickError && <p className="text-xs text-red-600">{pickError}</p>}
-
-                          <div className="flex gap-2">
-                            <button type="button"
-                              onClick={() => {
-                                const cat2 = catalogue.find((c) => c.id === pickId);
-                                if (!cat2) return;
-                                if (cat2.sizes && cat2.sizes.length > 0 && !pickSize) {
-                                  setPickError("Please select a size."); return;
-                                }
-                                if (pickWhy.trim().length < 10) {
-                                  setPickError("Please explain why you need this item (min 10 characters)."); return;
-                                }
-                                const uc = Math.round(parseFloat(cat2.price_usd) * 100);
-                                setNeedItems((p) => [...p, {
-                                  tempId: `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-                                  item: cat2.name + (pickSize ? ` (${pickSize})` : ''),
-                                  qty: parseInt(pickQty, 10) || 1,
-                                  unit_cost_cents: uc,
-                                  catalogue_item_id: cat2.id,
-                                  size: pickSize || undefined,
-                                  why: pickWhy.trim(),
-                                }]);
-                                setPickId(""); setPickSize(""); setPickQty("1"); setPickWhy(""); setPickError(null);
-                              }}
-                              className="flex items-center gap-1 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] rounded-lg px-3 py-1.5 transition-colors">
-                              <Plus size={12} /> Add item
-                            </button>
-                            <button type="button" onClick={() => { setPickId(""); setPickError(null); }}
-                              className="text-xs text-gray-500 hover:text-gray-700 px-3 py-1.5">
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {catalogue.length === 0 && !catalogueLoading && (
-                      <p className="text-xs text-gray-400">No catalogue items available. You can add items from your case page after submitting.</p>
-                    )}
                   </div>
+                ) : !catalogueLoading && (
+                  <p className="text-xs text-gray-400">No catalogue items available. You can add items from your case page after submitting.</p>
                 )}
+
                 {needItems.length === 0 && (
                   <p className="text-xs text-amber-700">Add at least one need item to continue.</p>
                 )}
