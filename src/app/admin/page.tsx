@@ -3,6 +3,7 @@
 // Admin Hub — card-based feature dashboard
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useAuthStore } from "@/lib/auth-store";
 import {
   Users, ShieldCheck, Search, CreditCard, BarChart3, Megaphone,
@@ -10,6 +11,76 @@ import {
   Smartphone, Sparkles, Trophy, Globe, UserCircle, Target,
   Settings, Lock, Flag, TrendingUp, Heart, Clock, Handshake, Link2, BadgeCheck, CheckCircle2,
 } from "lucide-react";
+
+const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+
+function KitCatalogueCard() {
+  const token = useAuthStore((s) => s.token);
+  const [activeCount, setActiveCount] = useState<number | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${BASE}/admin/kit-catalogue`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((j) => {
+        setActiveCount(j.active_count ?? null);
+        setLastUpdated(j.last_updated ?? null);
+      })
+      .catch(() => {});
+  }, [token]);
+
+  const isOutOfDate =
+    lastUpdated !== null &&
+    Date.now() - new Date(lastUpdated).getTime() > 30 * 24 * 60 * 60 * 1000;
+
+  return (
+    <Link href="/admin/kit-catalogue" style={{ textDecoration: "none" }}>
+      <div style={{
+        backgroundColor: "#fff", borderRadius: 14, padding: "14px 14px 12px",
+        border: "1px solid #e5e5e5", display: "flex", flexDirection: "column", gap: 8,
+        height: "100%", cursor: "pointer", transition: "box-shadow 0.15s",
+      }}>
+        <div style={{
+          width: 36, height: 36, borderRadius: 10, backgroundColor: "#f3f4f6",
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}>
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 3h6.5l7.5 7.5-6.5 6.5L3 9.5V3z" stroke="#6b7280" strokeWidth="1.5" strokeLinejoin="round"/>
+            <circle cx="7.5" cy="7.5" r="1.25" fill="#6b7280"/>
+          </svg>
+        </div>
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "#111", marginBottom: 2 }}>Kit Catalogue</div>
+          <div style={{ fontSize: 11, color: "#9ca3af", lineHeight: 1.4 }}>
+            {activeCount !== null ? `${activeCount} active item${activeCount !== 1 ? "s" : ""}` : "Kit items & prices for the wizard"}
+          </div>
+          {lastUpdated && (
+            <div style={{ fontSize: 10, color: "#9ca3af", marginTop: 3 }}>
+              Last updated {new Date(lastUpdated).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+            </div>
+          )}
+          {isOutOfDate && (
+            <div style={{
+              fontSize: 10, color: "#b45309", backgroundColor: "#fffbeb",
+              border: "1px solid #fde68a", borderRadius: 6, padding: "2px 6px",
+              marginTop: 4, display: "inline-block",
+            }}>
+              Prices may be out of date
+            </div>
+          )}
+        </div>
+        <div style={{
+          marginTop: "auto", fontSize: 11, fontWeight: 600, color: "#1a5c2a",
+        }}>
+          Edit prices →
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 const GRS_GREEN = "#1a5c2a";
 
@@ -102,6 +173,7 @@ export default function AdminDashboardPage() {
         <SectionLabel>Athlete Sponsorships</SectionLabel>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 24 }}>
           <HubCard href="/admin/sponsorships"           icon={Handshake} label="Sponsorship Cases"      desc="Review, approve & moderate athlete sponsorship cases" accent />
+          <KitCatalogueCard />
           <HubCard href="/admin/introductions"          icon={Link2}     label="Introduction Requests"  desc="Manage sponsor–athlete connection requests" />
           <HubCard href="/admin/agreements"             icon={Link2}     label="Agreements"             desc="All sponsorship agreement terms and statuses" />
           <HubCard href="/admin/sponsors"               icon={Heart}     label="Sponsor Profiles"       desc="Verify and manage sponsor accounts" />

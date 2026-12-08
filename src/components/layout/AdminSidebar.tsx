@@ -8,12 +8,13 @@ import {
   Home, Users, UserCircle, Target, Globe, LogOut, Menu, X,
   ShieldCheck, Search, CreditCard, BarChart3, Megaphone, Film,
   MessageSquare, Building2, Activity, Radio, Smartphone, Sparkles,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Tag,
 } from 'lucide-react';
 import { useAuthStore } from '@/lib/auth-store';
 import { useSidebarStore } from '@/lib/sidebar-store';
 
 const ADMIN_TOOLS = [
+  { href: '/admin/kit-catalogue',  label: 'Kit Catalogue',   icon: <Tag size={16} /> },
   { href: '/admin/users',          label: 'Users',           icon: <Users size={16} /> },
   { href: '/admin/verifications',  label: 'Verifications',   icon: <ShieldCheck size={16} /> },
   { href: '/admin/scout-requests', label: 'Scout Requests',  icon: <Search size={16} /> },
