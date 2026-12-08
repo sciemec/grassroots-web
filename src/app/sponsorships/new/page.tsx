@@ -1796,7 +1796,12 @@ function NewSponsorshipWizardInner() {
                       )}
                       {thutoDrafting ? "THUTO is writing…" : thutoDraftCount >= 5 ? "Draft limit reached (5/5)" : "Write my story with THUTO"}
                     </button>
-                    {thutoDraftError && <p className="text-xs text-red-600">{thutoDraftError}</p>}
+                    {thutoDraftError && (
+                      <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                        {thutoDraftError}
+                        <div className="mt-1 font-semibold text-amber-900">↓ Write your story in the box below.</div>
+                      </div>
+                    )}
                     {thutoDraftCount >= 5 && (
                       <p className="text-xs text-gray-400">You have used all 5 THUTO drafts for this case. Edit the story below directly.</p>
                     )}
@@ -1814,7 +1819,7 @@ function NewSponsorshipWizardInner() {
                   </label>
                   <textarea value={story} onChange={(e) => setStory(e.target.value)} maxLength={3000} rows={7}
                     placeholder="Your story will appear here after THUTO drafts it, or write it directly."
-                    className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
+                    className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] min-h-[160px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white resize-none" />
                   <div className="flex justify-between mt-0.5">
                     <FieldError msg={fieldErrors.story} />
                     <span className="text-xs text-gray-400">{story.length}/3000</span>
