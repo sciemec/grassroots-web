@@ -26,6 +26,7 @@ interface CaseDetail {
   guardian_name: string | null;
   beneficiary_type?: string | null;
   beneficiary_name?: string | null;
+  story_answers?: { who?: string; current?: string; impact?: string; upcoming?: string } | null;
   introduction_count: number;
   is_featured_kitup?: boolean;
   created_at: string;
@@ -1563,6 +1564,41 @@ export default function AdminCaseDetailPage() {
           <p className="text-sm text-gray-400 italic">No story provided.</p>
         )}
       </div>
+
+      {/* Story answers — guided Q&A */}
+      {c.story_answers && (c.story_answers.who || c.story_answers.current) && (
+        <div className="bg-white border border-gray-200 rounded-2xl px-5 py-4 mb-5">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
+            Story Answers (Guided)
+          </h2>
+          <dl className="space-y-3 text-sm">
+            {c.story_answers.who && (
+              <div>
+                <dt className="text-xs font-medium text-gray-500 mb-0.5">Who are you?</dt>
+                <dd className="text-gray-800">{c.story_answers.who}</dd>
+              </div>
+            )}
+            {c.story_answers.current && (
+              <div>
+                <dt className="text-xs font-medium text-gray-500 mb-0.5">What are you using now?</dt>
+                <dd className="text-gray-800">{c.story_answers.current}</dd>
+              </div>
+            )}
+            {c.story_answers.impact && (
+              <div>
+                <dt className="text-xs font-medium text-gray-500 mb-0.5">What will this help you do?</dt>
+                <dd className="text-gray-800">{c.story_answers.impact}</dd>
+              </div>
+            )}
+            {c.story_answers.upcoming && (
+              <div>
+                <dt className="text-xs font-medium text-gray-500 mb-0.5">Anything coming up?</dt>
+                <dd className="text-gray-800">{c.story_answers.upcoming}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+      )}
 
       {/* Suggested payee */}
       {c.suggested_payee && (

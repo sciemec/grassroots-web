@@ -1289,88 +1289,112 @@ function NewSponsorshipWizardInner() {
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#f4f2ee" }}>
-      <PublicNavbar />
-
-      <div className="max-w-xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="mb-5">
-          <button onClick={() => step === 1 ? router.back() : handleBack()} className="text-sm text-[#1a5c2a] hover:underline mb-2 block">
-            ← {step === 1 ? "Back to Sponsorships" : "Back"}
-          </button>
-          <h1 className="text-2xl font-bold text-gray-900">Create a Sponsorship Case</h1>
-          <p className="text-sm text-gray-500 mt-1">Step {step} of {TOTAL_STEPS} — {stepLabel}</p>
-          <a
-            href="https://wa.me/263713825479?text=GET%20SPONSORED"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 mt-2 text-xs font-semibold text-[#25D366] hover:underline"
-          >
-            <svg width={13} height={13} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-            Prefer WhatsApp? Tap here to start on the bot instead
-          </a>
+      {/* ── Green header ── */}
+      <div style={{ background: "#1a5c2a", padding: "16px 20px" }}>
+        <div style={{ maxWidth: 480, margin: "0 auto" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <button
+              onClick={() => step === 1 ? router.back() : handleBack()}
+              style={{ width: 44, height: 44, background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "flex-start", padding: 0, flexShrink: 0 }}
+              aria-label="Back"
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M12.5 15L7.5 10L12.5 5" stroke="#f4f2ee" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </button>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "#e8c77f" }}>Step {step} of {TOTAL_STEPS}</span>
+            <button
+              onClick={handleSaveDraft}
+              disabled={draftSaveStatus === "saving" || creating || saving}
+              style={{ height: 44, background: "none", border: "none", cursor: "pointer", color: "#f4f2ee", fontSize: 14, fontWeight: 500, padding: "0 4px", opacity: (draftSaveStatus === "saving" || creating || saving) ? 0.5 : 1 }}
+            >
+              {draftSaveStatus === "saving" ? "Saving…" : "Save draft"}
+            </button>
+          </div>
+          <div style={{ height: 6, borderRadius: 3, background: "#2f7a43", marginTop: 14, overflow: "hidden" }}>
+            <div style={{ height: "100%", borderRadius: 3, background: "#c8962a", width: `${(step / TOTAL_STEPS) * 100}%`, transition: "width 0.35s ease" }} />
+          </div>
+          <h1 style={{ fontSize: 24, fontWeight: 800, color: "#fff", margin: "16px 0 6px", lineHeight: 1.25 }}>{stepLabel}</h1>
+          <p style={{ fontSize: 14, lineHeight: 1.45, color: "#d6e3d9", margin: 0 }}>
+            {[
+              "Tell us about the case",
+              "Tell us about the athlete",
+              "Write your story and list what you need",
+              "Add photos to bring your case to life",
+              "Show sponsors what they\u2019ll receive",
+              "Check everything before submitting",
+            ][step - 1]}
+          </p>
         </div>
+      </div>
 
-        <div className="bg-white rounded-2xl border border-gray-200 p-6">
-          {/* Escape hatch — shown only when resumed via ?case={id} */}
-          {effectiveResumeId && (
-            <div className="mb-4 text-right">
-              <a href="/sponsorships/new?new=1" className="text-xs text-gray-400 hover:text-gray-600 underline">
-                Start a new case instead
-              </a>
+      {/* ── Body ── */}
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: "20px 20px 32px" }}>
+        <a
+          href="https://wa.me/263713825479?text=GET%20SPONSORED"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 mb-5 text-xs font-semibold text-[#25D366] hover:underline"
+        >
+          <svg width={13} height={13} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+          Prefer WhatsApp? Tap here to start on the bot instead
+        </a>
+
+        {effectiveResumeId && (
+          <div className="mb-4 text-right">
+            <a href="/sponsorships/new?new=1" className="text-xs text-gray-400 hover:text-gray-600 underline">
+              Start a new case instead
+            </a>
+          </div>
+        )}
+
+        {draftPrompt && !effectiveResumeId && (
+          <div className="mb-4 bg-amber-50 border border-amber-200 rounded-[14px] px-4 py-3 space-y-2">
+            <p className="text-sm font-semibold text-amber-900">You have an unfinished case</p>
+            <p className="text-xs text-amber-700 truncate">&ldquo;{draftPrompt.title || 'Untitled draft'}&rdquo;</p>
+            <div className="flex gap-2">
+              <button type="button"
+                onClick={() => {
+                  setDraftPrompt(null);
+                  setResumeLoading(true);
+                  router.replace(`/sponsorships/new?case=${draftPrompt.id}`);
+                  setPendingResumeId(draftPrompt.id);
+                }}
+                className="flex-1 text-xs font-semibold text-white bg-[#1a5c2a] rounded-[10px] px-3 py-2 hover:bg-[#154a22] transition-colors">
+                Continue draft
+              </button>
+              <button type="button"
+                onClick={() => {
+                  setDraftPrompt(null);
+                  router.replace('/sponsorships/new?new=1');
+                }}
+                className="flex-1 text-xs font-semibold text-gray-700 border border-gray-300 bg-white rounded-[10px] px-3 py-2 hover:bg-gray-50 transition-colors">
+                Start new
+              </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Draft-prompt — ask before resuming so users don't create duplicates */}
-          {draftPrompt && !effectiveResumeId && (
-            <div className="mb-5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-2">
-              <p className="text-sm font-semibold text-amber-900">You have an unfinished case</p>
-              <p className="text-xs text-amber-700 truncate">&ldquo;{draftPrompt.title || 'Untitled draft'}&rdquo;</p>
-              <div className="flex gap-2">
-                <button type="button"
-                  onClick={() => {
-                    setDraftPrompt(null);
-                    setResumeLoading(true);
-                    router.replace(`/sponsorships/new?case=${draftPrompt.id}`);
-                    setPendingResumeId(draftPrompt.id);
-                  }}
-                  className="flex-1 text-xs font-semibold text-white bg-[#1a5c2a] rounded-lg px-3 py-2 hover:bg-[#154a22] transition-colors">
-                  Continue draft
-                </button>
-                <button type="button"
-                  onClick={() => {
-                    setDraftPrompt(null);
-                    router.replace('/sponsorships/new?new=1');
-                  }}
-                  className="flex-1 text-xs font-semibold text-gray-700 border border-gray-300 bg-white rounded-lg px-3 py-2 hover:bg-gray-50 transition-colors">
-                  Start new
-                </button>
-              </div>
-            </div>
-          )}
+        {draftId && step <= 3 && saveStatus !== "idle" && (
+          <div className={`mb-3 text-xs font-medium flex items-center gap-1 ${
+            saveStatus === "saved" ? "text-green-600"
+            : saveStatus === "error" ? "text-red-500"
+            : "text-gray-400"
+          }`}>
+            {saveStatus === "saving" && <Loader2 size={11} className="animate-spin" />}
+            {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved ✓" : "Save failed — will retry when online"}
+          </div>
+        )}
 
-          <StepBar step={step} total={TOTAL_STEPS} />
-
-          {/* Autosave indicator */}
-          {draftId && step <= 3 && saveStatus !== "idle" && (
-            <div className={`mb-3 text-xs font-medium flex items-center gap-1 ${
-              saveStatus === "saved" ? "text-green-600"
-              : saveStatus === "error" ? "text-red-500"
-              : "text-gray-400"
-            }`}>
-              {saveStatus === "saving" && <Loader2 size={11} className="animate-spin" />}
-              {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved ✓" : "⚠ Save failed — will retry when online"}
-            </div>
-          )}
-
-          {topError && (
-            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-4">
-              {topError}
-            </div>
-          )}
+        {topError && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-[14px] px-4 py-3 text-sm mb-4">
+            {topError}
+          </div>
+        )}
 
           {/* ── STEP 1 — Basics ────────────────────────────────────────────── */}
           {step === 1 && (
-            <div className="space-y-5">
+            <div className="bg-white rounded-[14px] border border-[#e8ede9] p-5 space-y-5">
               <div>
                 <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 text-xs text-blue-800 mb-4">
                   <strong>How it works:</strong> Fill in the details → after submitting, ask a coach, teacher, or community leader to vouch for the case → GRS reviews it → it goes live for sponsors.
@@ -1433,7 +1457,7 @@ function NewSponsorshipWizardInner() {
                 <label className="text-xs font-medium text-gray-700 block mb-1">Title <span className="text-red-500">*</span></label>
                 <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120}
                   placeholder="e.g. Help Tinotenda reach the COSAFA Cup"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                 <div className="flex justify-between mt-0.5">
                   <FieldError msg={fieldErrors.title} />
                   <span className="text-xs text-gray-400 ml-auto">{title.length}/120</span>
@@ -1459,7 +1483,7 @@ function NewSponsorshipWizardInner() {
               <div>
                 <label className="text-xs font-medium text-gray-700 block mb-1">Category <span className="text-red-500">*</span></label>
                 <select value={category} onChange={(e) => setCategory(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white">
+                  className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white">
                   <option value="">Select a category…</option>
                   {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
@@ -1479,7 +1503,7 @@ function NewSponsorshipWizardInner() {
                       onChange={(e) => setBeneficiaryName(e.target.value)}
                       maxLength={150}
                       placeholder="e.g. Harare City FC U17 Boys"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white"
                     />
                   </div>
                   <label className="flex items-start gap-3 cursor-pointer">
@@ -1583,7 +1607,7 @@ function NewSponsorshipWizardInner() {
 
           {/* ── STEP 2 — Athlete ───────────────────────────────────────────── */}
           {step === 2 && (
-            <div className="space-y-5">
+            <div className="bg-white rounded-[14px] border border-[#e8ede9] p-5 space-y-5">
               <h2 className="font-semibold text-gray-900 mb-1">Athlete Details</h2>
 
               <div>
@@ -1602,14 +1626,14 @@ function NewSponsorshipWizardInner() {
                 <label className="text-xs font-medium text-gray-700 block mb-1">Province <span className="text-gray-400">(optional)</span></label>
                 <input type="text" value={province} onChange={(e) => setProvince(e.target.value)}
                   placeholder="e.g. Harare, Bulawayo, Manicaland"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
               </div>
 
               <div>
                 <label className="text-xs font-medium text-gray-700 block mb-1">One-line summary <span className="text-gray-400">(optional)</span></label>
                 <input type="text" value={storyShort} onChange={(e) => setStoryShort(e.target.value)} maxLength={200}
                   placeholder="A short sentence to catch a sponsor's eye"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                  className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                 <div className="flex justify-between mt-0.5">
                   <span />
                   <span className="text-xs text-gray-400">{storyShort.length}/200</span>
@@ -1623,19 +1647,19 @@ function NewSponsorshipWizardInner() {
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Guardian Full Name <span className="text-red-500">*</span></label>
                     <input type="text" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} placeholder="e.g. Tendai Moyo"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                     <FieldError msg={fieldErrors.guardian_name} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Relationship <span className="text-gray-400">(optional)</span></label>
                     <input type="text" value={guardianRelationship} onChange={(e) => setGuardianRelationship(e.target.value)} placeholder="e.g. Parent, Aunt, Guardian"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                     <FieldError msg={fieldErrors.guardian_relationship} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Guardian WhatsApp <span className="text-red-500">*</span></label>
                     <input type="tel" value={guardianWhatsapp} onChange={(e) => setGuardianWhatsapp(e.target.value)} placeholder="e.g. 0771 234 567"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                     <p className="text-xs text-gray-400 mt-0.5">GRS will contact the guardian to confirm consent before the case goes live.</p>
                     <FieldError msg={fieldErrors.guardian_whatsapp} />
                   </div>
@@ -1665,7 +1689,7 @@ function NewSponsorshipWizardInner() {
 
           {/* ── STEP 3 — Story & Needs ─────────────────────────────────────── */}
           {step === 3 && (
-            <div className="space-y-5">
+            <div className="bg-white rounded-[14px] border border-[#e8ede9] p-5 space-y-5">
               <h2 className="font-semibold text-gray-900 mb-1">Story &amp; Needs</h2>
 
               {/* Guided story questions */}
@@ -1682,7 +1706,7 @@ function NewSponsorshipWizardInner() {
                   </label>
                   <textarea value={storyWho} onChange={(e) => setStoryWho(e.target.value)} rows={2} maxLength={500}
                     placeholder="e.g. I am Tawanda Moyo, a 16-year-old striker for Mufakose FC. I have been playing football for 6 years."
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                    className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
                 </div>
 
                 <div>
@@ -1692,7 +1716,7 @@ function NewSponsorshipWizardInner() {
                   </label>
                   <textarea value={storyCurrent} onChange={(e) => setStoryCurrent(e.target.value)} rows={2} maxLength={500}
                     placeholder="e.g. My boots are 3 years old with holes in the sole. I have no shin pads."
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                    className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
                 </div>
 
                 <div>
@@ -1701,7 +1725,7 @@ function NewSponsorshipWizardInner() {
                   </label>
                   <textarea value={storyImpact} onChange={(e) => setStoryImpact(e.target.value)} rows={2} maxLength={500}
                     placeholder="e.g. With proper boots I can train safely and try out for the Zimbabwe Under-17 squad next year."
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                    className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
                 </div>
 
                 <div>
@@ -1711,7 +1735,7 @@ function NewSponsorshipWizardInner() {
                   </label>
                   <textarea value={storyUpcoming} onChange={(e) => setStoryUpcoming(e.target.value)} rows={2} maxLength={500}
                     placeholder="e.g. ZIFA Under-17 regional trials in Bulawayo, March 2027."
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                    className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
                 </div>
 
                 {/* THUTO draft button */}
@@ -1720,9 +1744,15 @@ function NewSponsorshipWizardInner() {
                     <button type="button"
                       onClick={handleDraftStory}
                       disabled={thutoDrafting || !storyWho.trim() || !storyCurrent.trim() || !storyImpact.trim() || thutoDraftCount >= 5}
-                      className="flex items-center gap-2 justify-center text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-xl px-4 py-2.5 transition-colors"
+                      className="flex items-center gap-2 justify-center text-sm font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-[12px] px-4 transition-colors"
+                      style={{ height: 52 }}
                     >
-                      {thutoDrafting ? <Loader2 size={12} className="animate-spin" /> : <span>✨</span>}
+                      {thutoDrafting ? <Loader2 size={14} className="animate-spin" /> : (
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path d="M8 1L9.5 5.5L14 7L9.5 8.5L8 13L6.5 8.5L2 7L6.5 5.5L8 1Z" fill="#e8c77f"/>
+                          <path d="M13 1L13.75 3L15 3.75L13.75 4.5L13 6.5L12.25 4.5L11 3.75L12.25 3L13 1Z" fill="#e8c77f" opacity="0.7"/>
+                        </svg>
+                      )}
                       {thutoDrafting ? "THUTO is writing…" : thutoDraftCount >= 5 ? "Draft limit reached (5/5)" : "Write my story with THUTO"}
                     </button>
                     {thutoDraftError && <p className="text-xs text-red-600">{thutoDraftError}</p>}
@@ -1743,7 +1773,7 @@ function NewSponsorshipWizardInner() {
                   </label>
                   <textarea value={story} onChange={(e) => setStory(e.target.value)} maxLength={3000} rows={7}
                     placeholder="Your story will appear here after THUTO drafts it, or write it directly."
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                    className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                   <div className="flex justify-between mt-0.5">
                     <FieldError msg={fieldErrors.story} />
                     <span className="text-xs text-gray-400">{story.length}/3000</span>
@@ -1969,7 +1999,7 @@ function NewSponsorshipWizardInner() {
               <div>
                 <label className="text-xs font-medium text-gray-700 block mb-1">Deadline <span className="text-gray-400">(optional)</span></label>
                 <input type="date" value={deadline} min={new Date().toISOString().split("T")[0]} onChange={(e) => setDeadline(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
+                  className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
               </div>
 
               {/* How support is given */}
@@ -2051,25 +2081,25 @@ function NewSponsorshipWizardInner() {
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Drop-off location name</label>
                     <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="e.g. Harare Academy"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                     <FieldError msg={fieldErrors.name} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Town / suburb</label>
                     <input type="text" value={payeeTown} onChange={(e) => setPayeeTown(e.target.value)} placeholder="e.g. Harare CBD"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                     <FieldError msg={fieldErrors.town} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Contact person name</label>
                     <input type="text" value={payeeContact} onChange={(e) => setPayeeContact(e.target.value)} placeholder="e.g. Coach Mujuru"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                     <FieldError msg={fieldErrors.contact_name} />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Contact phone / WhatsApp</label>
                     <input type="text" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="e.g. 0771 234 567"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                     <FieldError msg={fieldErrors.contact_phone} />
                   </div>
                 </div>
@@ -2087,7 +2117,7 @@ function NewSponsorshipWizardInner() {
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Town</label>
                     <input type="text" value={payeeTown} onChange={(e) => setPayeeTown(e.target.value)} placeholder="e.g. Harare"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Payment method</label>
@@ -2103,7 +2133,7 @@ function NewSponsorshipWizardInner() {
                     <label className="text-xs font-medium text-gray-700 block mb-1">Payment instructions</label>
                     <textarea value={payeeInstructions} onChange={(e) => setPayeeInstructions(e.target.value)} rows={3}
                       placeholder="Account numbers, reference, etc. — no personal accounts"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">
@@ -2152,23 +2182,23 @@ function NewSponsorshipWizardInner() {
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Institution name</label>
                     <input type="text" value={payeeName} onChange={(e) => setPayeeName(e.target.value)} placeholder="e.g. Harare Academy FC"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Finance contact name</label>
                     <input type="text" value={payeeContact} onChange={(e) => setPayeeContact(e.target.value)} placeholder="e.g. Mrs Chigwanda"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Contact phone</label>
                     <input type="text" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="e.g. 0712 345 678"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white" />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-1">Payment details</label>
                     <textarea value={payeeInstructions} onChange={(e) => setPayeeInstructions(e.target.value)} rows={3}
                       placeholder="Bank name, account number, branch — no personal accounts"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
+                      className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none" />
                   </div>
                 </div>
               )}
@@ -2183,7 +2213,7 @@ function NewSponsorshipWizardInner() {
 
           {/* ── STEP 4 — Photos & Video ────────────────────────────────────── */}
           {step === 4 && draftId && (
-            <div className="space-y-4">
+            <div className="bg-white rounded-[14px] border border-[#e8ede9] p-5 space-y-4">
               <div>
                 <h2 className="font-semibold text-gray-900 mb-1">Photos &amp; Video</h2>
                 <p className="text-xs text-gray-500">Add a cover photo, more images, Arena videos, or YouTube links. A cover photo is required to continue.</p>
@@ -2211,7 +2241,7 @@ function NewSponsorshipWizardInner() {
 
           {/* ── STEP 5 — What supporters get back ─────────────────────────── */}
           {step === 5 && draftId && (
-            <div className="space-y-5">
+            <div className="bg-white rounded-[14px] border border-[#e8ede9] p-5 space-y-5">
               <div>
                 <h2 className="font-semibold text-gray-900 mb-1">What supporters get back</h2>
                 <p className="text-xs text-gray-500">Every case includes 3 proof promises. Add custom thank-yous below to make your case stand out.</p>
@@ -2220,15 +2250,45 @@ function NewSponsorshipWizardInner() {
               {/* Always-on proof promises */}
               <div className="rounded-xl border border-green-200 bg-green-50 p-4 space-y-2">
                 <p className="text-xs font-semibold text-green-800 uppercase tracking-wide">Included with every case</p>
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {[
-                    { icon: "📸", label: "Photo with the item", detail: "Posted when the kit or equipment arrives" },
-                    { icon: "💬", label: "WhatsApp thank-you",  detail: "Sent personally within 1 week of receiving support" },
-                    { icon: "⚽", label: "Match update",        detail: "How you got on — sent 30 days after support received" },
+                    {
+                      icon: (
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <rect x="2" y="4" width="16" height="12" rx="2" stroke="#1a5c2a" strokeWidth="1.5"/>
+                          <circle cx="10" cy="10" r="3" stroke="#1a5c2a" strokeWidth="1.5"/>
+                          <circle cx="15" cy="6" r="1" fill="#1a5c2a"/>
+                        </svg>
+                      ),
+                      label: "Photo with the item",
+                      detail: "Posted when the kit or equipment arrives",
+                    },
+                    {
+                      icon: (
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <path d="M3 4C3 3.4 3.4 3 4 3H16C16.6 3 17 3.4 17 4V13C17 13.6 16.6 14 16 14H6L3 17V4Z" stroke="#1a5c2a" strokeWidth="1.5" strokeLinejoin="round"/>
+                        </svg>
+                      ),
+                      label: "WhatsApp thank-you",
+                      detail: "Sent personally within 1 week of receiving support",
+                    },
+                    {
+                      icon: (
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <circle cx="10" cy="10" r="7" stroke="#1a5c2a" strokeWidth="1.5"/>
+                          <path d="M7 10C7 10 8 12 10 12C12 12 13 10 13 10" stroke="#1a5c2a" strokeWidth="1.5" strokeLinecap="round"/>
+                          <circle cx="10" cy="7" r="1" fill="#1a5c2a"/>
+                        </svg>
+                      ),
+                      label: "Match update",
+                      detail: "How you got on — sent 30 days after support received",
+                    },
                   ].map((p) => (
-                    <div key={p.label} className="flex items-start gap-2.5">
-                      <span className="text-base leading-tight">{p.icon}</span>
-                      <div>
+                    <div key={p.label} className="flex items-start gap-3">
+                      <div className="shrink-0 w-[42px] h-[42px] rounded-[12px] flex items-center justify-center" style={{ background: "#e6efe8" }}>
+                        {p.icon}
+                      </div>
+                      <div className="pt-1">
                         <p className="text-xs font-semibold text-green-900">{p.label}</p>
                         <p className="text-xs text-green-700">{p.detail}</p>
                       </div>
@@ -2558,7 +2618,7 @@ function NewSponsorshipWizardInner() {
 
           {/* ── STEP 6 — Review & Submit ───────────────────────────────────── */}
           {step === 6 && draftId && (
-            <div className="space-y-5">
+            <div className="bg-white rounded-[14px] border border-[#e8ede9] p-5 space-y-5">
               <h2 className="font-semibold text-gray-900 mb-1">Review &amp; Submit</h2>
               <p className="text-xs text-gray-500">Review your case details below, then submit.</p>
 
@@ -2647,7 +2707,12 @@ function NewSponsorshipWizardInner() {
                     disabled={advisoryLoading}
                     className="flex items-center gap-1.5 text-xs font-semibold text-[#1a5c2a] border border-[#1a5c2a]/30 bg-[#f0fdf4] hover:bg-[#1a5c2a]/10 disabled:opacity-50 rounded-lg px-3 py-1.5 transition-colors"
                   >
-                    {advisoryLoading ? <Loader2 size={11} className="animate-spin" /> : <span>🔍</span>}
+                    {advisoryLoading ? <Loader2 size={11} className="animate-spin" /> : (
+                      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+                        <circle cx="5.5" cy="5.5" r="4" stroke="#1a5c2a" strokeWidth="1.5"/>
+                        <path d="M9 9L12 12" stroke="#1a5c2a" strokeWidth="1.5" strokeLinecap="round"/>
+                      </svg>
+                    )}
                     {advisoryLoading ? "Checking…" : "Check with THUTO"}
                   </button>
                 </div>
@@ -2656,7 +2721,13 @@ function NewSponsorshipWizardInner() {
                   <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2">
                     {advisoryItems.map((item) => (
                       <div key={item.item} className={`flex items-start gap-2 text-xs ${item.met ? "text-green-700" : "text-amber-800"}`}>
-                        <span className="shrink-0 mt-0.5">{item.met ? "✅" : "⚠️"}</span>
+                        <span className="shrink-0 mt-0.5">
+                          {item.met ? (
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#16a34a"/><path d="M4.5 7L6.5 9L9.5 5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                          ) : (
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1L13 12H1L7 1Z" fill="#d97706"/><path d="M7 5V8M7 10V10.5" stroke="white" strokeWidth="1.5" strokeLinecap="round"/></svg>
+                          )}
+                        </span>
                         <span>{item.tip}</span>
                       </div>
                     ))}
@@ -2699,94 +2770,66 @@ function NewSponsorshipWizardInner() {
             </div>
           )}
 
-          {/* ── Navigation ─────────────────────────────────────────────────── */}
-          <div className="mt-6 space-y-3">
-            {/* Save-draft feedback */}
-            {draftSaveStatus === "saved" && (
-              <div className="bg-green-50 border border-green-200 text-green-700 rounded-xl px-4 py-3 text-sm text-center">
-                Saved ✓ — you can close this page and continue later
-              </div>
-            )}
-            {draftSaveStatus === "error" && (
-              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3">
-                <span>{draftSaveError ?? "Save failed. Please try again."}</span>
+        {/* ── Navigation ─────────────────────────────────────────────────── */}
+        <div className="mt-5 space-y-3">
+          {draftSaveStatus === "saved" && (
+            <div className="bg-green-50 border border-green-200 text-green-700 rounded-[14px] px-4 py-3 text-sm text-center">
+              Saved ✓ — you can close this page and continue later
+            </div>
+          )}
+          {draftSaveStatus === "error" && (
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-[14px] px-4 py-3 text-sm flex items-center justify-between gap-3">
+              <span>{draftSaveError ?? "Save failed. Please try again."}</span>
+              <button onClick={handleSaveDraft} className="shrink-0 text-xs font-semibold underline hover:no-underline">
+                Retry
+              </button>
+            </div>
+          )}
+
+          {step > 1 && (
+            <button onClick={handleBack}
+              className="w-full border border-gray-300 text-gray-700 text-sm font-medium py-3 rounded-[12px] hover:bg-gray-50 transition-colors">
+              Back
+            </button>
+          )}
+
+          {step === TOTAL_STEPS ? (
+            <div className="space-y-2">
+              {caseStatus === "draft" ? (
                 <button
-                  onClick={handleSaveDraft}
-                  className="shrink-0 text-xs font-semibold underline hover:no-underline"
+                  onClick={handleSubmit}
+                  disabled={submitting || !title.trim() || !story.trim()}
+                  className="w-full rounded-[12px] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800 }}
                 >
-                  Retry
+                  {submitting && <Loader2 size={16} className="animate-spin" />}
+                  Submit for review →
                 </button>
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              {step > 1 && (
-                <button onClick={handleBack}
-                  className="flex-1 border border-gray-300 text-gray-700 text-sm font-medium py-2.5 rounded-xl hover:bg-gray-50 transition-colors">
-                  Back
-                </button>
-              )}
-
-              {step === TOTAL_STEPS ? (
-                /* Step 6: Save draft + Submit for review (or View my case if already submitted) */
-                <>
-                  <button
-                    onClick={handleSaveDraft}
-                    disabled={draftSaveStatus === "saving" || creating || saving}
-                    className="border border-[#1a5c2a] text-[#1a5c2a] text-sm font-medium py-2.5 px-4 rounded-xl hover:bg-[#1a5c2a]/5 transition-colors disabled:opacity-50 flex items-center justify-center gap-1 whitespace-nowrap"
-                  >
-                    {draftSaveStatus === "saving"
-                      ? <><Loader2 size={13} className="animate-spin" /> Saving…</>
-                      : "Save draft"}
-                  </button>
-                  {caseStatus === "draft" ? (
-                    <button
-                      onClick={handleSubmit}
-                      disabled={submitting || !title.trim() || !story.trim()}
-                      className="flex-1 bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-                    >
-                      {submitting && <Loader2 size={14} className="animate-spin" />}
-                      Submit for review →
-                    </button>
-                  ) : (
-                    <a
-                      href={`/account/cases/${draftId}`}
-                      className="flex-1 bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] transition-colors flex items-center justify-center"
-                    >
-                      View my case →
-                    </a>
-                  )}
-                </>
               ) : (
-                /* Steps 1–5: Save draft + Continue */
-                <>
-                  {step < TOTAL_STEPS && (
-                    <button
-                      onClick={handleSaveDraft}
-                      disabled={draftSaveStatus === "saving" || creating || saving}
-                      className="border border-[#1a5c2a] text-[#1a5c2a] text-sm font-medium py-2.5 px-4 rounded-xl hover:bg-[#1a5c2a]/5 transition-colors disabled:opacity-50 flex items-center justify-center gap-1 whitespace-nowrap"
-                    >
-                      {draftSaveStatus === "saving"
-                        ? <><Loader2 size={13} className="animate-spin" /> Saving…</>
-                        : "Save draft"}
-                    </button>
-                  )}
-                  <button
-                    onClick={handleContinue}
-                    disabled={!canContinue() || creating || saving}
-                    className="flex-1 bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {(creating || saving) && <Loader2 size={14} className="animate-spin" />}
-                    {step === 1 ? "Create Draft & Continue" : "Save & Continue"}
-                  </button>
-                </>
+                <a
+                  href={`/account/cases/${draftId}`}
+                  className="w-full rounded-[12px] flex items-center justify-center transition-colors"
+                  style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800, textDecoration: "none", display: "flex" }}
+                >
+                  View my case →
+                </a>
               )}
             </div>
-          </div>
+          ) : (
+            <button
+              onClick={handleContinue}
+              disabled={!canContinue() || creating || saving}
+              className="w-full rounded-[12px] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800 }}
+            >
+              {(creating || saving) && <Loader2 size={16} className="animate-spin" />}
+              {step === 1 ? "Create Draft & Continue" : "Save & Continue"}
+            </button>
+          )}
         </div>
 
         {/* Strong case tip — always visible */}
-        <div className="mt-4">
+        <div className="mt-5">
           <StrongCaseTip />
         </div>
 

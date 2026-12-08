@@ -46,3 +46,6 @@ exercises-dataset/
 exercises-dataset.zip
 database/
 
+# design mockups — local only, never commit
+design-ref/
+
