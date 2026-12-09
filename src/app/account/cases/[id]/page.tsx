@@ -72,6 +72,7 @@ interface CaseData {
   resubmitted_at?: string | null;
   support_paused?: boolean;
   support_paused_reason?: string | null;
+  social_share_consent?: boolean;
 }
 
 interface DraftReport {
@@ -545,7 +546,8 @@ export default function OwnerCaseDetailPage() {
   const [vouchSubmitting,  setVouchSubmitting]  = useState(false);
   const [vouchError,       setVouchError]       = useState<string | null>(null);
   const [vouchSuccess,     setVouchSuccess]     = useState(false);
-  const [autoAcceptSaving, setAutoAcceptSaving] = useState(false);
+  const [autoAcceptSaving,   setAutoAcceptSaving]   = useState(false);
+  const [fbShareSaving,      setFbShareSaving]      = useState(false);
 
   // Update composer
   const [showProofPrompt, setShowProofPrompt] = useState(false);
@@ -1199,6 +1201,37 @@ export default function OwnerCaseDetailPage() {
                 className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ${caseData.auto_accept_introductions ? "bg-[#1a5c2a]" : "bg-gray-200"} ${autoAcceptSaving ? "cursor-not-allowed opacity-50" : ""}`}
               >
                 <span className={`mt-0.5 ml-0.5 inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${caseData.auto_accept_introductions ? "translate-x-5" : "translate-x-0"}`} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 8b — Facebook share consent (adult owner, building or live only) */}
+        {isOwnerOrAdmin && !caseData.is_minor && (caseData.status === 'building' || caseData.status === 'live') && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex-1">
+                <h2 className="text-sm font-semibold text-gray-900">Share on GRS Facebook Page</h2>
+                <p className="mt-0.5 text-xs text-gray-500">
+                  Allow GRS to post this case on the GRS Facebook Page to reach more potential sponsors.
+                  Admin will review the post before it goes live.
+                </p>
+              </div>
+              <button
+                role="switch"
+                aria-checked={!!caseData.social_share_consent}
+                disabled={fbShareSaving}
+                onClick={async () => {
+                  const next = !caseData.social_share_consent;
+                  setFbShareSaving(true);
+                  try {
+                    await api.post(`/sponsorships/${caseData.id}/social-consent`, { consent: next });
+                    setCaseData((prev) => prev ? { ...prev, social_share_consent: next } : prev);
+                  } catch { /* silent */ } finally { setFbShareSaving(false); }
+                }}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ${caseData.social_share_consent ? 'bg-[#1a5c2a]' : 'bg-gray-200'} ${fbShareSaving ? 'cursor-not-allowed opacity-50' : ''}`}
+              >
+                <span className={`mt-0.5 ml-0.5 inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${caseData.social_share_consent ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
             </div>
           </div>
