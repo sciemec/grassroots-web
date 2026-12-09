@@ -204,6 +204,7 @@ export default function ArenaPage() {
   const [uploadProgress,    setUploadProgress]     = useState(0);
   const [mediaError,        setMediaError]         = useState<string | null>(null);
   const [visibilityNotice,  setVisibilityNotice]   = useState<string | null>(null);
+  const [shareFb,           setShareFb]            = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const playRef       = useRef<HTMLDivElement>(null);
@@ -713,6 +714,7 @@ export default function ArenaPage() {
       const payload: Record<string, unknown> = { body: postBody, post_type: "standard" };
       if (image_url) payload.image_url = image_url;
       if (video_url) payload.video_url = video_url;
+      if (shareFb) payload.social_share_fb = true;
       // Guard: check token before sending to backend — avoids a confusing 401
       // when the session token is null (sends "Bearer null" without this check).
       if (!authToken) {
@@ -730,6 +732,7 @@ export default function ArenaPage() {
       const json = await res.json();
       setNewPostBody("");
       clearMedia();
+      setShareFb(false);
       setVisibilityNotice(json.visibility_notice ?? null);
       // Prepend the new post so pagination state is preserved
       const created: Post = json.post ?? json.data ?? { ...json, liked: 0, like_count: 0, comment_count: 0, created_at: new Date().toISOString() };
@@ -1509,6 +1512,18 @@ export default function ArenaPage() {
                         {uploadingMedia ? `${uploadProgress}%` : submitting ? "Posting…" : "Post"}
                       </button>
                     </div>
+                    {/* Facebook share opt-in — adults only */}
+                    {user && !["under_13", "13_17"].includes(user.age_group ?? "") && (
+                      <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={shareFb}
+                          onChange={(e) => setShareFb(e.target.checked)}
+                          className="h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+                        />
+                        <span className="text-xs text-gray-500">Share on GRS Facebook Page</span>
+                      </label>
+                    )}
                     {/* Hidden file inputs */}
                     <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageSelect} />
                     <input ref={videoInputRef} type="file" accept="video/mp4,video/quicktime,video/*" className="hidden" onChange={handleVideoSelect} />

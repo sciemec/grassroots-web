@@ -26,6 +26,7 @@ export default function ConsentPage() {
   const [submitting, setSubmitting] = useState(false);
   const [waLink, setWaLink]       = useState<string | null>(null);
   const [shortCode, setShortCode] = useState<string | null>(null);
+  const [shareFb, setShareFb]     = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -51,9 +52,10 @@ export default function ConsentPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          squad_member_id: selected.id,
-          parent_name:     parentName.trim(),
-          relationship:    relationship.trim(),
+          squad_member_id:  selected.id,
+          parent_name:      parentName.trim(),
+          relationship:     relationship.trim(),
+          social_share_fb:  shareFb,
         }),
       });
 
@@ -178,6 +180,20 @@ export default function ConsentPage() {
               I agree that{" "}
               <strong>{selected?.display.split(" ")[0]}</strong> can have a sponsorship case on
               Grassroots Sports. I understand the case will be reviewed by an admin before it goes live.
+            </span>
+          </label>
+
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={shareFb}
+              onChange={(e) => setShareFb(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+            />
+            <span className="text-sm text-gray-700">
+              <span className="font-medium">Optional:</span> I am OK for GRS to share{" "}
+              <strong>{selected?.display.split(" ")[0]}</strong>&apos;s case on the GRS Facebook Page
+              to help reach more potential sponsors.
             </span>
           </label>
 
