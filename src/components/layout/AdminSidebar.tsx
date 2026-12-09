@@ -15,6 +15,7 @@ import { useSidebarStore } from '@/lib/sidebar-store';
 
 const ADMIN_TOOLS = [
   { href: '/admin/kit-catalogue',  label: 'Kit Catalogue',   icon: <Tag size={16} /> },
+  { href: '/admin/reward-tiers',   label: 'Reward Tiers',    icon: <Tag size={16} /> },
   { href: '/admin/users',          label: 'Users',           icon: <Users size={16} /> },
   { href: '/admin/verifications',  label: 'Verifications',   icon: <ShieldCheck size={16} /> },
   { href: '/admin/scout-requests', label: 'Scout Requests',  icon: <Search size={16} /> },

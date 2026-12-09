@@ -2,10 +2,17 @@
 // src/components/sponsorship/RewardsPanel.tsx
 // Reward cards shown on the public case page. Clicking a card pre-selects it in the SupportNow modal.
 
-import { Gift, Clock, Users } from "lucide-react";
+import { Gift, Clock, Users, Megaphone } from "lucide-react";
 
 const GRS_GREEN = "#1a5c2a";
 const GOLD      = "#c8962a";
+const PLATFORM_LABELS: Record<string, string> = {
+  whatsapp_status: 'WhatsApp Status',
+  facebook:        'Facebook',
+  instagram:       'Instagram',
+  tiktok:          'TikTok',
+  arena:           'GRS Arena',
+};
 
 export interface Reward {
   id: string;
@@ -18,6 +25,10 @@ export interface Reward {
   duration: string | null;
   photo_url: string | null;
   sort_order: number;
+  tier_id: string | null;
+  template_id: string | null;
+  is_shoutout: boolean;
+  social_platforms: string[] | null;
 }
 
 interface Props {
@@ -85,7 +96,21 @@ export default function RewardsPanel({ rewards, onSelectReward, selectedId }: Pr
                         <Users size={10} /> {remaining} left
                       </span>
                     )}
+                    {r.is_shoutout && (
+                      <span className="flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full">
+                        <Megaphone size={9} /> Shout-out
+                      </span>
+                    )}
                   </div>
+                  {r.is_shoutout && r.social_platforms && r.social_platforms.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {r.social_platforms.map((pv) => (
+                        <span key={pv} className="text-[10px] text-purple-600 bg-purple-50 border border-purple-100 px-1.5 py-0.5 rounded-full">
+                          {PLATFORM_LABELS[pv] ?? pv}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 {r.amount_cents && r.amount_cents > 0 && (
                   <div

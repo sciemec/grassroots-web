@@ -92,6 +92,10 @@ interface Reward {
   duration: string | null;
   photo_url: string | null;
   sort_order: number;
+  tier_id: string | null;
+  template_id: string | null;
+  is_shoutout: boolean;
+  social_platforms: string[] | null;
 }
 
 // Kept for one-release backward compat (old cases may still have these in the API response)
@@ -287,6 +291,8 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
   // proof of use (owner, live)
   const [showProofForm,   setShowProofForm]   = useState(false);
   const [proofBody,       setProofBody]       = useState("");
+  const [proofKind,       setProofKind]       = useState<"photo" | "screenshot" | "link">("photo");
+  const [proofLink,       setProofLink]       = useState("");
   const [proofSubmitting, setProofSubmitting] = useState(false);
   const [proofError,      setProofError]      = useState<string | null>(null);
   const [proofSuccess,    setProofSuccess]    = useState(false);
@@ -678,7 +684,13 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
       const res = await fetch(`${base}/sponsorships/${caseData!.id}/updates`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ body: proofBody.trim(), kind: "proof", notify_sponsors: true }),
+        body: JSON.stringify({
+          body:       proofBody.trim(),
+          kind:       "proof",
+          proof_kind: proofKind,
+          proof_link: proofKind === "link" ? proofLink.trim() : undefined,
+          notify_sponsors: true,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -688,6 +700,7 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
       setProofSuccess(true);
       setShowProofForm(false);
       setProofBody("");
+      setProofLink("");
       setCaseData((prev) => prev ? { ...prev, updates: [json.data, ...(prev.updates ?? [])] } : prev);
     } catch {
       setProofError("Network error. Please try again.");
@@ -1525,18 +1538,35 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
                   {proofError && (
                     <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 text-xs mb-3">{proofError}</div>
                   )}
+                  {/* Proof kind toggle */}
+                  <div className="flex gap-2 mb-3">
+                    {(["photo", "screenshot", "link"] as const).map((k) => (
+                      <button key={k} type="button"
+                        onClick={() => setProofKind(k)}
+                        className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${proofKind === k ? 'bg-[#1a5c2a] text-white border-[#1a5c2a]' : 'border-gray-300 text-gray-600 hover:border-[#1a5c2a]/40'}`}
+                      >
+                        {k === "photo" ? "Photo" : k === "screenshot" ? "Screenshot" : "Link"}
+                      </button>
+                    ))}
+                  </div>
                   <label className="text-xs font-medium text-gray-700 block mb-1">What did the support go towards?</label>
                   <textarea
                     value={proofBody}
                     onChange={(e) => setProofBody(e.target.value)}
                     maxLength={1000}
                     rows={4}
-                    placeholder="e.g. Purchased boots and training kit for the upcoming season. Receipt sent to GRS via WhatsApp."
+                    placeholder={proofKind === "link" ? "Describe what the link shows, e.g. receipt for boots purchased on 1 Dec." : "e.g. Purchased boots and training kit for the upcoming season. Receipt sent to GRS via WhatsApp."}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 mb-3"
                   />
+                  {proofKind === "link" && (
+                    <input type="url" value={proofLink} onChange={(e) => setProofLink(e.target.value)}
+                      placeholder="https://…"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 mb-3"
+                    />
+                  )}
                   <div className="flex gap-2">
                     <button
-                      onClick={() => { setShowProofForm(false); setProofError(null); setProofBody(""); }}
+                      onClick={() => { setShowProofForm(false); setProofError(null); setProofBody(""); setProofLink(""); }}
                       className="flex-1 border border-gray-300 text-gray-700 text-xs font-medium py-2 rounded-lg hover:bg-gray-50"
                     >
                       Cancel

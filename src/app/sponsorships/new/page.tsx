@@ -7,7 +7,7 @@ import { PublicNavbar } from "@/components/layout/public-navbar";
 import StrongCaseTip from "@/components/sponsorship/StrongCaseTip";
 import MediaManager from "@/components/sponsorship/MediaManager";
 import EligibilityChecklist from "@/components/sponsorship/EligibilityChecklist";
-import { CheckCircle2, ExternalLink, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, Trash2, Upload } from "lucide-react";
 import api from "@/lib/api";
 import type { AxiosError } from "axios";
 import { trackCustomEvent } from "@/lib/meta-pixel";
@@ -58,25 +58,30 @@ interface Reward {
   id: string; title: string; description: string | null; amount_cents: number | null;
   quantity_limit: number | null; claimed_count: number; needs_address: boolean;
   duration: string | null; photo_url: string | null; sort_order: number;
+  tier_id: string | null; template_id: string | null;
+  is_shoutout: boolean; social_platforms: string[] | null;
 }
 
-const REWARD_TEMPLATES = [
-  { label: 'WhatsApp thank-you voice note',           title: 'WhatsApp thank-you voice note',                            description: 'A personal thank-you voice note sent to you on WhatsApp from the team.',                                                                   amount: 2,   duration: '' },
-  { label: 'Shout-out on team WhatsApp/Facebook',     title: 'Shout-out on team WhatsApp status/Facebook',              description: 'Your name or business mentioned in a shout-out on our WhatsApp status and Facebook page.',                                              amount: 5,   duration: '' },
-  { label: 'Name on the Wall of Supporters',          title: 'Name on the Wall of Supporters',                          description: 'Your name added to our Wall of Supporters — a permanent record of everyone who helped make this happen.',                               amount: 5,   duration: '' },
-  { label: 'Signed team photo (digital)',             title: 'Signed team photo (digital)',                             description: 'A digital photo of the team, signed by the players, sent to you by email or WhatsApp.',                                                 amount: 10,  duration: '' },
-  { label: 'Mention in a Match Eye highlight video',  title: 'Mention in a Match Eye highlight video',                  description: 'Your name or business mentioned in a highlight video posted on GrassRoots Match Eye.',                                                   amount: 15,  duration: '' },
-  { label: 'Signed team photo (printed)',             title: 'Signed team photo (printed)',                             description: 'A printed and signed team photo posted to your address.',                                                                               amount: 20,  duration: '' },
-  { label: 'Invite to watch a home match',            title: 'Invite to watch a home match',                            description: 'An invitation to attend one of our home matches as our guest.',                                                                         amount: 25,  duration: 'One match' },
-  { label: 'Present the man-of-the-match award',      title: 'Present the man-of-the-match award',                      description: 'The honour of presenting the man-of-the-match award at one of our home games.',                                                         amount: 50,  duration: 'One match' },
-  { label: 'Name on the team banner for the season',  title: 'Name on the team banner for the season',                  description: "Your name or business logo displayed on the team's banner at every home match for the full season.",                                    amount: 50,  duration: 'Full season' },
-  { label: 'Business logo on bibs/training kit',      title: 'Business logo on bibs/training kit',                      description: "Your business logo printed on the team's training bibs or training kit for the season.",                                               amount: 100, duration: 'Full season' },
-  { label: 'Group coaching clinic',                   title: "Group coaching clinic for the supporter's community",     description: 'A group coaching clinic run by our coaches for your community, school, or organisation.',                                               amount: 150, duration: '' },
-  { label: 'Kit Sponsor',                             title: 'Kit Sponsor (logo on match kit + team photo)',            description: 'Your business logo on the official match kit for the season, plus a framed team photo to display in your business.',                    amount: 250, duration: 'Full season' },
-  { label: 'Custom',                                  title: '',                                                        description: '',                                                                                                                                      amount: 0,   duration: '' },
-] as const;
+interface RewardTemplateItem {
+  id: string; tier_id: string; name: string; description: string | null;
+  applies_to: string; in_person: boolean; is_shoutout: boolean; active: boolean; sort_order: number;
+}
+interface RewardTierData {
+  id: string; name: string; applies_to: string; min_amount_cents: number;
+  active: boolean; sort_order: number; templates: RewardTemplateItem[];
+}
 
-const DURATION_OPTIONS = ['One match', '1 month', '3 months', '6 months', 'Full season', 'Custom'] as const;
+const TIER_COLORS: Record<string, string> = {
+  Bronze: '#cd7f32', Silver: '#9ca3af', Gold: '#c8962a',
+  Platinum: '#64748b', Diamond: '#3b82f6',
+};
+const PLATFORM_OPTIONS = [
+  { value: 'whatsapp_status', label: 'WhatsApp Status' },
+  { value: 'facebook',        label: 'Facebook' },
+  { value: 'instagram',       label: 'Instagram' },
+  { value: 'tiktok',          label: 'TikTok' },
+  { value: 'arena',           label: 'GRS Arena' },
+];
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -218,29 +223,16 @@ function NewSponsorshipWizardInner() {
   // latest-draft sets this so the resume effect can fire even if router.replace is a no-op.
   const [pendingResumeId, setPendingResumeId] = useState<string | null>(null);
 
-  // Step 5 — Rewards
-  const [rewards,          setRewards]          = useState<Reward[]>([]);
-  const [rewardsLoading,   setRewardsLoading]   = useState(false);
-  const [rewardTemplate,   setRewardTemplate]   = useState("");
-  const [rewardTitle,      setRewardTitle]      = useState("");
-  const [rewardDesc,       setRewardDesc]       = useState("");
-  const [rewardAmount,     setRewardAmount]     = useState("");
-  const [rewardLimitOn,    setRewardLimitOn]    = useState(false);
-  const [rewardLimit,      setRewardLimit]      = useState("");
-  const [rewardNeedsAddr,  setRewardNeedsAddr]  = useState(false);
-  const [rewardSaving,     setRewardSaving]     = useState(false);
-  const [rewardAddError,   setRewardAddError]   = useState<string | null>(null);
-  const [rewardDeleteError,setRewardDeleteError]= useState<string | null>(null);
-  const [rewardPhotoUploading, setRewardPhotoUploading] = useState<Record<string, boolean>>({});
-  const [rewardDuration,       setRewardDuration]       = useState("");
-  const [rewardCustomDuration, setRewardCustomDuration] = useState("");
-  const [editingRewardId,      setEditingRewardId]      = useState<string | null>(null);
-  const [editRewardData,       setEditRewardData]       = useState<{
-    title: string; description: string; amount: string;
-    limitOn: boolean; limit: string; duration: string; customDuration: string;
-  } | null>(null);
-  const [editRewardSaving,  setEditRewardSaving]  = useState(false);
-  const [editRewardError,   setEditRewardError]   = useState<string | null>(null);
+  // Step 5 — Rewards (tier-based)
+  const [rewards,           setRewards]           = useState<Reward[]>([]);
+  const [rewardsLoading,    setRewardsLoading]    = useState(false);
+  const [rewardDeleteError, setRewardDeleteError] = useState<string | null>(null);
+  const [tiersList,         setTiersList]         = useState<RewardTierData[]>([]);
+  const [tiersLoading,      setTiersLoading]      = useState(false);
+  const [addedTemplateMap,  setAddedTemplateMap]  = useState<Record<string, string>>({}); // template_id → reward_id
+  const [shoutoutPickerId,  setShoutoutPickerId]  = useState<string | null>(null);
+  const [shoutoutPlatforms, setShoutoutPlatforms] = useState<string[]>([]);
+  const [tierRewardSaving,  setTierRewardSaving]  = useState<Record<string, boolean>>({});
   const [needDeleteError, setNeedDeleteError] = useState<string | null>(null);
 
   const isCoach   = user?.role === "coach" || user?.role === "admin";
@@ -932,91 +924,50 @@ function NewSponsorshipWizardInner() {
 
   // ── Reward helpers ────────────────────────────────────────────────────────
 
-  const SAFEGUARDING_WORDS = ['private', 'one-on-one', '1-on-1', 'personal session'];
-
-  const checkRewardSafeguarding = (title: string, desc: string): string | null => {
-    const isProtected = isMinor || beneficiaryType === 'team';
-    if (!isProtected) return null;
-    const text = (title + ' ' + desc).toLowerCase();
-    for (const word of SAFEGUARDING_WORDS) {
-      if (text.includes(word)) {
-        return 'This reward appears to offer private or one-to-one contact. For safeguarding reasons this is not permitted for cases involving minors or groups — please rephrase.';
-      }
-    }
-    return null;
-  };
-
   const loadRewards = (id: string) => {
     setRewardsLoading(true);
     api.get<{ data: Reward[] }>(`/sponsorships/${id}/rewards`)
-      .then((r) => { if (r.data?.data) setRewards(r.data.data); })
+      .then((r) => {
+        if (r.data?.data) {
+          setRewards(r.data.data);
+          const map: Record<string, string> = {};
+          for (const rw of r.data.data) { if (rw.template_id) map[rw.template_id] = rw.id; }
+          setAddedTemplateMap(map);
+        }
+      })
       .catch(() => {})
       .finally(() => setRewardsLoading(false));
   };
 
-  const applyTemplate = (label: string) => {
-    const tpl = REWARD_TEMPLATES.find((t) => t.label === label);
-    if (!tpl) return;
-    setRewardTitle(tpl.title);
-    setRewardDesc(tpl.description);
-    setRewardAmount(tpl.amount > 0 ? String(tpl.amount) : '');
-    setRewardDuration(tpl.duration);
-    setRewardCustomDuration('');
+  const loadTiers = (appliesTo: string) => {
+    setTiersLoading(true);
+    api.get<{ data: RewardTierData[] }>(`/reward-tiers?applies_to=${appliesTo}`)
+      .then((r) => { if (r.data?.data) setTiersList(r.data.data); })
+      .catch(() => {})
+      .finally(() => setTiersLoading(false));
   };
 
-  const addReward = async () => {
-    if (!draftId || !rewardTitle.trim()) return;
-    const safeguardMsg = checkRewardSafeguarding(rewardTitle, rewardDesc);
-    if (safeguardMsg) { setRewardAddError(safeguardMsg); return; }
-    setRewardSaving(true);
-    setRewardAddError(null);
+  const addTierReward = async (template: RewardTemplateItem, tier: RewardTierData, platforms?: string[]) => {
+    if (!draftId) return;
+    setTierRewardSaving((prev) => ({ ...prev, [template.id]: true }));
     try {
-      const duration = rewardDuration === 'Custom' ? rewardCustomDuration.trim() : rewardDuration;
       const res = await api.post<{ data: Reward }>(`/sponsorships/${draftId}/rewards`, {
-        title:          rewardTitle.trim(),
-        description:    rewardDesc.trim() || null,
-        amount_cents:   rewardAmount ? Math.round(parseFloat(rewardAmount) * 100) : null,
-        quantity_limit: rewardLimitOn && rewardLimit ? parseInt(rewardLimit, 10) : null,
-        needs_address:  rewardNeedsAddr,
-        duration:       duration || null,
+        tier_id:          tier.id,
+        template_id:      template.id,
+        title:            template.name,
+        description:      template.description,
+        amount_cents:     tier.min_amount_cents,
+        is_shoutout:      template.is_shoutout,
+        social_platforms: template.is_shoutout ? (platforms ?? []) : undefined,
       });
       if (res.data?.data) {
         setRewards((r) => [...r, res.data.data]);
-        setRewardTemplate(""); setRewardTitle(""); setRewardDesc("");
-        setRewardAmount(""); setRewardLimitOn(false); setRewardLimit("");
-        setRewardNeedsAddr(false); setRewardDuration(""); setRewardCustomDuration("");
+        setAddedTemplateMap((prev) => ({ ...prev, [template.id]: res.data.data.id }));
       }
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setRewardAddError(ax.response?.data?.message ?? "Could not add reward. Please try again.");
-    } finally {
-      setRewardSaving(false);
-    }
-  };
-
-  const updateReward = async (rewardId: string) => {
-    if (!draftId || !editRewardData) return;
-    const safeguardMsg = checkRewardSafeguarding(editRewardData.title, editRewardData.description);
-    if (safeguardMsg) { setEditRewardError(safeguardMsg); return; }
-    setEditRewardSaving(true);
-    setEditRewardError(null);
-    try {
-      const duration = editRewardData.duration === 'Custom' ? editRewardData.customDuration.trim() : editRewardData.duration;
-      const res = await api.patch<{ data: Reward }>(`/sponsorships/${draftId}/rewards/${rewardId}`, {
-        title:          editRewardData.title.trim(),
-        description:    editRewardData.description.trim() || null,
-        amount_cents:   editRewardData.amount ? Math.round(parseFloat(editRewardData.amount) * 100) : null,
-        quantity_limit: editRewardData.limitOn && editRewardData.limit ? parseInt(editRewardData.limit, 10) : null,
-        duration:       duration || null,
-      });
-      setRewards((r) => r.map((x) => x.id === rewardId ? res.data.data : x));
-      setEditingRewardId(null);
-      setEditRewardData(null);
-    } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setEditRewardError(ax.response?.data?.message ?? "Could not save changes. Please try again.");
-    } finally {
-      setEditRewardSaving(false);
+      if (shoutoutPickerId === template.id) { setShoutoutPickerId(null); setShoutoutPlatforms([]); }
+    } catch { /* non-blocking — user can retry by unticking and re-ticking */ }
+    finally {
+      setTierRewardSaving((prev) => ({ ...prev, [template.id]: false }));
     }
   };
 
@@ -1026,31 +977,14 @@ function NewSponsorshipWizardInner() {
     try {
       await api.delete(`/sponsorships/${draftId}/rewards/${rewardId}`);
       setRewards((r) => r.filter((x) => x.id !== rewardId));
+      setAddedTemplateMap((prev) => {
+        const next = { ...prev };
+        for (const [tId, rId] of Object.entries(next)) { if (rId === rewardId) delete next[tId]; }
+        return next;
+      });
     } catch (err) {
       const ax = err as AxiosError<{ message?: string }>;
       setRewardDeleteError(ax.response?.data?.message ?? "Could not remove reward. Please try again.");
-    }
-  };
-
-  const uploadRewardPhoto = async (rewardId: string, file: File) => {
-    if (!draftId) return;
-    setRewardPhotoUploading((prev) => ({ ...prev, [rewardId]: true }));
-    try {
-      const form = new FormData();
-      form.append('photo', file);
-      const res = await api.post<{ photo_url: string }>(
-        `/sponsorships/${draftId}/rewards/${rewardId}/photo`,
-        form,
-        { headers: { 'Content-Type': 'multipart/form-data' } },
-      );
-      if (res.data?.photo_url) {
-        setRewards((prev) => prev.map((r) =>
-          r.id === rewardId ? { ...r, photo_url: res.data.photo_url } : r
-        ));
-      }
-    } catch { /* non-blocking */ }
-    finally {
-      setRewardPhotoUploading((prev) => ({ ...prev, [rewardId]: false }));
     }
   };
 
@@ -1181,9 +1115,10 @@ function NewSponsorshipWizardInner() {
       api.patch(`/sponsorships/${draftId}`, { wizard_step: nextStep }).catch(() => {});
     }
 
-    // Lazy-load rewards when entering step 5
+    // Lazy-load rewards + tiers when entering step 5
     if (nextStep === 5 && draftId) {
       loadRewards(draftId);
+      if (tiersList.length === 0) loadTiers(beneficiaryType);
     }
 
     setStep(nextStep);
@@ -2286,319 +2221,109 @@ function NewSponsorshipWizardInner() {
                 </p>
               </div>
 
-              {/* Custom thank-yous — collapsed */}
-              <details className="group">
-                <summary className="cursor-pointer list-none flex items-center gap-2 text-sm font-semibold text-[#1a5c2a] select-none">
-                  <span className="w-5 h-5 rounded-full border border-[#1a5c2a] flex items-center justify-center text-xs font-bold group-open:rotate-45 transition-transform">+</span>
-                  Add a custom thank-you <span className="text-gray-400 font-normal text-xs ml-1">(optional)</span>
-                </summary>
-                <div className="mt-4 space-y-5">
-                  <p className="text-xs text-gray-500">Give supporters something extra. Use the presets or choose a template.</p>
+              {/* Safeguarding note */}
+              {(isMinor || beneficiaryType === 'team') && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-xs font-semibold text-amber-800">Safeguarding note</p>
+                  <p className="text-xs text-amber-700 mt-0.5">For cases involving minors or groups, rewards must not involve private one-to-one contact with individual players.</p>
+                </div>
+              )}
 
-                  {/* 3 preset chips */}
-                  <div>
-                    <p className="text-xs font-medium text-gray-700 mb-2">Quick presets:</p>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { label: "Arena shout-out",   tpl: "Shout-out on team WhatsApp status/Facebook" },
-                        { label: "Signed team photo", tpl: "Signed team photo (digital)" },
-                        ...(beneficiaryType === 'team' ? [{ label: "Sponsor name on kit", tpl: "Kit Sponsor (logo on match kit + team photo)" }] : []),
-                      ].map((p) => (
-                        <button key={p.label} type="button"
-                          onClick={() => { setRewardTemplate(p.tpl); applyTemplate(p.tpl); }}
-                          className={`text-xs rounded-full px-3 py-1 border transition-colors ${
-                            rewardTemplate === p.tpl
-                              ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
-                              : "border-[#1a5c2a]/30 text-[#1a5c2a] bg-[#f0fdf4] hover:bg-[#1a5c2a]/10"
-                          }`}>
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-              {/* Saved rewards */}
-              {rewardsLoading ? (
-                <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 size={12} className="animate-spin" /> Loading…</div>
-              ) : (
-                <div className="space-y-3">
-                  {rewards.map((r) => (
-                    <div key={r.id} className="border border-gray-200 rounded-xl p-3 space-y-2 bg-gray-50">
-                      {editingRewardId === r.id && editRewardData ? (
-                        /* ── inline edit form ── */
-                        <div className="space-y-2">
-                          <input
-                            type="text" value={editRewardData.title}
-                            onChange={(e) => setEditRewardData({ ...editRewardData, title: e.target.value })}
-                            placeholder="Reward title" maxLength={100}
-                            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                          />
-                          <textarea
-                            value={editRewardData.description}
-                            onChange={(e) => setEditRewardData({ ...editRewardData, description: e.target.value })}
-                            placeholder="Description" maxLength={1000} rows={2}
-                            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none"
-                          />
-                          <div>
-                            <label className="text-xs font-medium text-gray-700 block mb-1">Your price ($)</label>
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">$</span>
-                              <input
-                                type="number" min="0" step="1" value={editRewardData.amount}
-                                onChange={(e) => setEditRewardData({ ...editRewardData, amount: e.target.value })}
-                                placeholder="Amount"
-                                className="w-full border border-gray-300 rounded-lg pl-6 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                              />
-                            </div>
+              {/* Tier reward cards */}
+              <div>
+                <p className="text-xs font-semibold text-gray-700 mb-3">Add thank-you rewards <span className="font-normal text-gray-400">(optional — tick any that apply)</span></p>
+                {tiersLoading || rewardsLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-gray-400 py-2"><Loader2 size={12} className="animate-spin" /> Loading reward tiers…</div>
+                ) : (
+                  <div className="space-y-2">
+                    {tiersList.map((tier) => {
+                      const col = TIER_COLORS[tier.name] ?? '#6b7280';
+                      return (
+                        <div key={tier.id} className="rounded-xl border border-gray-200 overflow-hidden">
+                          <div className="px-4 py-2 flex items-center justify-between" style={{ backgroundColor: col + '15', borderBottom: `1px solid ${col}30` }}>
+                            <span className="text-xs font-bold" style={{ color: col }}>{tier.name}</span>
+                            <span className="text-[11px] text-gray-500">${(tier.min_amount_cents / 100).toFixed(0)}+</span>
                           </div>
-                          <div>
-                            <label className="text-xs font-medium text-gray-700 block mb-1">Duration</label>
-                            <select
-                              value={editRewardData.duration}
-                              onChange={(e) => setEditRewardData({ ...editRewardData, duration: e.target.value, customDuration: e.target.value !== 'Custom' ? '' : editRewardData.customDuration })}
-                              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white"
-                            >
-                              <option value="">No duration (one-off)</option>
-                              {DURATION_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-                            </select>
-                            {editRewardData.duration === 'Custom' && (
-                              <input
-                                type="text" value={editRewardData.customDuration}
-                                onChange={(e) => setEditRewardData({ ...editRewardData, customDuration: e.target.value })}
-                                placeholder='e.g. "Until June 2027"' maxLength={100}
-                                className="mt-1.5 w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                              />
-                            )}
-                          </div>
-                          <label className="flex items-start gap-2 text-xs text-gray-700 cursor-pointer">
-                            <input
-                              type="checkbox" checked={editRewardData.limitOn}
-                              onChange={(e) => setEditRewardData({ ...editRewardData, limitOn: e.target.checked, limit: e.target.checked ? editRewardData.limit : '' })}
-                              className="rounded mt-0.5"
-                            />
-                            <span>
-                              Limit quantity
-                              <span className="block text-gray-400 font-normal">Use this when there&apos;s limited space, e.g. only 2 logos fit on the bibs. Supporters will see &apos;X left&apos;.</span>
-                            </span>
-                            {editRewardData.limitOn && (
-                              <input
-                                type="number" min="1" step="1" value={editRewardData.limit}
-                                onChange={(e) => setEditRewardData({ ...editRewardData, limit: e.target.value })}
-                                placeholder="How many?"
-                                className="ml-auto w-20 border border-gray-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                              />
-                            )}
-                          </label>
-                          {editRewardError && <p className="text-xs text-red-600">{editRewardError}</p>}
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => updateReward(r.id)}
-                              disabled={editRewardSaving || !editRewardData.title.trim()}
-                              className="flex items-center gap-1 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-3 py-1.5 transition-colors"
-                            >
-                              {editRewardSaving ? <Loader2 size={11} className="animate-spin" /> : null} Save
-                            </button>
-                            <button
-                              onClick={() => { setEditingRewardId(null); setEditRewardData(null); setEditRewardError(null); }}
-                              className="text-xs text-gray-500 hover:text-gray-700 px-3 py-1.5"
-                            >
-                              Cancel
-                            </button>
+                          <div className="divide-y divide-gray-100">
+                            {tier.templates.map((tpl) => {
+                              const isAdded   = !!addedTemplateMap[tpl.id];
+                              const isSaving  = !!tierRewardSaving[tpl.id];
+                              const isPicking = shoutoutPickerId === tpl.id;
+                              return (
+                                <div key={tpl.id} className={`px-4 py-3 ${isAdded ? 'bg-green-50' : 'bg-white'}`}>
+                                  <label className="flex items-start gap-3 cursor-pointer">
+                                    <div className="mt-0.5 shrink-0 w-4 h-4 flex items-center justify-center">
+                                      {isSaving
+                                        ? <Loader2 size={13} className="animate-spin text-gray-400" />
+                                        : <input type="checkbox" checked={isAdded} onChange={(e) => {
+                                            if (e.target.checked) {
+                                              if (tpl.is_shoutout) { setShoutoutPickerId(tpl.id); setShoutoutPlatforms([]); }
+                                              else addTierReward(tpl, tier);
+                                            } else {
+                                              const rwId = addedTemplateMap[tpl.id];
+                                              if (rwId) deleteReward(rwId);
+                                            }
+                                          }}
+                                          className="rounded accent-[#1a5c2a] w-4 h-4" />
+                                      }
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="text-xs font-medium text-gray-900">{tpl.name}</span>
+                                        {tpl.is_shoutout && <span className="text-[10px] font-semibold bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Shout-out</span>}
+                                        {tpl.in_person  && <span className="text-[10px] font-semibold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">In-person</span>}
+                                      </div>
+                                      {tpl.description && <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">{tpl.description}</p>}
+                                      {/* Platform picker */}
+                                      {isPicking && (
+                                        <div className="mt-2 space-y-2">
+                                          <p className="text-[11px] font-semibold text-gray-700">Which platforms?</p>
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {PLATFORM_OPTIONS.map((p) => (
+                                              <button key={p.value} type="button"
+                                                onClick={() => setShoutoutPlatforms((prev) =>
+                                                  prev.includes(p.value) ? prev.filter((x) => x !== p.value) : [...prev, p.value]
+                                                )}
+                                                className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${shoutoutPlatforms.includes(p.value) ? 'bg-[#1a5c2a] text-white border-[#1a5c2a]' : 'border-gray-300 text-gray-600 hover:border-[#1a5c2a]/40'}`}
+                                              >{p.label}</button>
+                                            ))}
+                                          </div>
+                                          <div className="flex gap-2 mt-1">
+                                            <button type="button" onClick={() => addTierReward(tpl, tier, shoutoutPlatforms)}
+                                              className="text-xs font-semibold text-white bg-[#1a5c2a] rounded-lg px-3 py-1.5"
+                                            >Add reward</button>
+                                            <button type="button" onClick={() => { setShoutoutPickerId(null); setShoutoutPlatforms([]); }}
+                                              className="text-xs text-gray-500 px-3 py-1.5"
+                                            >Cancel</button>
+                                          </div>
+                                        </div>
+                                      )}
+                                      {/* Added shoutout platforms summary */}
+                                      {isAdded && tpl.is_shoutout && (() => {
+                                        const rw = rewards.find((r) => r.id === addedTemplateMap[tpl.id]);
+                                        return rw?.social_platforms?.length ? (
+                                          <div className="flex flex-wrap gap-1 mt-1">
+                                            {rw.social_platforms.map((pv) => (
+                                              <span key={pv} className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">
+                                                {PLATFORM_OPTIONS.find((o) => o.value === pv)?.label ?? pv}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        ) : null;
+                                      })()}
+                                    </div>
+                                  </label>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
-                      ) : (
-                        /* ── summary view ── */
-                        <>
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-gray-900">{r.title}</p>
-                              {(r.amount_cents != null || r.duration) && (
-                                <p className="text-xs font-medium text-[#1a5c2a] mt-0.5">
-                                  {r.amount_cents != null ? `$${(r.amount_cents / 100).toFixed(0)}` : ''}
-                                  {r.amount_cents != null && r.duration ? ' · ' : ''}
-                                  {r.duration ?? ''}
-                                </p>
-                              )}
-                              {r.description && <p className="text-xs text-gray-500 mt-0.5">{r.description}</p>}
-                              <div className="flex flex-wrap gap-2 mt-1">
-                                {r.quantity_limit != null && (
-                                  <span className="text-xs text-gray-400">{r.quantity_limit} available</span>
-                                )}
-                                {r.needs_address && (
-                                  <span className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded px-1.5 py-0.5">Address needed</span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0 mt-0.5">
-                              <button
-                                onClick={() => {
-                                  setEditingRewardId(r.id);
-                                  setEditRewardError(null);
-                                  setEditRewardData({
-                                    title: r.title,
-                                    description: r.description ?? '',
-                                    amount: r.amount_cents != null ? String(r.amount_cents / 100) : '',
-                                    limitOn: r.quantity_limit != null,
-                                    limit: r.quantity_limit != null ? String(r.quantity_limit) : '',
-                                    duration: r.duration ?? '',
-                                    customDuration: '',
-                                  });
-                                }}
-                                className="text-xs text-[#1a5c2a] hover:underline"
-                              >
-                                Edit
-                              </button>
-                              <button onClick={() => deleteReward(r.id)} className="text-xs text-red-500 hover:text-red-700">✕</button>
-                            </div>
-                          </div>
-                          {/* Photo upload */}
-                          <div className="flex items-center gap-2">
-                            {r.photo_url && (
-                              /* eslint-disable-next-line @next/next/no-img-element */
-                              <img src={r.photo_url} alt="" className="w-10 h-10 rounded-lg object-cover border border-gray-200 flex-shrink-0" />
-                            )}
-                            <label className="cursor-pointer">
-                              <span className="inline-flex items-center gap-1 text-xs text-[#1a5c2a] hover:underline">
-                                {rewardPhotoUploading[r.id]
-                                  ? <><Loader2 size={11} className="animate-spin" /> Uploading…</>
-                                  : <><Upload size={11} /> {r.photo_url ? 'Change photo' : 'Add photo'}</>
-                                }
-                              </span>
-                              <input
-                                type="file" accept="image/*" className="hidden"
-                                disabled={rewardPhotoUploading[r.id]}
-                                onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadRewardPhoto(r.id, f); e.target.value = ''; }}
-                              />
-                            </label>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                  {rewardDeleteError && <p className="text-xs text-red-600">{rewardDeleteError}</p>}
-                </div>
-              )}
-
-              {/* Add reward form */}
-              {rewards.length < 8 && (
-                <div className="border border-dashed border-gray-300 rounded-xl p-4 space-y-3">
-                  <p className="text-xs font-semibold text-gray-700">
-                    {rewards.length === 0 ? 'Add your first reward' : '+ Add another reward'}
-                    <span className="text-gray-400 font-normal ml-1">({rewards.length}/8)</span>
-                  </p>
-
-                  {/* Template picker */}
-                  <select
-                    value={rewardTemplate}
-                    onChange={(e) => { setRewardTemplate(e.target.value); applyTemplate(e.target.value); }}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white"
-                  >
-                    <option value="">Select a reward template…</option>
-                    {REWARD_TEMPLATES.map((t) => (
-                      <option key={t.label} value={t.label}>{t.label}</option>
-                    ))}
-                  </select>
-
-                  <input
-                    type="text" value={rewardTitle}
-                    onChange={(e) => setRewardTitle(e.target.value)}
-                    placeholder="Reward title" maxLength={100}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                  />
-
-                  <textarea
-                    value={rewardDesc}
-                    onChange={(e) => setRewardDesc(e.target.value)}
-                    placeholder="Description (what the supporter receives)" maxLength={1000} rows={2}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 resize-none"
-                  />
-
-                  <div>
-                    <label className="text-xs font-medium text-gray-700 block mb-1">Your price ($)</label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">$</span>
-                      <input
-                        type="number" min="0" step="1" value={rewardAmount}
-                        onChange={(e) => setRewardAmount(e.target.value)}
-                        placeholder="Amount"
-                        className="w-full border border-gray-300 rounded-lg pl-6 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                      />
-                    </div>
-                    {rewardTemplate && rewardTemplate !== 'Custom' && (() => {
-                      const tpl = REWARD_TEMPLATES.find((t) => t.label === rewardTemplate);
-                      return tpl && tpl.amount > 0 ? (
-                        <p className="text-xs text-gray-400 mt-0.5">Suggested: ${tpl.amount} — change it to suit your team</p>
-                      ) : null;
-                    })()}
+                      );
+                    })}
+                    {rewardDeleteError && <p className="text-xs text-red-600 mt-2">{rewardDeleteError}</p>}
                   </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-gray-700 block mb-1">Duration <span className="font-normal text-gray-400">(optional)</span></label>
-                    <select
-                      value={rewardDuration}
-                      onChange={(e) => { setRewardDuration(e.target.value); if (e.target.value !== 'Custom') setRewardCustomDuration(''); }}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white"
-                    >
-                      <option value="">No duration (one-off)</option>
-                      {DURATION_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                    {rewardDuration === 'Custom' && (
-                      <input
-                        type="text" value={rewardCustomDuration}
-                        onChange={(e) => setRewardCustomDuration(e.target.value)}
-                        placeholder='e.g. "Until June 2027"' maxLength={100}
-                        className="mt-1.5 w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                      />
-                    )}
-                  </div>
-
-                  <label className="flex items-start gap-2 text-xs text-gray-700 cursor-pointer">
-                    <input
-                      type="checkbox" checked={rewardLimitOn}
-                      onChange={(e) => { setRewardLimitOn(e.target.checked); if (!e.target.checked) setRewardLimit(""); }}
-                      className="rounded mt-0.5"
-                    />
-                    <span>
-                      Limit quantity
-                      <span className="block text-gray-400 font-normal">Use this when there&apos;s limited space, e.g. only 2 logos fit on the bibs. Supporters will see &apos;X left&apos;.</span>
-                    </span>
-                    {rewardLimitOn && (
-                      <input
-                        type="number" min="1" step="1" value={rewardLimit}
-                        onChange={(e) => setRewardLimit(e.target.value)}
-                        placeholder="How many?"
-                        className="ml-auto w-20 border border-gray-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
-                      />
-                    )}
-                  </label>
-
-                  <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
-                    <input
-                      type="checkbox" checked={rewardNeedsAddr}
-                      onChange={(e) => setRewardNeedsAddr(e.target.checked)}
-                      className="rounded"
-                    />
-                    {"Supporter's address needed (for posting items)"}
-                  </label>
-
-                  {rewardAddError && (
-                    <p className="text-xs text-red-600">{rewardAddError}</p>
-                  )}
-
-                  <button
-                    onClick={addReward}
-                    disabled={rewardSaving || !rewardTitle.trim()}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-white bg-[#1a5c2a] hover:bg-[#154a22] disabled:opacity-50 rounded-lg px-4 py-2 transition-colors"
-                  >
-                    {rewardSaving ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add reward
-                  </button>
-                </div>
-              )}
-              {rewards.length >= 8 && (
-                <p className="text-xs text-gray-400">Maximum 8 rewards reached. Remove one to add another.</p>
-              )}
-                </div>{/* end details content */}
-              </details>{/* end custom thank-yous */}
+                )}
+              </div>
             </div>
           )}
 
