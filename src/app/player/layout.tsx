@@ -1,9 +1,10 @@
 // src/app/player/layout.tsx
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
+import { syncOnboardingAnswers, clearOnboardingData } from "@/lib/sync-onboarding";
 import { useSidebarStore } from "@/lib/sidebar-store";
 import { PlayerSidebar } from "@/components/layout/PlayerSidebar";
 import GuestBanner from "@/components/ui/guest-banner";
@@ -32,8 +33,10 @@ export default function PlayerLayout({
   const router = useRouter();
   const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
   const isCollapsed = useSidebarStore((s) => s.isCollapsed);
+  const prevTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!hasHydrated) return;
@@ -46,6 +49,21 @@ export default function PlayerLayout({
       router.push(`/${user.role}`);
     }
   }, [hasHydrated, user, router, pathname]);
+
+  // Retry unsynced onboarding answers when the hub loads or after login.
+  useEffect(() => {
+    if (!hasHydrated || !token) return;
+    syncOnboardingAnswers(token).catch(() => {});
+  }, [hasHydrated, token]);
+
+  // Clear onboarding data when the user logs out (token goes truthy → null).
+  useEffect(() => {
+    const prev = prevTokenRef.current;
+    prevTokenRef.current = token;
+    if (prev !== null && token === null) {
+      clearOnboardingData();
+    }
+  }, [token]);
 
   // Brief spinner while Zustand rehydrates state from localStorage
   if (!hasHydrated) {

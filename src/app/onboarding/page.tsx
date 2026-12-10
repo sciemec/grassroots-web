@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
+import { syncOnboardingAnswers, LS_KEY } from "@/lib/sync-onboarding";
+import type { SavedOnboarding } from "@/lib/sync-onboarding";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 
@@ -505,11 +507,40 @@ export default function OnboardingPage() {
     SOCIAL_CONSENT_ENABLED &&
     (role === "coach" || !isMinorOrUnknown(user?.age_group));
 
-  // Persist progress to localStorage as the user goes (skipping saves partial state)
+  // Persist progress to localStorage as the user goes (skipping saves partial state).
+  //
+  // Guards:
+  // - Skip if all answers are still at defaults (initial render before the user has
+  //   interacted). This prevents the empty initial state from overwriting real saved
+  //   data when the component mounts or when Zustand hydrates and role changes.
+  // - Preserve completed: reopening /onboarding after finishing must not mark it
+  //   unfinished. Read the existing value and keep it.
+  // - Always reset synced: false when an answer changes so the retry will re-send.
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    const isDefaultState =
+      pIntents.length === 0 && cIntents.length === 0 &&
+      !p2.position && !p2.currentTeam && !p2.travelArea && !p2.trials &&
+      !p3.whoAreYou && !p3.goodAt && !p3.goal &&
+      c2.positionsNeeded.length === 0 && c2.ageGroups.length === 0 &&
+      !c2.playLocation && !c2.freeWhen &&
+      !c3.teamName && !c3.playerCount && !c3.whoIsTeam && !c3.teamGoal;
+
+    if (isDefaultState) return;
+
+    // Preserve the completed flag — a returning user must stay "done".
+    let preservedCompleted = false;
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        preservedCompleted =
+          (JSON.parse(raw) as SavedOnboarding).completed ?? false;
+      }
+    } catch { /* ignore corrupted entry */ }
+
     localStorage.setItem(
-      "grs_onboarding_v1",
+      LS_KEY,
       JSON.stringify({
         role,
         pIntents,
@@ -518,6 +549,8 @@ export default function OnboardingPage() {
         p3: { ...p3, storyDraft: "" }, // don't persist draft — regenerate fresh
         c2,
         c3: { ...c3, storyDraft: "" },
+        completed: preservedCompleted,
+        synced: false, // answer changed — needs re-sync
       })
     );
   }, [role, pIntents, cIntents, p2, p3, c2, c3]);
@@ -591,6 +624,16 @@ export default function OnboardingPage() {
     setFinishing(true);
     setFinishError("");
 
+    // Mark completed: true in localStorage before syncing so syncOnboardingAnswers
+    // sends the right flag, and any retry after a failure also uses completed: true.
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      localStorage.setItem(
+        LS_KEY,
+        JSON.stringify({ ...(raw ? JSON.parse(raw) : {}), completed: true, synced: false })
+      );
+    } catch { /* ignore — sync will read whatever is there */ }
+
     // Wire answers to existing backend profile fields (fire-and-forget — not a blocker).
     // Fields kept in localStorage only until bhora-ai adds them:
     //   pIntents / cIntents  → needs onboarding_goals: json on users table
@@ -615,6 +658,12 @@ export default function OnboardingPage() {
         api.patch("/profile", profilePayload).catch(() => {});
       }
     }
+
+    // Sync full onboarding answers to backend.
+    // Normalisation, localStorage marker, and dev error logging are handled in the lib.
+    // ENDPOINT: PATCH /api/v1/profile/onboarding
+    // FLAG: NEXT_PUBLIC_ONBOARDING_SYNC_ENABLED — off by default until bhora-ai is ready.
+    await syncOnboardingAnswers(token ?? "");
 
     // POST consent when flag is on, user ticked the box, and we have a real token.
     // Server sets the timestamp — client sends only the flag and wording version.

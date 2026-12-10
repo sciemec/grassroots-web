@@ -1,9 +1,10 @@
 // src/app/coach/layout.tsx
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
+import { syncOnboardingAnswers, clearOnboardingData } from "@/lib/sync-onboarding";
 import { useSidebarStore } from "@/lib/sidebar-store";
 import { CoachSidebar } from "@/components/layout/CoachSidebar";
 import CoachBottomNav from "@/components/layout/CoachBottomNav";
@@ -21,8 +22,10 @@ export default function CoachLayout({
 }) {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
   const isCollapsed = useSidebarStore((s) => s.isCollapsed);
+  const prevTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!hasHydrated) return;
@@ -32,6 +35,21 @@ export default function CoachLayout({
       router.push(`/${user.role}`);
     }
   }, [hasHydrated, user, router]);
+
+  // Retry unsynced onboarding answers when the hub loads or after login.
+  useEffect(() => {
+    if (!hasHydrated || !token) return;
+    syncOnboardingAnswers(token).catch(() => {});
+  }, [hasHydrated, token]);
+
+  // Clear onboarding data when the user logs out (token goes truthy → null).
+  useEffect(() => {
+    const prev = prevTokenRef.current;
+    prevTokenRef.current = token;
+    if (prev !== null && token === null) {
+      clearOnboardingData();
+    }
+  }, [token]);
 
   if (!hasHydrated) {
     return (
