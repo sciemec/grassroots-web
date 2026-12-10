@@ -90,10 +90,15 @@ function parseSquadSize(raw: string | number | undefined): number | undefined {
 // ── Saved shape ───────────────────────────────────────────────────────────────
 
 /**
- * All fields optional — after a successful sync, only { completed, synced } are kept.
+ * All fields optional — after a successful sync, only { userId, completed, synced } are kept.
  * Callers must guard against missing fields.
+ *
+ * userId is mandatory in data written by this version of the code. Records without it
+ * (old format, or the stripped post-sync record from before this change) are treated as
+ * belonging to an unknown user and are discarded on the next mismatch check.
  */
 export interface SavedOnboarding {
+  userId?: string;
   role?: "player" | "coach";
   pIntents?: string[];
   cIntents?: string[];
@@ -107,12 +112,22 @@ export interface SavedOnboarding {
 // ── Public helpers ────────────────────────────────────────────────────────────
 
 /**
- * Remove onboarding data from localStorage.
- * Call on logout so a new user on the same device starts clean.
+ * Called when the auth token disappears (logout or 401/session expiry).
+ * We cannot distinguish the two cases, so we only delete when synced: true —
+ * the data is already on the server and safe to discard.
+ * Unsynced answers (synced: false) are kept so the retry fires on the next login.
  */
-export function clearOnboardingData(): void {
+export function clearOnboardingDataOnLogout(): void {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(LS_KEY);
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as SavedOnboarding;
+    if (saved.synced) localStorage.removeItem(LS_KEY);
+    // synced: false → keep data for the next login's retry
+  } catch {
+    // corrupted entry — leave it; worst case the userId check discards it next read
+  }
 }
 
 // ── Main export ───────────────────────────────────────────────────────────────
@@ -120,10 +135,18 @@ export function clearOnboardingData(): void {
 /**
  * Sync saved onboarding answers to PATCH /api/v1/profile/onboarding.
  * Safe to call repeatedly — returns immediately if already synced or flag is off.
+ *
+ * userId must match the stored record's userId. If it doesn't — including records
+ * written without a userId (old format) — the stored data is deleted and nothing
+ * is sent. This prevents one user's answers from being submitted under another's token.
  */
-export async function syncOnboardingAnswers(token: string): Promise<void> {
+export async function syncOnboardingAnswers(
+  token: string,
+  userId: string
+): Promise<void> {
   if (!SYNC_FLAG) return;
   if (!token || token === "dev-token") return;
+  if (!userId) return;
 
   let saved: SavedOnboarding;
   try {
@@ -132,6 +155,13 @@ export async function syncOnboardingAnswers(token: string): Promise<void> {
     saved = JSON.parse(raw) as SavedOnboarding;
   } catch {
     return; // corrupted localStorage — skip silently
+  }
+
+  // userId check comes before synced check so stale data from a previous user
+  // (or old format without userId) is cleaned up proactively.
+  if (!saved.userId || saved.userId !== userId) {
+    localStorage.removeItem(LS_KEY);
+    return;
   }
 
   if (saved.synced) return;
@@ -180,7 +210,9 @@ export async function syncOnboardingAnswers(token: string): Promise<void> {
 
     if (res.ok) {
       // Keep only the metadata — answer data is now on the server.
-      localStorage.setItem(LS_KEY, JSON.stringify({ completed, synced: true }));
+      // Retain userId so the per-user check passes on future reads for this user,
+      // and so clearOnboardingDataOnLogout can clean up the entry on logout.
+      localStorage.setItem(LS_KEY, JSON.stringify({ userId: saved.userId, completed, synced: true }));
     } else if (IS_DEV) {
       const body = await res.text().catch(() => "(no body)");
       console.warn(

@@ -496,6 +496,23 @@ export default function OnboardingPage() {
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState("");
 
+  // On mount, discard any stored onboarding data that belongs to a different user
+  // (or has no userId — old format). This runs before the user interacts, so it
+  // prevents stale data from a previous session from being written to the page.
+  useEffect(() => {
+    if (!user?.id || typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as SavedOnboarding;
+      if (!saved.userId || saved.userId !== user.id) {
+        localStorage.removeItem(LS_KEY);
+      }
+    } catch {
+      localStorage.removeItem(LS_KEY);
+    }
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /**
    * Consent checkbox visibility:
    * - Coaches: always shown (adult role by definition)
@@ -529,19 +546,23 @@ export default function OnboardingPage() {
 
     if (isDefaultState) return;
 
-    // Preserve the completed flag — a returning user must stay "done".
+    // Preserve the completed flag only if the stored record belongs to this user.
+    // A returning user must stay "done"; but we must not carry over another user's flag.
     let preservedCompleted = false;
     try {
       const raw = localStorage.getItem(LS_KEY);
       if (raw) {
-        preservedCompleted =
-          (JSON.parse(raw) as SavedOnboarding).completed ?? false;
+        const saved = JSON.parse(raw) as SavedOnboarding;
+        if (saved.userId && saved.userId === user?.id) {
+          preservedCompleted = saved.completed ?? false;
+        }
       }
     } catch { /* ignore corrupted entry */ }
 
     localStorage.setItem(
       LS_KEY,
       JSON.stringify({
+        userId: user?.id ?? "",
         role,
         pIntents,
         cIntents,
@@ -626,11 +647,17 @@ export default function OnboardingPage() {
 
     // Mark completed: true in localStorage before syncing so syncOnboardingAnswers
     // sends the right flag, and any retry after a failure also uses completed: true.
+    // Ensure userId is present so the userId check in syncOnboardingAnswers passes.
     try {
       const raw = localStorage.getItem(LS_KEY);
       localStorage.setItem(
         LS_KEY,
-        JSON.stringify({ ...(raw ? JSON.parse(raw) : {}), completed: true, synced: false })
+        JSON.stringify({
+          ...(raw ? JSON.parse(raw) : {}),
+          userId: user?.id ?? "",
+          completed: true,
+          synced: false,
+        })
       );
     } catch { /* ignore — sync will read whatever is there */ }
 
@@ -663,7 +690,7 @@ export default function OnboardingPage() {
     // Normalisation, localStorage marker, and dev error logging are handled in the lib.
     // ENDPOINT: PATCH /api/v1/profile/onboarding
     // FLAG: NEXT_PUBLIC_ONBOARDING_SYNC_ENABLED — off by default until bhora-ai is ready.
-    await syncOnboardingAnswers(token ?? "");
+    await syncOnboardingAnswers(token ?? "", user?.id ?? "");
 
     // POST consent when flag is on, user ticked the box, and we have a real token.
     // Server sets the timestamp — client sends only the flag and wording version.

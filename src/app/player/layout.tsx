@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
-import { syncOnboardingAnswers, clearOnboardingData } from "@/lib/sync-onboarding";
+import { syncOnboardingAnswers, clearOnboardingDataOnLogout } from "@/lib/sync-onboarding";
 import { useSidebarStore } from "@/lib/sidebar-store";
 import { PlayerSidebar } from "@/components/layout/PlayerSidebar";
 import GuestBanner from "@/components/ui/guest-banner";
@@ -52,8 +52,8 @@ export default function PlayerLayout({
 
   // Retry unsynced onboarding answers when the hub loads or after login.
   useEffect(() => {
-    if (!hasHydrated || !token) return;
-    syncOnboardingAnswers(token).catch(() => {});
+    if (!hasHydrated || !token || !user?.id) return;
+    syncOnboardingAnswers(token, user.id).catch(() => {});
   }, [hasHydrated, token]);
 
   // Clear onboarding data when the user logs out (token goes truthy → null).
@@ -61,7 +61,7 @@ export default function PlayerLayout({
     const prev = prevTokenRef.current;
     prevTokenRef.current = token;
     if (prev !== null && token === null) {
-      clearOnboardingData();
+      clearOnboardingDataOnLogout();
     }
   }, [token]);
 
