@@ -113,8 +113,15 @@ export default function CoachHubPage() {
   const user  = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
   const [vouchPending, setVouchPending] = useState(0);
+
+  useEffect(() => {
+    const done = localStorage.getItem("grs_onboarding_done");
+    const dismissed = localStorage.getItem("grs_onboarding_dismissed");
+    if (!done && !dismissed) setShowOnboardingBanner(true);
+  }, []);
 
   // Write coach profile snapshot so THUTO can give personalised advice
   useEffect(() => {
@@ -189,6 +196,66 @@ export default function CoachHubPage() {
       </header>
 
       <div style={{ maxWidth: 900, margin: "0 auto", padding: "20px 16px 56px" }}>
+
+        {/* Onboarding banner — shown until user completes or dismisses */}
+        {showOnboardingBanner && (
+          <div
+            style={{
+              background: "#e6efe8",
+              border: "1px solid #1a5c2a",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginBottom: 16,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#1a5c2a", fontSize: 13, fontWeight: 700 }}>
+                Set up your team in 3 steps
+              </div>
+              <div style={{ color: "#2f5a35", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
+                Tell us what your team needs so we can connect you with players, teams and sponsors.
+              </div>
+              <Link
+                href="/onboarding"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#1a5c2a",
+                  color: "#fff",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "6px 14px",
+                  borderRadius: 8,
+                  textDecoration: "none",
+                }}
+              >
+                Get started
+              </Link>
+            </div>
+            <button
+              onClick={() => {
+                localStorage.setItem("grs_onboarding_dismissed", "true");
+                setShowOnboardingBanner(false);
+              }}
+              style={{
+                color: "#6b7280",
+                fontSize: 20,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                lineHeight: 1,
+                flexShrink: 0,
+                padding: 0,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* Live match CTA */}
         <div className="mb-6">

@@ -2,542 +2,1657 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronRight, ChevronLeft, Plus, Trash2, Trophy, Loader2, Share2 } from "lucide-react";
+import Link from "next/link";
+import {
+  Shield, Search, Shirt, TrendingUp, GraduationCap, BarChart2,
+  UserPlus, Target, Play, Heart, ChevronLeft, ChevronRight,
+  Sparkles, Check, MessageCircle, Video, Loader2, User,
+} from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
+import api from "@/lib/api";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 
-const SPORTS = ["Football", "Rugby", "Netball", "Basketball", "Cricket", "Athletics", "Swimming", "Tennis", "Volleyball", "Hockey"];
+/**
+ * Feature flag — OFF by default until bhora-ai endpoint is ready.
+ * Set NEXT_PUBLIC_SOCIAL_CONSENT_ENABLED=true in Render env to activate.
+ *
+ * BACKEND ENDPOINT REQUIRED (Part B — bhora-ai):
+ *   PATCH /api/v1/profile/social-consent
+ *   Headers: Authorization: Bearer <token>
+ *   Body:    { social_share_consent: boolean, consent_version: "v1-2026-12" }
+ *   200:     { social_share_consent: boolean }
+ *   Server sets social_share_consent_at and validates consent_version.
+ *
+ * Migration on users table (reversible, no backfill — existing users stay opted out):
+ *   social_share_consent           boolean  NOT NULL DEFAULT false
+ *   social_share_consent_at        timestamp nullable
+ *   social_share_consent_version   varchar   nullable
+ *   social_share_consent_by        varchar   nullable  -- guardian ref for minors
+ *
+ * COACH CONSENT SCOPE: covers the coach's own Arena posts and team story text only.
+ * Any post or case that names or shows an identifiable under-18 player must NOT be
+ * queued without that player's guardian's explicit consent — enforce this rule in
+ * enqueueCase() and ArenaFeedController on the backend, NOT here.
+ */
+const SOCIAL_CONSENT_ENABLED =
+  process.env.NEXT_PUBLIC_SOCIAL_CONSENT_ENABLED === "true";
+const CONSENT_VERSION = "v1-2026-12";
 
-const PROVINCES = [
-  "Harare", "Bulawayo", "Manicaland", "Mashonaland Central",
-  "Mashonaland East", "Mashonaland West", "Masvingo",
-  "Matabeleland North", "Matabeleland South", "Midlands",
+// ── Types ──────────────────────────────────────────────────────────────────────
+
+type PlayerIntent =
+  | "club"
+  | "scouted"
+  | "kit"
+  | "training"
+  | "scholarship"
+  | "progress";
+
+type CoachIntent =
+  | "players"
+  | "kit"
+  | "friendlies"
+  | "video"
+  | "courses"
+  | "sponsors";
+
+// ── Age / minor helpers ────────────────────────────────────────────────────────
+
+/**
+ * Returns true if age_group indicates a minor OR is unknown.
+ * Unknown always defaults to minor for safety (brief §Minors).
+ * Confirmed adult values: "18_25" | "26_plus".
+ */
+function isMinorOrUnknown(ag?: string | null): boolean {
+  if (!ag) return true;
+  return ag === "under_13" || ag === "13_17";
+}
+
+// ── Option data ────────────────────────────────────────────────────────────────
+
+const POSITIONS = ["Goalkeeper", "Defender", "Midfielder", "Winger", "Striker"];
+const COACH_AGE_GROUPS = ["U13", "U15", "U17", "U20", "Senior"];
+const CURRENT_TEAM_OPTS = [
+  "School team",
+  "Local club",
+  "Academy",
+  "Church/community team",
+  "No team yet",
+];
+const FREE_WHEN_OPTS = [
+  "Saturdays",
+  "Sundays",
+  "Weekday evenings",
+  "Weekends",
+  "Any time",
 ];
 
-const POSITIONS: Record<string, string[]> = {
-  Football: ["Goalkeeper", "Defender", "Midfielder", "Winger", "Striker"],
-  Rugby: ["Prop", "Hooker", "Lock", "Flanker", "No. 8", "Scrum-half", "Fly-half", "Wing", "Centre", "Fullback"],
-  Netball: ["Goal Shooter", "Goal Attack", "Wing Attack", "Centre", "Wing Defence", "Goal Defence", "Goal Keeper"],
-  Basketball: ["Point Guard", "Shooting Guard", "Small Forward", "Power Forward", "Center"],
-  default: ["Forward", "Midfielder", "Defender", "Goalkeeper"],
-};
+// ── Primitive UI components ────────────────────────────────────────────────────
 
-const FORMATIONS = ["4-3-3", "4-4-2", "3-5-2", "4-2-3-1", "5-3-2", "Other"];
-
-interface Player {
-  name: string;
-  position: string;
-}
-
-interface MatchData {
-  opponent: string;
-  homeScore: string;
-  awayScore: string;
-  date: string;
-  formation: string;
-}
-
-interface TeamData {
-  name: string;
-  sport: string;
-  province: string;
-}
-
-const STEPS = ["Welcome", "Your Team", "Squad", "Match", "Done"];
-
-function ProgressBar({ step }: { step: number }) {
+function Card({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex items-center gap-2 justify-center mb-8">
-      {STEPS.map((label, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <div className="flex flex-col items-center gap-1">
-            <div
-              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black transition-all ${
-                i < step
-                  ? "bg-[#1a5c2a] text-white"
-                  : i === step
-                  ? "bg-[#c8962a] text-white"
-                  : "bg-gray-200 text-gray-400"
-              }`}
-            >
-              {i < step ? <CheckCircle2 size={14} /> : i + 1}
-            </div>
-            <span className={`text-[9px] font-bold uppercase tracking-wider hidden sm:block ${i === step ? "text-[#c8962a]" : "text-gray-400"}`}>
-              {label}
-            </span>
-          </div>
-          {i < STEPS.length - 1 && (
-            <div className={`h-0.5 w-8 sm:w-12 transition-all ${i < step ? "bg-[#1a5c2a]" : "bg-gray-200"}`} />
-          )}
-        </div>
-      ))}
+    <div
+      className={`bg-white rounded-2xl border border-gray-100 p-4 shadow-sm ${className}`}
+    >
+      {children}
     </div>
   );
 }
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p
+      className="text-xs font-semibold uppercase tracking-widest mt-5 mb-2"
+      style={{ color: "#8a6a1f" }}
+    >
+      {children}
+    </p>
+  );
+}
+
+function Chip({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="px-4 py-2 rounded-full text-sm font-medium border transition-colors"
+      style={
+        selected
+          ? { background: "#1a5c2a", color: "#fff", borderColor: "#1a5c2a" }
+          : { background: "#fff", color: "#374151", borderColor: "#d1d5db" }
+      }
+    >
+      {label}
+    </button>
+  );
+}
+
+function TextInput({
+  placeholder,
+  value,
+  onChange,
+}: {
+  placeholder: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <input
+      type="text"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className="w-full h-[46px] px-3 rounded-[10px] border text-sm text-gray-800 outline-none focus:ring-1 focus:ring-[#1a5c2a] focus:border-[#1a5c2a] placeholder-gray-400 bg-white"
+      style={{ borderColor: "#d4d4d0" }}
+    />
+  );
+}
+
+function TextArea({
+  placeholder,
+  value,
+  onChange,
+  rows = 3,
+}: {
+  placeholder: string;
+  value: string;
+  onChange: (v: string) => void;
+  rows?: number;
+}) {
+  return (
+    <textarea
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      rows={rows}
+      className="w-full px-3 py-2.5 rounded-[10px] border text-sm text-gray-800 outline-none focus:ring-1 focus:ring-[#1a5c2a] focus:border-[#1a5c2a] placeholder-gray-400 bg-white resize-none"
+      style={{ borderColor: "#d4d4d0" }}
+    />
+  );
+}
+
+function SelectInput({
+  value,
+  onChange,
+  options,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: string[];
+  placeholder?: string;
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full h-[46px] px-3 rounded-[10px] border text-sm outline-none focus:ring-1 focus:ring-[#1a5c2a] bg-white"
+      style={{ borderColor: "#d4d4d0", color: value ? "#1f2937" : "#9ca3af" }}
+    >
+      {placeholder && <option value="" disabled>{placeholder}</option>}
+      {options.map((o) => (
+        <option key={o} value={o}>{o}</option>
+      ))}
+    </select>
+  );
+}
+
+function GoldBtn({
+  children,
+  onClick,
+  disabled = false,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="w-full h-14 rounded-2xl font-bold text-base transition-all disabled:opacity-50"
+      style={{ background: "#c8962a", color: "#1a3a0a" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function GreenBtn({
+  children,
+  onClick,
+  disabled = false,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="w-full h-12 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+      style={{ background: "#1a5c2a", color: "#fff" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function WarningNote({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="flex items-start gap-3 rounded-2xl px-4 py-3"
+      style={{ background: "#fff4dc" }}
+    >
+      <Shield
+        size={16}
+        className="flex-shrink-0 mt-0.5"
+        style={{ color: "#c8962a" }}
+      />
+      <p className="text-sm" style={{ color: "#6b4f00" }}>
+        {children}
+      </p>
+    </div>
+  );
+}
+
+function WaNote({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="flex items-start gap-3 rounded-2xl px-4 py-3"
+      style={{ background: "#e6efe8" }}
+    >
+      <MessageCircle
+        size={16}
+        className="flex-shrink-0 mt-0.5"
+        style={{ color: "#1a5c2a" }}
+      />
+      <p className="text-sm" style={{ color: "#1a3a0a" }}>
+        {children}
+      </p>
+    </div>
+  );
+}
+
+// ── Option card (step 1) ───────────────────────────────────────────────────────
+
+function OptionCard({
+  icon: Icon,
+  title,
+  subtitle,
+  selected,
+  onClick,
+  maxed,
+}: {
+  icon: React.ElementType;
+  title: string;
+  subtitle: string;
+  selected: boolean;
+  onClick: () => void;
+  maxed: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={maxed && !selected}
+      className="w-full flex items-center gap-3 px-4 py-4 rounded-2xl border-2 text-left transition-all disabled:opacity-50"
+      style={{
+        background: selected ? "#e6efe8" : "#fff",
+        borderColor: selected ? "#1a5c2a" : "#e5e7eb",
+      }}
+    >
+      <div
+        className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+        style={{ background: "#e6efe8" }}
+      >
+        <Icon size={18} style={{ color: "#1a5c2a" }} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="font-bold text-sm" style={{ color: "#1a3a0a" }}>
+          {title}
+        </p>
+        <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>
+      </div>
+      {selected && <Check size={18} style={{ color: "#1a5c2a" }} />}
+    </button>
+  );
+}
+
+// ── Next-step card (step 4) ────────────────────────────────────────────────────
+
+function NextStepCard({
+  icon: Icon,
+  title,
+  subtitle,
+  href,
+}: {
+  icon: React.ElementType;
+  title: string;
+  subtitle: string;
+  href: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="w-full flex items-center gap-3 px-4 py-4 rounded-2xl bg-white border border-gray-100 shadow-sm text-left"
+    >
+      <div
+        className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+        style={{ background: "#e6efe8" }}
+      >
+        <Icon size={18} style={{ color: "#1a5c2a" }} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="font-bold text-sm" style={{ color: "#1a3a0a" }}>
+          {title}
+        </p>
+        <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>
+      </div>
+      <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />
+    </Link>
+  );
+}
+
+// ── Draft story card ───────────────────────────────────────────────────────────
+
+function DraftCard({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div
+      className="rounded-2xl border-2 border-dashed p-4"
+      style={{ borderColor: "#c8962a" }}
+    >
+      <div className="flex items-center justify-between mb-2">
+        <span
+          className="text-xs font-semibold uppercase tracking-widest"
+          style={{ color: "#c8962a" }}
+        >
+          {label}
+        </span>
+        <button
+          type="button"
+          onClick={() => setEditing((e) => !e)}
+          className="text-xs font-semibold"
+          style={{ color: "#1a5c2a" }}
+        >
+          {editing ? "Done" : "Edit"}
+        </button>
+      </div>
+      {editing ? (
+        <TextArea value={value} onChange={onChange} placeholder="" rows={5} />
+      ) : (
+        <p className="text-sm text-gray-600 leading-relaxed">
+          {value || "THUTO\u2019s draft appears here. You can change any word."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ── Consent checkbox ───────────────────────────────────────────────────────────
+
+function ConsentCheckbox({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  // Guard — caller is responsible for only rendering this for eligible users,
+  // but we double-check the flag here as a belt-and-braces measure.
+  if (!SOCIAL_CONSENT_ENABLED) return null;
+  return (
+    <label className="flex items-start gap-3 cursor-pointer select-none">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 w-4 h-4 rounded border-gray-300 flex-shrink-0 accent-[#1a5c2a]"
+      />
+      <span className="text-xs text-gray-600 leading-relaxed">
+        Allow GRS to share my Arena posts and sponsorship cases (text, photos,
+        videos and my story) on GRS social media, including the GRS Facebook
+        Page. I can withdraw this any time in Settings.
+      </span>
+    </label>
+  );
+}
+
+// ── Main page ──────────────────────────────────────────────────────────────────
 
 export default function OnboardingPage() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
 
-  const [step, setStep] = useState(0);
-  const [team, setTeam] = useState<TeamData>({ name: "", sport: "Football", province: "Harare" });
-  const [players, setPlayers] = useState<Player[]>([
-    { name: "", position: "Midfielder" },
-    { name: "", position: "Striker" },
-    { name: "", position: "Defender" },
-  ]);
-  const [match, setMatch] = useState<MatchData>({
-    opponent: "",
-    homeScore: "",
-    awayScore: "",
-    date: new Date().toISOString().slice(0, 10),
-    formation: "4-3-3",
+  const role: "player" | "coach" =
+    user?.role === "coach" ? "coach" : "player";
+
+  const [step, setStep] = useState(1);
+
+  // ── Player state ──
+  const [pIntents, setPIntents] = useState<PlayerIntent[]>([]);
+  const [p2, setP2] = useState({
+    position: "",
+    currentTeam: "",
+    travelArea: "",
+    trials: "",
   });
-  const [aiInsight, setAiInsight] = useState("");
-  const [loadingInsight, setLoadingInsight] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [p3, setP3] = useState({
+    whoAreYou: "",
+    goodAt: "",
+    goal: "",
+    storyDraft: "",
+  });
 
-  // Pre-fill team name from user profile
+  // ── Coach state ──
+  const [cIntents, setCIntents] = useState<CoachIntent[]>([]);
+  const [c2, setC2] = useState({
+    positionsNeeded: [] as string[],
+    ageGroups: [] as string[],
+    playLocation: "",
+    freeWhen: "",
+  });
+  const [c3, setC3] = useState({
+    teamName: "",
+    playerCount: "",
+    whoIsTeam: "",
+    teamGoal: "",
+    storyDraft: "",
+  });
+
+  // ── Shared ──
+  const [consentGiven, setConsentGiven] = useState(false);
+  const [generatingStory, setGeneratingStory] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState("");
+
+  /**
+   * Consent checkbox visibility:
+   * - Coaches: always shown (adult role by definition)
+   * - Players: shown only when age_group is explicitly adult ("18_25" or "26_plus")
+   * - Players with unknown / minor age_group: NEVER shown (brief §Minors)
+   * - Feature flag OFF: never shown regardless
+   */
+  const showConsent =
+    SOCIAL_CONSENT_ENABLED &&
+    (role === "coach" || !isMinorOrUnknown(user?.age_group));
+
+  // Persist progress to localStorage as the user goes (skipping saves partial state)
   useEffect(() => {
-    if (user?.name) {
-      setTeam((t) => ({ ...t, name: t.name || `${user.name}'s Team` }));
-    }
-  }, [user]);
+    if (typeof window === "undefined") return;
+    localStorage.setItem(
+      "grs_onboarding_v1",
+      JSON.stringify({
+        role,
+        pIntents,
+        cIntents,
+        p2,
+        p3: { ...p3, storyDraft: "" }, // don't persist draft — regenerate fresh
+        c2,
+        c3: { ...c3, storyDraft: "" },
+      })
+    );
+  }, [role, pIntents, cIntents, p2, p3, c2, c3]);
 
-  const positions = POSITIONS[team.sport] ?? POSITIONS.default;
+  // ── Navigation ────────────────────────────────────────────────────────────────
 
-  // ── Step validators ──────────────────────────────────────────────
-  const teamValid = team.name.trim().length >= 2 && team.sport && team.province;
-  const matchValid = match.opponent.trim().length >= 2 && match.homeScore !== "" && match.awayScore !== "";
+  const handleSkip = () =>
+    router.push(role === "coach" ? "/coach" : "/player");
 
-  // ── Helpers ──────────────────────────────────────────────────────
-  const addPlayer = () => setPlayers((p) => [...p, { name: "", position: positions[0] }]);
-  const removePlayer = (i: number) => setPlayers((p) => p.filter((_, idx) => idx !== i));
-  const updatePlayer = (i: number, field: keyof Player, value: string) =>
-    setPlayers((p) => p.map((pl, idx) => (idx === i ? { ...pl, [field]: value } : pl)));
+  const handleBack = () => setStep((s) => Math.max(1, s - 1));
 
-  // ── Save + generate insight ──────────────────────────────────────
-  async function finishOnboarding() {
-    setSaving(true);
-    setError("");
+  // ── Intent toggles ────────────────────────────────────────────────────────────
 
-    // Save to localStorage regardless of API success
-    const onboardingData = { team, players: players.filter((p) => p.name.trim()), match };
-    localStorage.setItem("gs_onboarding", JSON.stringify(onboardingData));
-    localStorage.setItem("gs_coach_team", JSON.stringify(team));
+  const togglePIntent = (i: PlayerIntent) =>
+    setPIntents((prev) =>
+      prev.includes(i)
+        ? prev.filter((x) => x !== i)
+        : prev.length < 3
+        ? [...prev, i]
+        : prev
+    );
 
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (token && token !== "dev-token") headers["Authorization"] = `Bearer ${token}`;
+  const toggleCIntent = (i: CoachIntent) =>
+    setCIntents((prev) =>
+      prev.includes(i)
+        ? prev.filter((x) => x !== i)
+        : prev.length < 3
+        ? [...prev, i]
+        : prev
+    );
 
-    // Try to save squad + match to API — fire and forget
+  const pMaxed = pIntents.length >= 3;
+  const cMaxed = cIntents.length >= 3;
+
+  // ── THUTO story generation ────────────────────────────────────────────────────
+
+  const generateStory = async () => {
+    setGeneratingStory(true);
     try {
-      const hs = parseInt(match.homeScore) || 0;
-      const as = parseInt(match.awayScore) || 0;
-      await fetch(`${API}/matches`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          home_team: team.name,
-          away_team: match.opponent,
-          home_score: hs,
-          away_score: as,
-          date: match.date,
-          sport: team.sport,
-          formation: match.formation,
-          status: "completed",
-        }),
-      });
-    } catch {
-      // silent — not a blocker
-    }
-
-    // Generate AI insight
-    setLoadingInsight(true);
-    try {
-      const hs = parseInt(match.homeScore) || 0;
-      const as = parseInt(match.awayScore) || 0;
-      const result = hs > as ? "won" : hs < as ? "lost" : "drew";
-      const prompt = `A ${team.sport} coach's team "${team.name}" just ${result} ${hs}-${as} against ${match.opponent}. Formation: ${match.formation}. Give ONE sharp coaching insight (2 sentences max). Be specific and actionable, not generic.`;
+      const prompt =
+        role === "player"
+          ? `Write a 3–4 sentence football player profile story. The player says:\nWho I am: "${p3.whoAreYou || "(not filled)"}"\nWhat I'm good at: "${p3.goodAt || "(not filled)"}"\nMy goal: "${p3.goal || "(not filled)"}"\nWrite in first person, authentic and specific to what they said. No clichés.`
+          : `Write a 3–4 sentence team story for a football academy. The coach says:\nTeam name: "${c3.teamName || "(not filled)"}"\nWho is the team: "${c3.whoIsTeam || "(not filled)"}"\nTeam goal: "${c3.teamGoal || "(not filled)"}"\nWrite in first person plural (We are…), warm and professional. No clichés.`;
 
       const res = await fetch("/api/ai-coach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: prompt, system_prompt: "You are THUTO, a sharp African football coach. One insight, two sentences max. No fluff." }),
+        body: JSON.stringify({
+          message: prompt,
+          system_prompt:
+            "You are THUTO, GrassRoots Sports AI. Write a concise, authentic sports profile story. 3–4 sentences max. First person. Sound like the person, not like an AI.",
+        }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setAiInsight(data.response ?? data.answer ?? "");
+      const data = await res.json();
+      const draft: string = data?.response ?? data?.answer ?? "";
+      if (role === "player") {
+        setP3((prev) => ({ ...prev, storyDraft: draft }));
+      } else {
+        setC3((prev) => ({ ...prev, storyDraft: draft }));
       }
     } catch {
-      // silent
+      // silent — user can retry
     } finally {
-      setLoadingInsight(false);
-      setSaving(false);
-      setStep(4);
+      setGeneratingStory(false);
     }
-  }
+  };
 
-  // ── Render steps ─────────────────────────────────────────────────
+  // ── Finish ────────────────────────────────────────────────────────────────────
 
-  return (
-    <div className="min-h-screen bg-[#f4f2ee] flex flex-col items-center justify-start px-4 py-10">
-      <div className="w-full max-w-lg">
+  const handleFinish = async () => {
+    setFinishing(true);
+    setFinishError("");
 
-        {/* Logo */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#1a5c2a] flex items-center justify-center">
-              <span className="text-white font-black text-sm">G</span>
+    // Wire answers to existing backend profile fields (fire-and-forget — not a blocker).
+    // Fields kept in localStorage only until bhora-ai adds them:
+    //   pIntents / cIntents  → needs onboarding_goals: json on users table
+    //   p2.currentTeam       → needs current_team: string on users
+    //   p2.trials            → needs upcoming_trials: string on users
+    //   c3.playerCount       → needs squad_size: integer on users
+    //   c2.positionsNeeded   → needs positions_needed: json on users
+    //   c2.ageGroups         → needs age_groups_needed: json on users
+    //   c2.freeWhen          → needs available_days: string on users
+    if (token && token !== "dev-token") {
+      const profilePayload: Record<string, unknown> = {};
+      if (role === "player") {
+        if (p2.position)   profilePayload.position_primary = p2.position;
+        if (p2.travelArea) profilePayload.area_label       = p2.travelArea;
+        if (p3.storyDraft) profilePayload.ai_narrative     = p3.storyDraft;
+      } else {
+        if (c3.teamName)     profilePayload.team_name = c3.teamName;
+        if (c2.playLocation) profilePayload.area_label = c2.playLocation;
+        if (c3.storyDraft)   profilePayload.bio        = c3.storyDraft;
+      }
+      if (Object.keys(profilePayload).length) {
+        api.patch("/profile", profilePayload).catch(() => {});
+      }
+    }
+
+    // POST consent when flag is on, user ticked the box, and we have a real token.
+    // Server sets the timestamp — client sends only the flag and wording version.
+    if (SOCIAL_CONSENT_ENABLED && consentGiven && token && token !== "dev-token") {
+      try {
+        const res = await fetch(`${API}/profile/social-consent`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            social_share_consent: true,
+            consent_version: CONSENT_VERSION,
+          }),
+        });
+        if (!res.ok) throw new Error("failed");
+      } catch {
+        // Non-blocking — warn but still proceed to step 4
+        setFinishError(
+          "Could not save your sharing preference. You can update it any time in Settings."
+        );
+      }
+    }
+
+    localStorage.setItem("grs_onboarding_done", "true");
+    setFinishing(false);
+    setStep(4);
+  };
+
+  // ── Dynamic copy helpers ──────────────────────────────────────────────────────
+
+  const pSummary = (): string => {
+    const labels: Record<PlayerIntent, string> = {
+      club: "a club",
+      scouted: "a trial",
+      kit: "kit",
+      training: "better training",
+      scholarship: "a scholarship",
+      progress: "to track your progress",
+    };
+    const picked = pIntents.map((i) => labels[i]);
+    if (!picked.length) return "Here\u2019s what to do next.";
+    if (picked.length === 1)
+      return `You\u2019re looking for ${picked[0]}. Here\u2019s what to do next.`;
+    return `You\u2019re looking for ${picked.slice(0, -1).join(", ")} and ${picked.at(-1)}. Here\u2019s what to do next.`;
+  };
+
+  const cSummary = (): string => {
+    const labels: Record<CoachIntent, string> = {
+      players: "players",
+      kit: "kit",
+      friendlies: "friendlies",
+      video: "video analysis",
+      courses: "coaching courses",
+      sponsors: "sponsors",
+    };
+    const picked = cIntents.map((i) => labels[i]);
+    if (!picked.length) return "Here\u2019s what to do next.";
+    if (picked.length === 1)
+      return `You\u2019re looking for ${picked[0]}. Here\u2019s what to do next.`;
+    return `You\u2019re looking for ${picked.slice(0, -1).join(", ")} and ${picked.at(-1)}. Here\u2019s what to do next.`;
+  };
+
+  const pPositionHint = () =>
+    p2.position ? `a ${p2.position.toLowerCase()}` : "a player in your position";
+
+  const cBrowseSubtitle = () => {
+    const parts: string[] = [];
+    if (c2.positionsNeeded.length)
+      parts.push(
+        c2.positionsNeeded.slice(0, 2).join(" and ") + "s"
+      );
+    if (c2.ageGroups.length) parts.push(c2.ageGroups[0]);
+    return parts.join(", ") || "Browse by position and age";
+  };
+
+  // ── Coach chip toggles ────────────────────────────────────────────────────────
+
+  const toggleCPos = (pos: string) =>
+    setC2((d) => ({
+      ...d,
+      positionsNeeded: d.positionsNeeded.includes(pos)
+        ? d.positionsNeeded.filter((x) => x !== pos)
+        : [...d.positionsNeeded, pos],
+    }));
+
+  const toggleCAg = (ag: string) =>
+    setC2((d) => ({
+      ...d,
+      ageGroups: d.ageGroups.includes(ag)
+        ? d.ageGroups.filter((x) => x !== ag)
+        : [...d.ageGroups, ag],
+    }));
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // STEP 4 — full green header + content (player and coach)
+  // ══════════════════════════════════════════════════════════════════════════════
+
+  if (step === 4) {
+    if (role === "player") {
+      return (
+        <div className="min-h-screen" style={{ background: "#f4f2ee" }}>
+          <div className="bg-[#1a5c2a] px-5 pt-10 pb-10 text-center">
+            <div
+              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+              style={{ background: "#c8962a" }}
+            >
+              <Check size={28} style={{ color: "#1a3a0a" }} strokeWidth={3} />
             </div>
-            <span className="font-black text-[#1a5c2a] text-lg">GrassRoots Sports</span>
+            <h1 className="text-2xl font-black text-white mb-2">
+              You&apos;re all set
+            </h1>
+            <p className="text-sm text-white/80 max-w-xs mx-auto leading-relaxed">
+              {pSummary()}
+            </p>
+          </div>
+
+          <div className="px-5 pb-10 space-y-3">
+            <SectionLabel>YOUR NEXT STEPS</SectionLabel>
+
+            <NextStepCard
+              icon={Video}
+              title="Upload a match clip"
+              subtitle="Scouts watch video before anything else"
+              href="/player/vault"
+            />
+            <NextStepCard
+              icon={User}
+              title="Add a profile photo"
+              subtitle="Profiles with photos get more views"
+              href="/player/profile"
+            />
+            <NextStepCard
+              icon={Shield}
+              title="Ask your coach to verify you"
+              subtitle="Verified players are trusted by clubs"
+              href="/player/verification"
+            />
+
+            <WaNote>
+              We&apos;ll let you know when a club near you is looking for{" "}
+              {pPositionHint()}, or a trial is announced.
+            </WaNote>
+
+            <GoldBtn onClick={() => router.push("/player")}>
+              Go to my profile
+            </GoldBtn>
+
+            <p className="text-xs text-gray-400 text-center pt-1">
+              You can change what you&apos;re looking for any time in your
+              profile.
+            </p>
           </div>
         </div>
+      );
+    }
 
-        <ProgressBar step={step} />
-
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8">
-
-          {/* ── STEP 0: Welcome ── */}
-          {step === 0 && (
-            <div className="text-center space-y-6">
-              <div className="w-16 h-16 rounded-2xl bg-[#1a5c2a] flex items-center justify-center mx-auto">
-                <Trophy size={28} className="text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-black text-gray-900 mb-2">
-                  Your AI coaching<br />assistant is ready.
-                </h1>
-                <p className="text-gray-500 text-sm leading-relaxed">
-                  Log your first match in 4 quick steps and get an instant AI coaching report — in under 5 minutes.
-                </p>
-              </div>
-              <div className="space-y-2 text-left bg-gray-50 rounded-xl p-4">
-                {["Set up your team name and sport", "Add 3 players to your squad", "Log today's match score", "Get your AI coaching insight"].map((s, i) => (
-                  <div key={i} className="flex items-center gap-3 text-sm text-gray-700">
-                    <span className="w-5 h-5 rounded-full bg-[#1a5c2a] text-white text-[10px] font-black flex items-center justify-center flex-shrink-0">{i + 1}</span>
-                    {s}
-                  </div>
-                ))}
-              </div>
-              <button
-                onClick={() => setStep(1)}
-                className="w-full py-3.5 rounded-xl font-black text-sm uppercase tracking-wider text-white transition-all"
-                style={{ background: "#c8962a" }}
-              >
-                Let's Go <ChevronRight size={16} className="inline" />
-              </button>
-              {user && (
-                <button onClick={() => router.push("/coach")} className="text-xs text-gray-400 underline">
-                  Skip — take me to the dashboard
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* ── STEP 1: Team ── */}
-          {step === 1 && (
-            <div className="space-y-5">
-              <div>
-                <h2 className="text-xl font-black text-gray-900 mb-1">Your team</h2>
-                <p className="text-sm text-gray-500">What are you called and what sport do you play?</p>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Team Name</label>
-                <input
-                  type="text"
-                  value={team.name}
-                  onChange={(e) => setTeam((t) => ({ ...t, name: e.target.value }))}
-                  placeholder="e.g. Harare United FC"
-                  className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#1a5c2a] focus:ring-1 focus:ring-[#1a5c2a]"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Sport</label>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  {SPORTS.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setTeam((t) => ({ ...t, sport: s }))}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
-                        team.sport === s
-                          ? "bg-[#1a5c2a] text-white border-[#1a5c2a]"
-                          : "bg-white text-gray-600 border-gray-200 hover:border-gray-300"
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Province</label>
-                <select
-                  value={team.province}
-                  onChange={(e) => setTeam((t) => ({ ...t, province: e.target.value }))}
-                  className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#1a5c2a] focus:ring-1 focus:ring-[#1a5c2a] bg-white"
-                >
-                  {PROVINCES.map((p) => <option key={p}>{p}</option>)}
-                </select>
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setStep(0)} className="flex items-center gap-1 px-4 py-3 rounded-xl border text-sm text-gray-500 hover:bg-gray-50 transition-all">
-                  <ChevronLeft size={15} /> Back
-                </button>
-                <button
-                  onClick={() => setStep(2)}
-                  disabled={!teamValid}
-                  className="flex-1 py-3 rounded-xl font-black text-sm uppercase tracking-wider text-white transition-all disabled:opacity-40"
-                  style={{ background: teamValid ? "#c8962a" : "#d1d5db" }}
-                >
-                  Next: Add Players <ChevronRight size={15} className="inline" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── STEP 2: Squad ── */}
-          {step === 2 && (
-            <div className="space-y-5">
-              <div>
-                <h2 className="text-xl font-black text-gray-900 mb-1">Quick squad</h2>
-                <p className="text-sm text-gray-500">Add at least 1 player name — you can complete the squad later.</p>
-              </div>
-
-              <div className="space-y-3">
-                {players.map((p, i) => (
-                  <div key={i} className="flex gap-2 items-center">
-                    <span className="w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[10px] font-black flex items-center justify-center flex-shrink-0">{i + 1}</span>
-                    <input
-                      type="text"
-                      value={p.name}
-                      onChange={(e) => updatePlayer(i, "name", e.target.value)}
-                      placeholder={`Player ${i + 1} name`}
-                      className="flex-1 rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#1a5c2a] focus:ring-1 focus:ring-[#1a5c2a]"
-                    />
-                    <select
-                      value={p.position}
-                      onChange={(e) => updatePlayer(i, "position", e.target.value)}
-                      className="w-32 rounded-xl border border-gray-200 px-2 py-2.5 text-xs text-gray-700 outline-none focus:border-[#1a5c2a] bg-white"
-                    >
-                      {positions.map((pos) => <option key={pos}>{pos}</option>)}
-                    </select>
-                    {players.length > 1 && (
-                      <button onClick={() => removePlayer(i)} className="text-gray-300 hover:text-red-400 transition-colors">
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {players.length < 11 && (
-                <button onClick={addPlayer} className="flex items-center gap-1.5 text-xs font-bold text-[#1a5c2a] hover:underline">
-                  <Plus size={14} /> Add another player
-                </button>
-              )}
-
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setStep(1)} className="flex items-center gap-1 px-4 py-3 rounded-xl border text-sm text-gray-500 hover:bg-gray-50 transition-all">
-                  <ChevronLeft size={15} /> Back
-                </button>
-                <button
-                  onClick={() => setStep(3)}
-                  className="flex-1 py-3 rounded-xl font-black text-sm uppercase tracking-wider text-white transition-all"
-                  style={{ background: "#c8962a" }}
-                >
-                  Next: Log Match <ChevronRight size={15} className="inline" />
-                </button>
-              </div>
-              <button onClick={() => setStep(3)} className="w-full text-xs text-gray-400 underline">
-                Skip — I'll add players later
-              </button>
-            </div>
-          )}
-
-          {/* ── STEP 3: Match ── */}
-          {step === 3 && (
-            <div className="space-y-5">
-              <div>
-                <h2 className="text-xl font-black text-gray-900 mb-1">Log your match</h2>
-                <p className="text-sm text-gray-500">Enter the result — that's all we need for your first AI report.</p>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Opponent</label>
-                <input
-                  type="text"
-                  value={match.opponent}
-                  onChange={(e) => setMatch((m) => ({ ...m, opponent: e.target.value }))}
-                  placeholder="e.g. Dynamos FC"
-                  className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#1a5c2a] focus:ring-1 focus:ring-[#1a5c2a]"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Score</label>
-                <div className="mt-1.5 flex items-center gap-3">
-                  <div className="flex-1 text-center">
-                    <p className="text-[10px] text-gray-400 mb-1 font-bold">{team.name || "Your Team"}</p>
-                    <input
-                      type="number"
-                      min="0"
-                      value={match.homeScore}
-                      onChange={(e) => setMatch((m) => ({ ...m, homeScore: e.target.value }))}
-                      placeholder="0"
-                      className="w-full rounded-xl border border-gray-200 px-4 py-4 text-2xl font-black text-center text-gray-900 outline-none focus:border-[#1a5c2a] focus:ring-1 focus:ring-[#1a5c2a]"
-                    />
-                  </div>
-                  <span className="text-2xl font-black text-gray-300">—</span>
-                  <div className="flex-1 text-center">
-                    <p className="text-[10px] text-gray-400 mb-1 font-bold">{match.opponent || "Opponent"}</p>
-                    <input
-                      type="number"
-                      min="0"
-                      value={match.awayScore}
-                      onChange={(e) => setMatch((m) => ({ ...m, awayScore: e.target.value }))}
-                      placeholder="0"
-                      className="w-full rounded-xl border border-gray-200 px-4 py-4 text-2xl font-black text-center text-gray-900 outline-none focus:border-[#1a5c2a] focus:ring-1 focus:ring-[#1a5c2a]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Match Date</label>
-                  <input
-                    type="date"
-                    value={match.date}
-                    onChange={(e) => setMatch((m) => ({ ...m, date: e.target.value }))}
-                    className="mt-1.5 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#1a5c2a] bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Formation</label>
-                  <select
-                    value={match.formation}
-                    onChange={(e) => setMatch((m) => ({ ...m, formation: e.target.value }))}
-                    className="mt-1.5 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#1a5c2a] bg-white"
-                  >
-                    {FORMATIONS.map((f) => <option key={f}>{f}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              {error && <p className="text-xs text-red-600 bg-red-50 rounded-xl px-4 py-2">{error}</p>}
-
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setStep(2)} className="flex items-center gap-1 px-4 py-3 rounded-xl border text-sm text-gray-500 hover:bg-gray-50 transition-all">
-                  <ChevronLeft size={15} /> Back
-                </button>
-                <button
-                  onClick={finishOnboarding}
-                  disabled={!matchValid || saving}
-                  className="flex-1 py-3 rounded-xl font-black text-sm uppercase tracking-wider text-white transition-all disabled:opacity-40 flex items-center justify-center gap-2"
-                  style={{ background: matchValid ? "#1a5c2a" : "#d1d5db" }}
-                >
-                  {saving ? <><Loader2 size={15} className="animate-spin" /> Saving…</> : <>Get My AI Report <ChevronRight size={15} /></>}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── STEP 4: Done ── */}
-          {step === 4 && (
-            <div className="space-y-6">
-              {/* Result card */}
-              <div className="text-center">
-                <div className="w-14 h-14 rounded-2xl bg-[#1a5c2a] flex items-center justify-center mx-auto mb-3">
-                  <CheckCircle2 size={28} className="text-white" />
-                </div>
-                <h2 className="text-xl font-black text-gray-900">Match logged!</h2>
-                <p className="text-sm text-gray-500 mt-1">Here's your first AI coaching report.</p>
-              </div>
-
-              {/* Score summary */}
-              <div className="bg-[#f0fdf4] border border-[#bbf7d0] rounded-xl p-4 text-center">
-                <p className="text-xs font-bold text-[#1a5c2a] uppercase tracking-wider mb-2">{team.sport} · {new Date(match.date).toLocaleDateString("en-ZW", { day: "numeric", month: "short" })}</p>
-                <div className="flex items-center justify-center gap-4">
-                  <div className="text-center">
-                    <p className="text-xs text-gray-500 font-bold mb-1">{team.name}</p>
-                    <p className="text-4xl font-black text-[#1a5c2a]">{match.homeScore}</p>
-                  </div>
-                  <span className="text-2xl font-black text-gray-300">—</span>
-                  <div className="text-center">
-                    <p className="text-xs text-gray-500 font-bold mb-1">{match.opponent}</p>
-                    <p className="text-4xl font-black text-gray-400">{match.awayScore}</p>
-                  </div>
-                </div>
-                <p className="mt-2 text-xs font-bold text-gray-500 uppercase">
-                  {parseInt(match.homeScore) > parseInt(match.awayScore) ? "Win" :
-                   parseInt(match.homeScore) < parseInt(match.awayScore) ? "Loss" : "Draw"}
-                  {" · "}{match.formation}
-                </p>
-              </div>
-
-              {/* AI Insight */}
-              <div className="rounded-xl border border-[#c8962a]/30 bg-[#fffbeb] p-4">
-                <p className="text-[10px] font-black text-[#92400e] uppercase tracking-wider mb-2">THUTO AI Insight</p>
-                {loadingInsight ? (
-                  <div className="flex items-center gap-2 text-sm text-amber-700">
-                    <Loader2 size={14} className="animate-spin" /> Generating your coaching insight…
-                  </div>
-                ) : aiInsight ? (
-                  <p className="text-sm text-amber-900 leading-relaxed italic">"{aiInsight}"</p>
-                ) : (
-                  <p className="text-sm text-amber-700 leading-relaxed">
-                    Log more matches and add player stats to unlock deeper AI insights. Your data builds your coaching intelligence.
-                  </p>
-                )}
-              </div>
-
-              {/* CTAs */}
-              <div className="space-y-3">
-                <button
-                  onClick={() => router.push("/coach")}
-                  className="w-full py-3.5 rounded-xl font-black text-sm uppercase tracking-wider text-white"
-                  style={{ background: "#1a5c2a" }}
-                >
-                  Open My Coach Dashboard
-                </button>
-                <button
-                  onClick={() => {
-                    const hs = match.homeScore;
-                    const as = match.awayScore;
-                    const result = parseInt(hs) > parseInt(as) ? "Won" : parseInt(hs) < parseInt(as) ? "Lost" : "Drew";
-                    const text = `${result} ${hs}-${as} vs ${match.opponent} today! Tracking everything with GrassRoots Sports AI 🏆 grassrootssports.live`;
-                    if (navigator.share) {
-                      navigator.share({ text, url: "https://grassrootssports.live" }).catch(() => {});
-                    } else {
-                      navigator.clipboard.writeText(text);
-                    }
-                  }}
-                  className="w-full py-3 rounded-xl font-bold text-sm text-[#1a5c2a] border-2 border-[#1a5c2a] flex items-center justify-center gap-2 hover:bg-[#f0fdf4] transition-all"
-                >
-                  <Share2 size={15} /> Share Result
-                </button>
-                <button
-                  onClick={() => { setStep(3); setMatch({ opponent: "", homeScore: "", awayScore: "", date: new Date().toISOString().slice(0, 10), formation: "4-3-3" }); }}
-                  className="w-full text-xs text-gray-400 underline py-1"
-                >
-                  Log another match
-                </button>
-              </div>
-            </div>
-          )}
-
+    // Coach step 4
+    return (
+      <div className="min-h-screen" style={{ background: "#f4f2ee" }}>
+        <div className="bg-[#1a5c2a] px-5 pt-10 pb-10 text-center">
+          <div
+            className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+            style={{ background: "#c8962a" }}
+          >
+            <Check size={28} style={{ color: "#1a3a0a" }} strokeWidth={3} />
+          </div>
+          <h1 className="text-2xl font-black text-white mb-2">
+            Your team is set up
+          </h1>
+          <p className="text-sm text-white/80 max-w-xs mx-auto leading-relaxed">
+            {cSummary()}
+          </p>
         </div>
 
-        <p className="text-center text-xs text-gray-400 mt-6">
-          GrassRoots Sports · Zimbabwe's AI Coaching Platform
-        </p>
+        <div className="px-5 pb-10 space-y-3">
+          <SectionLabel>YOUR NEXT STEPS</SectionLabel>
+
+          <NextStepCard
+            icon={UserPlus}
+            title="Register your squad"
+            subtitle="Free, dated record of every player"
+            href="/coach/squad"
+          />
+          <NextStepCard
+            icon={Search}
+            title="Browse players near you"
+            subtitle={cBrowseSubtitle()}
+            href="/players"
+          />
+          <NextStepCard
+            icon={Play}
+            title="Upload a match video"
+            subtitle="Get an AI report on your team"
+            href="/coach/match-eye"
+          />
+
+          {/* WhatsApp note — only if friendlies was selected */}
+          {cIntents.includes("friendlies") && (
+            <WaNote>
+              We&apos;ll let you know when a team nearby wants a friendly.
+            </WaNote>
+          )}
+
+          <GoldBtn onClick={() => router.push("/coach")}>
+            Go to Coach Hub
+          </GoldBtn>
+
+          <p className="text-xs text-gray-400 text-center pt-1">
+            You can change your team&apos;s needs any time.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // STEPS 1 – 3  (shared green header + warm content area)
+  // ══════════════════════════════════════════════════════════════════════════════
+
+  return (
+    <div className="min-h-screen" style={{ background: "#f4f2ee" }}>
+
+      {/* ── Green header ──────────────────────────────────────────────────────── */}
+      <div className="bg-[#1a5c2a] px-5 pt-5 pb-7">
+
+        {/* Top bar */}
+        <div className="flex items-center justify-between mb-4">
+          {step === 1 ? (
+            <span className="text-sm font-semibold" style={{ color: "#c8962a" }}>
+              {role === "coach"
+                ? "Welcome, Coach"
+                : "Welcome to GrassRoots"}{" "}
+              · 1 of 3
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="flex items-center gap-1 text-sm font-semibold"
+              style={{ color: "#c8962a" }}
+            >
+              <ChevronLeft size={16} style={{ color: "#c8962a" }} />
+              <span>{step} of 3</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleSkip}
+            className="text-sm font-semibold text-white"
+          >
+            Skip for now
+          </button>
+        </div>
+
+        {/* Progress bar */}
+        <div
+          className="w-full h-1 rounded-full mb-5"
+          style={{ background: "#2f7a43" }}
+        >
+          <div
+            className="h-1 rounded-full transition-all duration-300"
+            style={{
+              width: `${(step / 3) * 100}%`,
+              background: "#c8962a",
+            }}
+          />
+        </div>
+
+        {/* Title + subtitle — inline per step/role */}
+        {role === "player" && step === 1 && (
+          <>
+            <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
+              What are you looking for?
+            </h1>
+            <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.75)" }}>
+              Pick up to 3. We&apos;ll use this to connect you with the right
+              clubs, scouts and support.
+            </p>
+          </>
+        )}
+        {role === "player" && step === 2 && (
+          <>
+            <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
+              Tell us a bit more
+            </h1>
+            <p className="text-sm" style={{ color: "rgba(255,255,255,0.75)" }}>
+              Only questions for what you picked.
+            </p>
+          </>
+        )}
+        {role === "player" && step === 3 && (
+          <>
+            <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
+              Tell us about you
+            </h1>
+            <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.75)" }}>
+              THUTO turns your answers into the story on your profile. Coaches
+              and scouts read this first.
+            </p>
+          </>
+        )}
+        {role === "coach" && step === 1 && (
+          <>
+            <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
+              What does your team need?
+            </h1>
+            <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.75)" }}>
+              Pick up to 3. We&apos;ll connect you with players, teams and
+              sponsors.
+            </p>
+          </>
+        )}
+        {role === "coach" && step === 2 && (
+          <>
+            <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
+              Tell us a bit more
+            </h1>
+            <p className="text-sm" style={{ color: "rgba(255,255,255,0.75)" }}>
+              Only questions for what you picked.
+            </p>
+          </>
+        )}
+        {role === "coach" && step === 3 && (
+          <>
+            <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
+              About your team
+            </h1>
+            <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.75)" }}>
+              THUTO turns this into your team&apos;s story. Players, other
+              coaches and sponsors see it.
+            </p>
+          </>
+        )}
+      </div>
+
+      {/* ── Content area ──────────────────────────────────────────────────────── */}
+      <div className="px-5 pb-12">
+
+        {/* ════════════════════════════════════════════════════════════════════
+            PLAYER STEP 1 — What are you looking for?
+        ════════════════════════════════════════════════════════════════════ */}
+        {role === "player" && step === 1 && (
+          <div className="space-y-2.5 pt-4">
+            <OptionCard
+              icon={Shield}
+              title="A club or academy"
+              subtitle="Find a team to join near you"
+              selected={pIntents.includes("club")}
+              onClick={() => togglePIntent("club")}
+              maxed={pMaxed}
+            />
+            <OptionCard
+              icon={Search}
+              title="Get scouted or a trial"
+              subtitle="Get seen by scouts and coaches"
+              selected={pIntents.includes("scouted")}
+              onClick={() => togglePIntent("scouted")}
+              maxed={pMaxed}
+            />
+            <OptionCard
+              icon={Shirt}
+              title="Kit or equipment"
+              subtitle="Boots, kit or a ball through sponsorship"
+              selected={pIntents.includes("kit")}
+              onClick={() => togglePIntent("kit")}
+              maxed={pMaxed}
+            />
+            <OptionCard
+              icon={TrendingUp}
+              title="Better training"
+              subtitle="Drills and coaching from THUTO"
+              selected={pIntents.includes("training")}
+              onClick={() => togglePIntent("training")}
+              maxed={pMaxed}
+            />
+            <OptionCard
+              icon={GraduationCap}
+              title="A school or scholarship place"
+              subtitle="Study and play at a sports school"
+              selected={pIntents.includes("scholarship")}
+              onClick={() => togglePIntent("scholarship")}
+              maxed={pMaxed}
+            />
+            <OptionCard
+              icon={BarChart2}
+              title="Just track my progress"
+              subtitle="See how I improve over time"
+              selected={pIntents.includes("progress")}
+              onClick={() => togglePIntent("progress")}
+              maxed={pMaxed}
+            />
+
+            <p className="text-center text-sm font-semibold text-gray-500 pt-2">
+              {pIntents.length} of 3 chosen
+            </p>
+
+            <div className="pt-1">
+              <GoldBtn onClick={() => setStep(2)}>Continue</GoldBtn>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════════
+            PLAYER STEP 2 — Tell us a bit more
+            Renders blocks in the order the user picked them.
+        ════════════════════════════════════════════════════════════════════ */}
+        {role === "player" && step === 2 && (
+          <div className="pt-4">
+            {pIntents.length === 0 && (
+              <p className="text-sm text-gray-500 text-center py-6">
+                Nothing selected — tap Continue to skip ahead.
+              </p>
+            )}
+
+            {pIntents.map((intent) => {
+              switch (intent) {
+                case "club":
+                  return (
+                    <div key="club">
+                      <SectionLabel>A CLUB OR ACADEMY</SectionLabel>
+                      <div className="space-y-2.5">
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-3">
+                            Your position
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {POSITIONS.map((pos) => (
+                              <Chip
+                                key={pos}
+                                label={pos}
+                                selected={p2.position === pos}
+                                onClick={() =>
+                                  setP2((d) => ({ ...d, position: pos }))
+                                }
+                              />
+                            ))}
+                          </div>
+                        </Card>
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-2">
+                            Where do you play now?
+                          </p>
+                          <SelectInput
+                            value={p2.currentTeam}
+                            onChange={(v) =>
+                              setP2((d) => ({ ...d, currentTeam: v }))
+                            }
+                            options={CURRENT_TEAM_OPTS}
+                            placeholder="Select…"
+                          />
+                        </Card>
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-1">
+                            Where can you travel to train?
+                          </p>
+                          <p className="text-xs text-gray-500 mb-2">
+                            Your town or nearby areas you can reach.
+                          </p>
+                          <TextInput
+                            placeholder="e.g. Masvingo town, Mucheke"
+                            value={p2.travelArea}
+                            onChange={(v) =>
+                              setP2((d) => ({ ...d, travelArea: v }))
+                            }
+                          />
+                        </Card>
+                      </div>
+                    </div>
+                  );
+
+                case "scouted":
+                  return (
+                    <div key="scouted">
+                      <SectionLabel>GETTING SCOUTED</SectionLabel>
+                      <div className="space-y-2.5">
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-1">
+                            Your best clip
+                          </p>
+                          <p className="text-xs text-gray-500 mb-3">
+                            Scouts look at video first. One good clip is enough.
+                          </p>
+                          <Link
+                            href="/player/vault"
+                            className="w-full h-11 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 text-sm font-semibold transition-colors hover:bg-gray-50"
+                            style={{ borderColor: "#1a5c2a", color: "#1a5c2a" }}
+                          >
+                            <Play size={15} />
+                            Add or pick a video
+                          </Link>
+                        </Card>
+                        <Card>
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="font-bold text-sm text-gray-900">
+                              Any trials coming up?
+                            </p>
+                            <span className="text-xs text-gray-400">
+                              Optional
+                            </span>
+                          </div>
+                          <TextInput
+                            placeholder="e.g. Provincial U17 trials, March"
+                            value={p2.trials}
+                            onChange={(v) =>
+                              setP2((d) => ({ ...d, trials: v }))
+                            }
+                          />
+                        </Card>
+                      </div>
+                    </div>
+                  );
+
+                case "kit":
+                  return (
+                    <div key="kit">
+                      <SectionLabel>KIT OR EQUIPMENT</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          Start a sponsorship case
+                        </p>
+                        <p className="text-xs text-gray-500 mb-3">
+                          Describe what you need and we&apos;ll match you with
+                          sponsors.
+                        </p>
+                        <Link
+                          href="/sponsorships/new"
+                          className="w-full h-10 rounded-xl border-2 flex items-center justify-center gap-2 text-sm font-semibold"
+                          style={{ borderColor: "#1a5c2a", color: "#1a5c2a" }}
+                        >
+                          Open kit wizard
+                        </Link>
+                      </Card>
+                    </div>
+                  );
+
+                case "training":
+                  return (
+                    <div key="training">
+                      <SectionLabel>BETTER TRAINING</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          THUTO AI drills
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Personalised drills unlock after onboarding. THUTO
+                          will guide you on your player hub.
+                        </p>
+                      </Card>
+                    </div>
+                  );
+
+                case "scholarship":
+                  return (
+                    <div key="scholarship">
+                      <SectionLabel>SCHOOL OR SCHOLARSHIP</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          School or scholarship place
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          We&apos;ll surface opportunities as your profile gets
+                          stronger. Add your story on the next step.
+                        </p>
+                      </Card>
+                    </div>
+                  );
+
+                case "progress":
+                  return (
+                    <div key="progress">
+                      <SectionLabel>TRACK MY PROGRESS</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          Your progress dashboard
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Log sessions, record stats and watch your ratings
+                          improve over time on the player hub.
+                        </p>
+                      </Card>
+                    </div>
+                  );
+
+                default:
+                  return null;
+              }
+            })}
+
+            {/* Always shown */}
+            <div className="mt-4">
+              <WarningNote>
+                Under 18? Clubs and scouts always contact your coach or parent
+                first, never you directly.
+              </WarningNote>
+            </div>
+            <div className="mt-4">
+              <GoldBtn onClick={() => setStep(3)}>Continue</GoldBtn>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════════
+            PLAYER STEP 3 — Tell us about you
+        ════════════════════════════════════════════════════════════════════ */}
+        {role === "player" && step === 3 && (
+          <div className="space-y-3 pt-4">
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-1">
+                1. Who are you?
+              </p>
+              <p className="text-xs text-gray-500 mb-2">
+                Your age, where you&apos;re from and how long you&apos;ve
+                played.
+              </p>
+              <TextArea
+                placeholder="e.g. I'm 16, from Mucheke, and I've played since I was 9."
+                value={p3.whoAreYou}
+                onChange={(v) => setP3((d) => ({ ...d, whoAreYou: v }))}
+                rows={3}
+              />
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-1">
+                2. What are you good at?
+              </p>
+              <p className="text-xs text-gray-500 mb-2">
+                What your coach or teammates say you do best.
+              </p>
+              <TextArea
+                placeholder="e.g. I'm fast and good at crossing with my left foot."
+                value={p3.goodAt}
+                onChange={(v) => setP3((d) => ({ ...d, goodAt: v }))}
+                rows={3}
+              />
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-1">
+                3. What&apos;s your goal?
+              </p>
+              <p className="text-xs text-gray-500 mb-2">
+                Where you want football to take you.
+              </p>
+              <TextArea
+                placeholder="e.g. Join an academy and play in the PSL one day."
+                value={p3.goal}
+                onChange={(v) => setP3((d) => ({ ...d, goal: v }))}
+                rows={3}
+              />
+            </Card>
+
+            <GreenBtn onClick={generateStory} disabled={generatingStory}>
+              {generatingStory ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Writing…
+                </>
+              ) : (
+                <>
+                  <Sparkles size={16} /> Write my profile story with THUTO
+                </>
+              )}
+            </GreenBtn>
+
+            <DraftCard
+              label="YOUR PROFILE STORY \u00B7 DRAFT"
+              value={p3.storyDraft}
+              onChange={(v) => setP3((d) => ({ ...d, storyDraft: v }))}
+            />
+
+            {/* Consent: players confirmed adult only, behind feature flag */}
+            {showConsent && (
+              <Card>
+                <ConsentCheckbox
+                  checked={consentGiven}
+                  onChange={setConsentGiven}
+                />
+              </Card>
+            )}
+
+            {finishError && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
+                {finishError}
+              </p>
+            )}
+
+            <GoldBtn onClick={handleFinish} disabled={finishing}>
+              {finishing ? "Saving\u2026" : "Finish"}
+            </GoldBtn>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════════
+            COACH STEP 1 — What does your team need?
+        ════════════════════════════════════════════════════════════════════ */}
+        {role === "coach" && step === 1 && (
+          <div className="space-y-2.5 pt-4">
+            <OptionCard
+              icon={UserPlus}
+              title="Players for my team"
+              subtitle="Find players by position and age"
+              selected={cIntents.includes("players")}
+              onClick={() => toggleCIntent("players")}
+              maxed={cMaxed}
+            />
+            <OptionCard
+              icon={Shirt}
+              title="Kit for my team"
+              subtitle="Start a team sponsorship case"
+              selected={cIntents.includes("kit")}
+              onClick={() => toggleCIntent("kit")}
+              maxed={cMaxed}
+            />
+            <OptionCard
+              icon={Target}
+              title="Matches and friendlies"
+              subtitle="Find teams nearby to play"
+              selected={cIntents.includes("friendlies")}
+              onClick={() => toggleCIntent("friendlies")}
+              maxed={cMaxed}
+            />
+            <OptionCard
+              icon={Play}
+              title="Video analysis"
+              subtitle="AI reports on your team's games"
+              selected={cIntents.includes("video")}
+              onClick={() => toggleCIntent("video")}
+              maxed={cMaxed}
+            />
+            <OptionCard
+              icon={GraduationCap}
+              title="Coaching courses or badges"
+              subtitle="Grow as a coach"
+              selected={cIntents.includes("courses")}
+              onClick={() => toggleCIntent("courses")}
+              maxed={cMaxed}
+            />
+            <OptionCard
+              icon={Heart}
+              title="Sponsors for my team"
+              subtitle="Get your academy seen by sponsors"
+              selected={cIntents.includes("sponsors")}
+              onClick={() => toggleCIntent("sponsors")}
+              maxed={cMaxed}
+            />
+
+            <p className="text-center text-sm font-semibold text-gray-500 pt-2">
+              {cIntents.length} of 3 chosen
+            </p>
+
+            <div className="pt-1">
+              <GoldBtn onClick={() => setStep(2)}>Continue</GoldBtn>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════════
+            COACH STEP 2 — Tell us a bit more
+            Renders blocks in the order picked.
+        ════════════════════════════════════════════════════════════════════ */}
+        {role === "coach" && step === 2 && (
+          <div className="pt-4">
+            {cIntents.length === 0 && (
+              <p className="text-sm text-gray-500 text-center py-6">
+                Nothing selected — tap Continue to skip ahead.
+              </p>
+            )}
+
+            {cIntents.map((intent) => {
+              switch (intent) {
+                case "players":
+                  return (
+                    <div key="players">
+                      <SectionLabel>PLAYERS FOR MY TEAM</SectionLabel>
+                      <div className="space-y-2.5">
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-3">
+                            Positions you need
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {POSITIONS.map((pos) => (
+                              <Chip
+                                key={pos}
+                                label={pos}
+                                selected={c2.positionsNeeded.includes(pos)}
+                                onClick={() => toggleCPos(pos)}
+                              />
+                            ))}
+                          </div>
+                        </Card>
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-3">
+                            Age groups
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {COACH_AGE_GROUPS.map((ag) => (
+                              <Chip
+                                key={ag}
+                                label={ag}
+                                selected={c2.ageGroups.includes(ag)}
+                                onClick={() => toggleCAg(ag)}
+                              />
+                            ))}
+                          </div>
+                        </Card>
+                      </div>
+                    </div>
+                  );
+
+                case "friendlies":
+                  return (
+                    <div key="friendlies">
+                      <SectionLabel>MATCHES AND FRIENDLIES</SectionLabel>
+                      <div className="space-y-2.5">
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-1">
+                            Where can your team play?
+                          </p>
+                          <p className="text-xs text-gray-500 mb-2">
+                            Your home ground or areas you can travel to.
+                          </p>
+                          <TextInput
+                            placeholder="e.g. Rujeko grounds, Masvingo"
+                            value={c2.playLocation}
+                            onChange={(v) =>
+                              setC2((d) => ({ ...d, playLocation: v }))
+                            }
+                          />
+                        </Card>
+                        <Card>
+                          <p className="font-bold text-sm text-gray-900 mb-2">
+                            When are you free to play?
+                          </p>
+                          <SelectInput
+                            value={c2.freeWhen}
+                            onChange={(v) =>
+                              setC2((d) => ({ ...d, freeWhen: v }))
+                            }
+                            options={FREE_WHEN_OPTS}
+                            placeholder="Select…"
+                          />
+                        </Card>
+                      </div>
+                    </div>
+                  );
+
+                case "kit":
+                  return (
+                    <div key="kit">
+                      <SectionLabel>KIT FOR MY TEAM</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          Start a team sponsorship case
+                        </p>
+                        <p className="text-xs text-gray-500 mb-3">
+                          Describe what your team needs and we&apos;ll match
+                          you with sponsors.
+                        </p>
+                        <Link
+                          href="/coach/sponsorships"
+                          className="w-full h-10 rounded-xl border-2 flex items-center justify-center gap-2 text-sm font-semibold"
+                          style={{ borderColor: "#1a5c2a", color: "#1a5c2a" }}
+                        >
+                          Open team kit wizard
+                        </Link>
+                      </Card>
+                    </div>
+                  );
+
+                case "video":
+                  return (
+                    <div key="video">
+                      <SectionLabel>VIDEO ANALYSIS</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          AI match reports
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Upload a match video after onboarding and THUTO will
+                          generate a full AI report on your team.
+                        </p>
+                      </Card>
+                    </div>
+                  );
+
+                case "courses":
+                  return (
+                    <div key="courses">
+                      <SectionLabel>COACHING COURSES OR BADGES</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          Coaching development
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          We&apos;ll surface relevant courses and ZIFA badge
+                          opportunities on your coach hub.
+                        </p>
+                      </Card>
+                    </div>
+                  );
+
+                case "sponsors":
+                  return (
+                    <div key="sponsors">
+                      <SectionLabel>SPONSORS FOR MY TEAM</SectionLabel>
+                      <Card>
+                        <p className="font-bold text-sm text-gray-900 mb-1">
+                          Team sponsorship
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Your team story on the next step will be seen by
+                          potential sponsors on the platform.
+                        </p>
+                      </Card>
+                    </div>
+                  );
+
+                default:
+                  return null;
+              }
+            })}
+
+            {/* Always shown */}
+            <div className="mt-4">
+              <WarningNote>
+                To approach a player under 18, you&apos;ll contact their coach
+                or parent through GRS, never the child directly.
+              </WarningNote>
+            </div>
+            <div className="mt-4">
+              <GoldBtn onClick={() => setStep(3)}>Continue</GoldBtn>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════════
+            COACH STEP 3 — About your team
+        ════════════════════════════════════════════════════════════════════ */}
+        {role === "coach" && step === 3 && (
+          <div className="space-y-3 pt-4">
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-2">
+                Team or academy name
+              </p>
+              <TextInput
+                placeholder="e.g. Rujeko Stars Academy"
+                value={c3.teamName}
+                onChange={(v) => setC3((d) => ({ ...d, teamName: v }))}
+              />
+              <p className="font-bold text-sm text-gray-900 mt-4 mb-2">
+                How many players do you coach?
+              </p>
+              <TextInput
+                placeholder="e.g. 25"
+                value={c3.playerCount}
+                onChange={(v) => setC3((d) => ({ ...d, playerCount: v }))}
+              />
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-1">
+                1. Who is your team?
+              </p>
+              <p className="text-xs text-gray-500 mb-2">
+                Where you train, who your players are and how long you&apos;ve
+                run it.
+              </p>
+              <TextArea
+                placeholder="e.g. A free U17 team in Rujeko. We've trained at the primary school field since 2022."
+                value={c3.whoIsTeam}
+                onChange={(v) => setC3((d) => ({ ...d, whoIsTeam: v }))}
+                rows={3}
+              />
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-1">
+                2. What&apos;s your team&apos;s goal?
+              </p>
+              <p className="text-xs text-gray-500 mb-2">
+                This season or the next few years.
+              </p>
+              <TextArea
+                placeholder="e.g. Enter the provincial junior league and get two players into academies."
+                value={c3.teamGoal}
+                onChange={(v) => setC3((d) => ({ ...d, teamGoal: v }))}
+                rows={3}
+              />
+            </Card>
+
+            <GreenBtn onClick={generateStory} disabled={generatingStory}>
+              {generatingStory ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Writing…
+                </>
+              ) : (
+                <>
+                  <Sparkles size={16} /> Write our team story with THUTO
+                </>
+              )}
+            </GreenBtn>
+
+            <DraftCard
+              label="TEAM STORY \u00B7 DRAFT"
+              value={c3.storyDraft}
+              onChange={(v) => setC3((d) => ({ ...d, storyDraft: v }))}
+            />
+
+            {/*
+              Consent: coaches are adults by role definition — always show when flag is on.
+              SCOPE: coach's own Arena posts and team story text only.
+              Backend must NOT queue any post/case naming or showing an identifiable
+              under-18 player without that player's guardian consent (enforce in
+              enqueueCase() and ArenaFeedController).
+            */}
+            {showConsent && (
+              <Card>
+                <ConsentCheckbox
+                  checked={consentGiven}
+                  onChange={setConsentGiven}
+                />
+              </Card>
+            )}
+
+            {finishError && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
+                {finishError}
+              </p>
+            )}
+
+            <GoldBtn onClick={handleFinish} disabled={finishing}>
+              {finishing ? "Saving\u2026" : "Finish"}
+            </GoldBtn>
+          </div>
+        )}
+
       </div>
     </div>
   );

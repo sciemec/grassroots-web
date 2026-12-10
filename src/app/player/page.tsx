@@ -187,9 +187,16 @@ export default function PlayerHubPage() {
   const { hasFeature, sport: playerSport } = useSportFeatures();
   const { campaign } = useSeasonal();
   const [profilePct, setProfilePct] = useState<number | null>(null);
+  const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [showProfileBanner, setShowProfileBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
   const [showPhotoBanner, setShowPhotoBanner] = useState(false);
+
+  useEffect(() => {
+    const done = localStorage.getItem("grs_onboarding_done");
+    const dismissed = localStorage.getItem("grs_onboarding_dismissed");
+    if (!done && !dismissed) setShowOnboardingBanner(true);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -268,6 +275,66 @@ export default function PlayerHubPage() {
 
       {/* ── Content ────────────────────────────────────────────────────────── */}
       <div style={{ maxWidth: 480, margin: "0 auto", padding: "0 16px" }}>
+
+        {/* Onboarding banner — shown until user completes or dismisses */}
+        {showOnboardingBanner && (
+          <div
+            style={{
+              background: "#2a1800",
+              border: "1px solid #c8962a",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginBottom: 12,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#c8962a", fontSize: 13, fontWeight: 700 }}>
+                Set up your profile in 3 steps
+              </div>
+              <div style={{ color: "#b89060", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
+                Tell us what you&apos;re looking for so we can connect you with clubs, scouts and support.
+              </div>
+              <Link
+                href="/onboarding"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#c8962a",
+                  color: "#1a3a0a",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "6px 14px",
+                  borderRadius: 8,
+                  textDecoration: "none",
+                }}
+              >
+                Get started
+              </Link>
+            </div>
+            <button
+              onClick={() => {
+                localStorage.setItem("grs_onboarding_dismissed", "true");
+                setShowOnboardingBanner(false);
+              }}
+              style={{
+                color: "#777",
+                fontSize: 20,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                lineHeight: 1,
+                flexShrink: 0,
+                padding: 0,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* Profile completeness nudge */}
         {showProfileBanner && (
