@@ -47,6 +47,39 @@ const SPORTS = [
   { key: "hockey",     emoji: "🏑", label: "Hockey"     },
 ];
 
+/** One-time Facebook follow card shown after registration — hidden once dismissed. */
+function FbFollowCard() {
+  const [visible, setVisible] = useState(true);
+  if (!visible) return null;
+  function dismiss() {
+    localStorage.setItem('grs_fb_welcomed', '1');
+    setVisible(false);
+  }
+  return (
+    <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+      <p className="text-sm font-semibold text-blue-900 mb-1">📘 Follow GrassRoots-Sports Pro on Facebook</p>
+      <p className="text-xs text-blue-600 mb-3">Stay updated with player spotlights, results and news.</p>
+      <div className="flex gap-2">
+        <a
+          href="https://www.facebook.com/share/19sT3zcLug/"
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={dismiss}
+          className="flex-1 text-center text-xs font-bold py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition-colors"
+        >
+          Follow
+        </a>
+        <button
+          onClick={dismiss}
+          className="flex-1 text-xs font-bold py-2 rounded-lg border border-blue-300 text-blue-600 hover:bg-blue-100 transition-colors"
+        >
+          Not now
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Returns the player's age in whole years from a YYYY-MM-DD string, or null if invalid. */
 function ageFromDob(dob: string): number | null {
   if (!dob) return null;
@@ -413,6 +446,7 @@ export default function RegisterPlayerPage() {
                 <p className="font-semibold">📷 Photo didn&apos;t save</p>
                 <p className="mt-1 text-xs leading-relaxed">{photoUploadError}</p>
               </div>
+              {computedAgeGroup !== 'under_13' && !localStorage.getItem('grs_fb_welcomed') && <FbFollowCard />}
               <button
                 onClick={() => router.push("/player/profile")}
                 className="w-full bg-[#1a5c2a] text-white py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2"
@@ -431,6 +465,7 @@ export default function RegisterPlayerPage() {
                 </p>
               </div>
               <WaButton />
+              {computedAgeGroup !== 'under_13' && !localStorage.getItem('grs_fb_welcomed') && <FbFollowCard />}
               <button
                 onClick={() => router.push("/player")}
                 className="w-full bg-[#1a5c2a] text-white py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2"

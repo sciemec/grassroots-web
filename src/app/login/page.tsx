@@ -15,6 +15,19 @@ function LoginForm() {
   const registered = searchParams?.get('registered') === '1';
   const fbError    = searchParams?.get('fb_error');
 
+  const [showFbCard, setShowFbCard] = useState(false);
+
+  useEffect(() => {
+    if (registered && !localStorage.getItem('grs_fb_welcomed')) {
+      setShowFbCard(true);
+    }
+  }, [registered]);
+
+  function dismissFbCard() {
+    localStorage.setItem('grs_fb_welcomed', '1');
+    setShowFbCard(false);
+  }
+
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword]     = useState('');
   const [showPass, setShowPass]     = useState(false);
@@ -128,6 +141,30 @@ function LoginForm() {
             <div className="mb-4 p-3 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm flex items-center gap-2">
               <span>✓</span>
               <span>Account created! Sign in below to get started.</span>
+            </div>
+          )}
+
+          {showFbCard && (
+            <div className="mb-4 p-4 rounded-xl bg-blue-900/30 border border-blue-500/30 text-white">
+              <p className="font-semibold text-sm mb-1">📘 Follow GrassRoots-Sports Pro on Facebook</p>
+              <p className="text-xs text-white/60 mb-3">Stay updated with player spotlights, results and news.</p>
+              <div className="flex gap-2">
+                <a
+                  href="https://www.facebook.com/share/19sT3zcLug/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={dismissFbCard}
+                  className="flex-1 text-center text-xs font-bold py-2 rounded-lg bg-blue-600 hover:bg-blue-500 transition-colors text-white"
+                >
+                  Follow
+                </a>
+                <button
+                  onClick={dismissFbCard}
+                  className="flex-1 text-xs font-bold py-2 rounded-lg border border-white/20 hover:border-white/40 transition-colors text-white/60"
+                >
+                  Not now
+                </button>
+              </div>
             </div>
           )}
 

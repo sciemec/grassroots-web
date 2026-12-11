@@ -1514,21 +1514,45 @@ export default function ArenaPage() {
                     </div>
                     {/* Facebook share opt-in — confirmed adults only (null/unknown age hidden) */}
                     {user && ["18_25", "26_plus"].includes(user.age_group ?? "") && (
-                      <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={shareFb}
-                          onChange={(e) => setShareFb(e.target.checked)}
-                          className="h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
-                        />
-                        <span className="text-xs text-gray-500">Share on GRS Facebook Page</span>
-                      </label>
+                      <>
+                        <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={shareFb}
+                            onChange={(e) => setShareFb(e.target.checked)}
+                            className="h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+                          />
+                          <span className="text-xs text-gray-500">Share on GRS Facebook Page</span>
+                        </label>
+                        <a
+                          href="https://www.facebook.com/share/19sT3zcLug/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ml-6 text-xs text-blue-600 hover:underline"
+                        >
+                          Follow the GRS Facebook Page ↗
+                        </a>
+                      </>
                     )}
                     {/* Hidden file inputs */}
                     <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageSelect} />
                     <input ref={videoInputRef} type="file" accept="video/mp4,video/quicktime,video/*" className="hidden" onChange={handleVideoSelect} />
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Facebook page follow nudge — hidden for under-13 users */}
+            {user?.age_group !== 'under_13' && (
+              <div className="flex items-center justify-end mb-2">
+                <a
+                  href="https://www.facebook.com/share/19sT3zcLug/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-blue-600 hover:underline font-medium"
+                >
+                  📘 Follow GRS on Facebook
+                </a>
               </div>
             )}
 

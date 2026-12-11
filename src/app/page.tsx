@@ -356,6 +356,8 @@ export default function GrassrootsSportsLanding() {
             <Link href="/privacy" className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors">Privacy Policy</Link>
             <Link href="/terms"   className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors">Terms of Service</Link>
             <a href="mailto:sciemeq@gmail.com" className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors">Contact</a>
+            <a href="https://www.facebook.com/share/19sT3zcLug/" target="_blank" rel="noopener noreferrer"
+               className="text-[10px] text-gray-400 hover:text-blue-600 transition-colors">Follow us on Facebook</a>
           </div>
         </div>
       </footer>
