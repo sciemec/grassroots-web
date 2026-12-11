@@ -64,7 +64,7 @@ interface AgreementsApiResponse {
 type View = "cases" | "agreements" | "contributions";
 type AgreementStatusFilter = "all" | "draft" | "confirmed";
 type ContribStatusFilter = "pending" | "verified" | "rejected" | "all";
-type ConfirmActionType = "reject" | "close" | "delete" | "restore";
+type ConfirmActionType = "approve" | "reject" | "close" | "delete" | "restore";
 
 interface ConfirmAction {
   type: ConfirmActionType;
@@ -75,7 +75,7 @@ interface ConfirmAction {
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const CASE_STATUSES = ["in_review", "pending_vouch", "changes_requested", "building", "live", "draft", "funded", "closed", "rejected", "archived"];
+const CASE_STATUSES = ["all", "in_review", "flagged", "pending_vouch", "changes_requested", "building", "live", "draft", "funded", "closed", "rejected", "archived"];
 
 const CASE_STATUS_COLORS: Record<string, string> = {
   live:               "bg-green-100 text-green-800",
@@ -185,6 +185,9 @@ export default function AdminSponsorshipsPage() {
 
   // ── Confirm modal state ───────────────────────────────────────────────────
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [approveError,   setApproveError]   = useState<string | null>(null);
+  const [approveWorking, setApproveWorking] = useState(false);
+  const [casesFetchKey,  setCasesFetchKey]  = useState(0);
 
   // ── Cases fetch ───────────────────────────────────────────────────────────
   useEffect(() => { setCasesPage(1); }, [caseStatusFilter]);
@@ -193,7 +196,8 @@ export default function AdminSponsorshipsPage() {
     if (!token) return;
     setCasesLoading(true);
     setCasesError(null);
-    const params = new URLSearchParams({ status: caseStatusFilter, page: String(casesPage) });
+    const params = new URLSearchParams({ page: String(casesPage) });
+    if (caseStatusFilter !== "all") params.set("status", caseStatusFilter);
     fetch(`${base}/admin/sponsorships?${params}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -206,7 +210,7 @@ export default function AdminSponsorshipsPage() {
       })
       .catch(() => setCasesError("Failed to load cases."))
       .finally(() => setCasesLoading(false));
-  }, [caseStatusFilter, casesPage, token, base]);
+  }, [caseStatusFilter, casesPage, casesFetchKey, token, base]);
 
   // ── Agreements fetch (lazy — first switch to Agreements tab) ─────────────
   useEffect(() => { setAgrPage(1); }, [agrStatusFilter]);
@@ -354,6 +358,8 @@ export default function AdminSponsorshipsPage() {
   // Approve → Live must go through the guarded publish() path so gate
   // checks (vouch, financial literacy, minor consent) are enforced.
   const approveCase = async (caseId: string) => {
+    setApproveError(null);
+    setApproveWorking(true);
     try {
       const res = await fetch(`${base}/sponsorships/${caseId}/publish`, {
         method: "POST",
@@ -361,13 +367,20 @@ export default function AdminSponsorshipsPage() {
       });
       const j = await res.json();
       if (!res.ok) {
-        const msg = j.message ?? j.error ?? "Could not publish this case.";
-        setCasesError(`Gate check failed: ${msg}`);
-        return;
+        setApproveError(j.message ?? j.error ?? "Could not publish this case.");
+        return; // keep modal open so error is visible
       }
-      setCases((prev) => prev.map((c) => c.id === caseId ? { ...c, status: "live" } : c));
+      const newStatus: string =
+        (j.data as { status?: string } | undefined)?.status ??
+        (j as { status?: string }).status ??
+        "live";
+      setCases((prev) => prev.map((c) => c.id === caseId ? { ...c, status: newStatus } : c));
+      setConfirmAction(null);
+      setCasesFetchKey((k) => k + 1); // re-fetch list + counts
     } catch {
-      setCasesError("Network error — could not reach the server.");
+      setApproveError("Network error — could not reach the server.");
+    } finally {
+      setApproveWorking(false);
     }
   };
 
@@ -411,8 +424,12 @@ export default function AdminSponsorshipsPage() {
   const executeConfirm = async () => {
     if (!confirmAction) return;
     const { type, caseId } = confirmAction;
+    if (type === "approve") {
+      await approveCase(caseId); // approveCase owns the modal lifecycle
+      return;
+    }
     setConfirmAction(null);
-    if (type === "reject")  await updateCaseStatus(caseId, "rejected");
+    if (type === "reject")       await updateCaseStatus(caseId, "rejected");
     else if (type === "close")   await updateCaseStatus(caseId, "closed");
     else if (type === "delete")  await archiveCase(caseId);
     else if (type === "restore") await restoreCase(caseId);
@@ -580,7 +597,10 @@ export default function AdminSponsorshipsPage() {
                             {/* Normal action buttons — non-archived only */}
                             {!c.is_archived && (c.status === "in_review" || c.status === "pending_vouch") && (
                               <>
-                                <button onClick={() => approveCase(c.id)} className="text-xs bg-green-600 text-white px-2.5 py-1 rounded-lg hover:bg-green-700 transition-colors">
+                                <button
+                                  onClick={() => { setApproveError(null); setConfirmAction({ type: "approve", caseId: c.id, title: c.title, ownerName: c.owner_name }); }}
+                                  className="text-xs bg-green-600 text-white px-2.5 py-1 rounded-lg hover:bg-green-700 transition-colors"
+                                >
                                   Approve
                                 </button>
                                 <button
@@ -937,11 +957,15 @@ export default function AdminSponsorshipsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
             <h2 className="text-lg font-bold text-gray-900 mb-2">
-              {confirmAction.type === "delete"  ? "Archive draft?" :
-               confirmAction.type === "restore" ? "Restore draft?" :
-               confirmAction.type === "reject"  ? "Reject case?"   : "Close case?"}
+              {confirmAction.type === "approve" ? "Approve case?"   :
+               confirmAction.type === "delete"  ? "Archive draft?"  :
+               confirmAction.type === "restore" ? "Restore draft?"  :
+               confirmAction.type === "reject"  ? "Reject case?"    : "Close case?"}
             </h2>
-            <p className="text-sm text-gray-600 mb-6">
+            <p className="text-sm text-gray-600 mb-4">
+              {confirmAction.type === "approve" && (
+                <>Approve <strong>&ldquo;{confirmAction.title}&rdquo;</strong> and publish it Live? This will run all gate checks.</>
+              )}
               {confirmAction.type === "delete" && (
                 <>Archive draft <strong>&ldquo;{confirmAction.title}&rdquo;</strong> by {confirmAction.ownerName}? It can be restored by GRS.</>
               )}
@@ -955,22 +979,32 @@ export default function AdminSponsorshipsPage() {
                 <>Close <strong>&ldquo;{confirmAction.title}&rdquo;</strong>? This will notify the owner.</>
               )}
             </p>
+            {confirmAction.type === "approve" && approveError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-4">
+                <div className="font-semibold mb-0.5">Gate check failed</div>
+                <div>{approveError}</div>
+              </div>
+            )}
             <div className="flex gap-3 justify-end">
               <button
-                onClick={() => setConfirmAction(null)}
-                className="px-4 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50 transition-colors"
+                onClick={() => { setConfirmAction(null); setApproveError(null); }}
+                disabled={approveWorking}
+                className="px-4 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50 transition-colors disabled:opacity-40"
               >
                 Cancel
               </button>
               <button
                 onClick={executeConfirm}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold text-white transition-colors ${
-                  confirmAction.type === "restore" ? "bg-[#1a5c2a] hover:bg-[#154a22]" :
-                  confirmAction.type === "close"   ? "bg-gray-700 hover:bg-gray-800"   :
+                disabled={confirmAction.type === "approve" && approveWorking}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold text-white transition-colors disabled:opacity-60 ${
+                  confirmAction.type === "approve" ? "bg-green-600 hover:bg-green-700"   :
+                  confirmAction.type === "restore" ? "bg-[#1a5c2a] hover:bg-[#154a22]"  :
+                  confirmAction.type === "close"   ? "bg-gray-700 hover:bg-gray-800"    :
                                                      "bg-red-600 hover:bg-red-700"
                 }`}
               >
-                {confirmAction.type === "delete"  ? "Archive draft" :
+                {confirmAction.type === "approve" ? (approveWorking ? "Checking…" : "Approve → Live") :
+                 confirmAction.type === "delete"  ? "Archive draft" :
                  confirmAction.type === "restore" ? "Restore"       :
                  confirmAction.type === "reject"  ? "Reject"        : "Close"}
               </button>

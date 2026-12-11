@@ -819,6 +819,43 @@ export default function AdminCaseDetailPage() {
         </div>
       )}
 
+      {/* Change request + resubmission history */}
+      {c.change_request && (
+        <div className="bg-orange-50 border border-orange-200 rounded-2xl px-5 py-4 mb-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
+            <h3 className="text-xs font-semibold text-orange-900 uppercase tracking-wide">
+              Change request sent
+            </h3>
+            <span className="text-xs text-orange-700">
+              {c.change_request.requested_by} · {dateShort(c.change_request.requested_at)}
+            </span>
+          </div>
+          <ul className="list-disc ml-4 text-sm text-orange-800 space-y-0.5 mb-2">
+            {c.change_request.reasons.map((r) => (
+              <li key={r}>{({
+                story_too_short:   "Story needs more detail",
+                clearer_photo:     "Clearer profile photo needed",
+                add_video:         "Add a video",
+                needs_with_prices: "List needs with prices",
+                get_a_vouch:       "Get a coach / teacher to vouch",
+                guardian_consent:  "Guardian consent required",
+                payment_details:   "Add payment details",
+              } as Record<string, string>)[r] ?? r}</li>
+            ))}
+          </ul>
+          {c.change_request.note && (
+            <p className="text-xs text-orange-700 italic">&ldquo;{c.change_request.note}&rdquo;</p>
+          )}
+          {c.resubmitted_at ? (
+            <p className="text-xs text-green-700 font-semibold mt-2">
+              ↑ Owner resubmitted {dateShort(c.resubmitted_at)}
+            </p>
+          ) : (
+            <p className="text-xs text-orange-500 mt-2">Waiting for owner to resubmit…</p>
+          )}
+        </div>
+      )}
+
       {/* Eligibility checklist — only for non-archived, non-terminal cases */}
       {!isArchived && c.status !== "live" && c.status !== "closed" && c.status !== "rejected" && (
         <div className="mb-5">
