@@ -19,14 +19,16 @@ export default function ConsentPage() {
   const [step, setStep]           = useState<Step>("pick");
   const [members, setMembers]     = useState<SquadMember[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selected, setSelected]   = useState<SquadMember | null>(null);
-  const [parentName, setParentName]   = useState("");
-  const [relationship, setRelationship] = useState("");
-  const [agreed, setAgreed]       = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [waLink, setWaLink]       = useState<string | null>(null);
-  const [shortCode, setShortCode] = useState<string | null>(null);
-  const [shareFb, setShareFb]     = useState(false);
+  const [selected,      setSelected]      = useState<SquadMember | null>(null);
+  const [parentName,    setParentName]    = useState("");
+  const [relationship,  setRelationship]  = useState("");
+  const [parentPhone,   setParentPhone]   = useState("");
+  const [consentProfile,     setConsentProfile]     = useState(false);
+  const [consentSponsorship, setConsentSponsorship] = useState(false);
+  const [consentMedia,       setConsentMedia]       = useState(false);
+  const [submitting,    setSubmitting]    = useState(false);
+  const [waLink,        setWaLink]        = useState<string | null>(null);
+  const [shortCode,     setShortCode]     = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -45,17 +47,21 @@ export default function ConsentPage() {
   }, [token]);
 
   async function handleSubmit() {
-    if (!selected || !parentName.trim() || !relationship.trim() || !agreed) return;
+    const atLeastOne = consentProfile || consentSponsorship || consentMedia;
+    if (!selected || !parentName.trim() || !relationship.trim() || !atLeastOne) return;
     setSubmitting(true);
     try {
       const res = await fetch(`${API}/consent/${token}/request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          squad_member_id:  selected.id,
-          parent_name:      parentName.trim(),
-          relationship:     relationship.trim(),
-          social_share_fb:  shareFb,
+          squad_member_id:      selected.id,
+          parent_name:          parentName.trim(),
+          relationship:         relationship.trim(),
+          guardian_phone:       parentPhone.trim() || null,
+          consent_profile:      consentProfile,
+          consent_sponsorship:  consentSponsorship,
+          consent_media:        consentMedia,
         }),
       });
 
@@ -169,37 +175,62 @@ export default function ConsentPage() {
             </select>
           </div>
 
-          <label className="flex items-start gap-3 cursor-pointer">
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">Your WhatsApp number <span className="font-normal text-gray-400">(optional)</span></label>
             <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+              type="tel"
+              value={parentPhone}
+              onChange={(e) => setParentPhone(e.target.value)}
+              placeholder="+263 77…"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]"
             />
-            <span className="text-sm text-gray-700">
-              I agree that{" "}
-              <strong>{selected?.display.split(" ")[0]}</strong> can have a sponsorship case on
-              Grassroots Sports. I understand the case will be reviewed by an admin before it goes live.
-            </span>
-          </label>
+          </div>
 
-          <label className="flex items-start gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={shareFb}
-              onChange={(e) => setShareFb(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
-            />
-            <span className="text-sm text-gray-700">
-              <span className="font-medium">Optional:</span> I am OK for GRS to share{" "}
-              <strong>{selected?.display.split(" ")[0]}</strong>&apos;s case on the GRS Facebook Page
-              to help reach more potential sponsors.
-            </span>
-          </label>
+          <div>
+            <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">
+              I agree to (tick at least one):
+            </p>
+            {[
+              {
+                key:   "profile" as const,
+                label: `${selected?.display.split(" ")[0]} having a GRS profile`,
+                desc:  "Their profile will be visible to registered scouts and coaches.",
+                val:   consentProfile,
+                set:   setConsentProfile,
+              },
+              {
+                key:   "sponsorship" as const,
+                label: `A sponsorship case for ${selected?.display.split(" ")[0]}`,
+                desc:  "Their coach can create a case on their behalf. No money is held by GRS.",
+                val:   consentSponsorship,
+                set:   setConsentSponsorship,
+              },
+              {
+                key:   "media" as const,
+                label: "Photos & videos on GRS social media",
+                desc:  "GRS may share content on Facebook etc. to help find sponsors.",
+                val:   consentMedia,
+                set:   setConsentMedia,
+              },
+            ].map(({ key, label, desc, val, set }) => (
+              <label key={key} className="flex items-start gap-3 cursor-pointer mb-3">
+                <input
+                  type="checkbox"
+                  checked={val}
+                  onChange={(e) => set(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[#1a5c2a]"
+                />
+                <span className="text-sm text-gray-700">
+                  <span className="font-medium">{label}.</span>{" "}
+                  <span className="text-gray-500">{desc}</span>
+                </span>
+              </label>
+            ))}
+          </div>
 
           <button
             onClick={handleSubmit}
-            disabled={!parentName.trim() || !relationship || !agreed || submitting}
+            disabled={!parentName.trim() || !relationship || !(consentProfile || consentSponsorship || consentMedia) || submitting}
             className="w-full py-3 rounded-xl bg-[#1a5c2a] text-white font-semibold text-sm disabled:opacity-50 hover:bg-[#154f24] transition-colors"
           >
             {submitting ? "Please wait…" : "Confirm on WhatsApp →"}
@@ -250,9 +281,13 @@ export default function ConsentPage() {
       <div className="text-center py-6">
         <p className="text-4xl mb-3">✅</p>
         <h1 className="text-lg font-bold text-gray-900 mb-2">Thank you!</h1>
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-gray-600 mb-4">
           Consent for <strong>{selected?.display}</strong> has been recorded.
           Their coach can now publish their sponsorship case.
+        </p>
+        <p className="text-xs text-gray-400">
+          You can withdraw consent at any time. A withdrawal link will be sent
+          to your WhatsApp once the coach confirms the code.
         </p>
       </div>
     </PageShell>

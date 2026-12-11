@@ -12,7 +12,7 @@ import {
   UserSearch, Globe, Bell, Layers,
   ChevronRight, ArrowRight, Play, Eye, School, GraduationCap, UserCheck, Clapperboard, ShoppingBag, Star, ClipboardList,
   ChevronDown, ChevronUp, Film, Zap, ListOrdered, Heart, Shield,
-  BadgeCheck, FolderOpen,
+  BadgeCheck, FolderOpen, ShieldCheck,
 } from "lucide-react";
 
 const GRS_GREEN = "#1a5c2a";
@@ -115,7 +115,8 @@ export default function CoachHubPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
-  const [vouchPending, setVouchPending] = useState(0);
+  const [vouchPending,   setVouchPending]   = useState(0);
+  const [missingConsents, setMissingConsents] = useState(0);
 
   useEffect(() => {
     const done = localStorage.getItem("grs_onboarding_done");
@@ -162,6 +163,19 @@ export default function CoachHubPage() {
         const _r = res.data?.data ?? res.data;
         const list = Array.isArray(_r) ? _r : [];
         setVouchPending(list.filter((v: { status?: string }) => v.status === 'pending').length);
+      })
+      .catch(() => {});
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    api.get('/coach/consents')
+      .then((res) => {
+        const _r = res.data?.data ?? res.data;
+        const list = Array.isArray(_r) ? _r : [];
+        setMissingConsents(
+          list.filter((m: { effective_status?: string }) => m.effective_status === 'missing').length
+        );
       })
       .catch(() => {});
   }, [token]);
@@ -340,6 +354,7 @@ export default function CoachHubPage() {
           <HubCard href="/coach/squad"              icon={Users}       iconBg="#dcfce7" iconColor="#16a34a" label="My Squad"              desc="Players · injuries · fatigue · chemistry" badge="core" />
           <HubCard href="/coach/registered-players" icon={UserCheck}   iconBg="#f0fdf4" iconColor="#1a5c2a" label="Player Registry"        desc="Register players · build talent passports" badge="new" />
           <HubCard href="/coach/scouting"           icon={UserSearch}  iconBg="#fef3c7" iconColor="#d97706" label="Scouting & Recruitment" desc="Discover players · track targets" />
+          <HubCard href="/coach/consents"           icon={ShieldCheck} iconBg="#ede9fe" iconColor="#7c3aed" label="Consents"               desc="Guardian consent tracking for under-18 players" badge={missingConsents > 0 ? `${missingConsents} missing` : undefined} />
         </div>
 
         {/* ── 2. Match & Tactics ─────────────────────────────────────── */}

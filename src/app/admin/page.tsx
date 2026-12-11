@@ -212,6 +212,7 @@ export default function AdminDashboardPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 24 }}>
           <HubCard href="/admin/partners"         icon={Building2}    label="Verified Partners"    desc="Review & approve partner applications"  accent />
           <HubCard href="/admin/contact-requests" icon={MessageSquare} label="Contact Requests"   desc="Moderate requests before guardians see them" />
+          <HubCard href="/admin/consents"         icon={ShieldCheck}  label="Paper Consents"       desc="Review & approve signed paper consent forms" />
         </div>
 
         {/* ── 4. Content & Community ───────────────────────────────────── */}
