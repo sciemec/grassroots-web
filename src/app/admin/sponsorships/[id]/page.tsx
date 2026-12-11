@@ -788,6 +788,11 @@ export default function AdminCaseDetailPage() {
                 ✎ edited
               </span>
             )}
+            {c.resubmitted_at && (
+              <span className="text-xs bg-green-100 text-green-700 rounded px-1.5 py-0.5" title={`Owner resubmitted ${dateShort(c.resubmitted_at)}`}>
+                ↑ resubmitted {dateShort(c.resubmitted_at)}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap text-sm text-gray-500">
             <span className="capitalize font-medium">{c.sport}</span>
@@ -1007,7 +1012,7 @@ export default function AdminCaseDetailPage() {
               Request changes
             </button>
           )}
-          {c.status === "live" && (
+          {(c.status === "live" || c.status === "building") && (
             <button
               onClick={toggleKitup}
               disabled={kitupWorking}
@@ -1727,7 +1732,7 @@ export default function AdminCaseDetailPage() {
         <div className="bg-white border border-gray-200 rounded-2xl px-5 py-4 mb-5">
           <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
             <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-              Direct Support Contributions
+              Contributions
             </h2>
             {c.support_paused && (
               <span className="text-xs font-semibold bg-orange-100 text-orange-800 border border-orange-200 px-2 py-0.5 rounded-full">
@@ -1744,11 +1749,11 @@ export default function AdminCaseDetailPage() {
 
           {contribsLoading ? (
             <p className="text-xs text-gray-400">Loading…</p>
-          ) : contribs.filter((r) => r.type === "direct_support").length === 0 ? (
-            <p className="text-xs text-gray-400 italic">No direct support contributions yet.</p>
+          ) : contribs.length === 0 ? (
+            <p className="text-xs text-gray-400 italic">No contributions yet.</p>
           ) : (
             <div className="space-y-3">
-              {contribs.filter((r) => r.type === "direct_support").map((row) => {
+              {contribs.map((row) => {
                 const isPending  = !row.verified_at && !row.rejected_at;
                 const isVerified = !!row.verified_at;
                 const isRejected = !!row.rejected_at;
@@ -1768,6 +1773,9 @@ export default function AdminCaseDetailPage() {
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs mb-2">
                       <span className="font-semibold text-gray-900">{name}</span>
                       <span className="text-gray-700 font-medium">{amount}</span>
+                      {row.type !== "direct_support" && (
+                        <span className="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded-full capitalize">{row.type.replace(/_/g, " ")}</span>
+                      )}
                       {row.supporter_phone && <span className="text-gray-600 font-mono">{row.supporter_phone}</span>}
                       {row.reward_title && <span className="text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full">{row.reward_title}</span>}
                       {row.ecash_reference && <span className="text-gray-500 font-mono">Ref: {row.ecash_reference}</span>}

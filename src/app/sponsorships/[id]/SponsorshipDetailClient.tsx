@@ -59,6 +59,7 @@ interface SponsorshipCase {
   tiers?: RecognitionTier[];     // backward compat
   support_paused?: boolean;
   support_paused_reason?: string | null;
+  is_featured_kitup?: boolean;
   // raw backend fields that need normalising
   vouched_by?: { org_name?: string | null; confirmed_at?: string | null } | null;
   financial_literacy?: { owner?: boolean; player?: boolean; guardian?: boolean } | null;
@@ -1635,18 +1636,34 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
             </div>
           </div>
 
-          {/* CTA card — building cases: disabled state with explanation */}
+          {/* CTA card — building cases */}
           {!isOwner && c.status === "building" && !previewMode && (
             <div className="bg-white rounded-2xl border border-yellow-200 p-5">
-              <button
-                disabled
-                className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed"
-              >
-                Support opens once verified
-              </button>
-              <p className="text-xs text-yellow-700 text-center mt-3">
-                This case is building towards full verification. Check back soon.
-              </p>
+              {c.is_featured_kitup ? (
+                <>
+                  <button
+                    onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(`Support ${c.title} on GrassRoots Sports: ${typeof window !== "undefined" ? window.location.href : ""}`)}`, "_blank")}
+                    className="w-full bg-[#25D366] hover:bg-[#1ebe5a] text-white font-semibold text-sm py-3 rounded-xl transition-colors"
+                  >
+                    Follow &amp; share — support opens soon
+                  </button>
+                  <p className="text-xs text-yellow-700 text-center mt-3">
+                    Share their story now. Direct support opens once verification is complete.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <button
+                    disabled
+                    className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed"
+                  >
+                    Support opens once verified
+                  </button>
+                  <p className="text-xs text-yellow-700 text-center mt-3">
+                    This case is building towards full verification. Check back soon.
+                  </p>
+                </>
+              )}
             </div>
           )}
 
@@ -2057,12 +2074,21 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
         {/* ══ END RIGHT COLUMN ══════════════════════════════════════════════ */}
       </div>
 
-      {/* Mobile sticky CTA — building case: disabled */}
+      {/* Mobile sticky CTA — building case */}
       {!isOwner && c.status === "building" && !previewMode && (
         <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-yellow-200 px-4 py-3 z-40">
-          <button disabled className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed">
-            Support opens once verified
-          </button>
+          {c.is_featured_kitup ? (
+            <button
+              onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(`Support ${c.title} on GrassRoots Sports: ${typeof window !== "undefined" ? window.location.href : ""}`)}`, "_blank")}
+              className="w-full bg-[#25D366] hover:bg-[#1ebe5a] text-white font-semibold text-sm py-3 rounded-xl transition-colors"
+            >
+              Follow &amp; share — support opens soon
+            </button>
+          ) : (
+            <button disabled className="w-full bg-gray-200 text-gray-400 font-semibold text-sm py-3 rounded-xl cursor-not-allowed">
+              Support opens once verified
+            </button>
+          )}
         </div>
       )}
 

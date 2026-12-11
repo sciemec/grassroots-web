@@ -112,7 +112,14 @@ export default function KitUpClient() {
       if (typeFilter === "team" && c.beneficiary_type !== "team") return false;
       return true;
     })
-    .sort((a, b) => (b.is_featured_kitup ? 1 : 0) - (a.is_featured_kitup ? 1 : 0));
+    .sort((a, b) => {
+      // live before building
+      const statusScore = (s?: string) => s === "live" ? 1 : 0;
+      const statusDiff = statusScore(b.status) - statusScore(a.status);
+      if (statusDiff !== 0) return statusDiff;
+      // within same status: featured first
+      return (b.is_featured_kitup ? 1 : 0) - (a.is_featured_kitup ? 1 : 0);
+    });
 
   const shareUrl =
     typeof window !== "undefined"
