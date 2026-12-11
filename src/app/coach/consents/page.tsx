@@ -411,7 +411,7 @@ export default function CoachConsentsPage() {
             <p style={{ fontSize: 13, color: "#6b7280", marginBottom: 16 }}>
               For <strong>{paperMember.name}</strong>. Take a clear photo of the signed paper form and upload it. An admin will review it.
             </p>
-            <div style={{ marginBottom: 12 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
               <a
                 href={`/coach/consents/paper-form?player=${paperMember.squad_member_id}&name=${encodeURIComponent(paperMember.name)}`}
                 target="_blank"
@@ -419,6 +419,23 @@ export default function CoachConsentsPage() {
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: GRS_GREEN, textDecoration: "none" }}
               >
                 <FileText size={13} /> Download printable form first →
+              </a>
+              {/* Send form link to parent’s WhatsApp so they can view it before printing */}
+              <a
+                href={(() => {
+                  const formUrl = `${APP}/coach/consents/paper-form?name=${encodeURIComponent(paperMember.name)}`;
+                  const msg = `Hi, please open and print this consent form for ${paperMember.name}: ${formUrl}`;
+                  if (paperMember.guardian_phone) {
+                    const digits = paperMember.guardian_phone.replace(/[^0-9]/g, "");
+                    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+                  }
+                  return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+                })()}
+                target="_blank"
+                rel="noreferrer"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#25D366", textDecoration: "none" }}
+              >
+                📱 Send form to parent&apos;s WhatsApp
               </a>
             </div>
             <input
@@ -493,10 +510,17 @@ function MemberRow({
           </div>
         </div>
 
-        {/* Status pill */}
-        <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: st.bg, color: st.text, whiteSpace: "nowrap", flexShrink: 0 }}>
-          {st.label}
-        </span>
+        {/* Status pill + filed date */}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, flexShrink: 0 }}>
+          <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: st.bg, color: st.text, whiteSpace: "nowrap" }}>
+            {st.label}
+          </span>
+          {m.filed_at && (m.effective_status === "paper_pending" || m.effective_status === "paper_approved") && (
+            <span style={{ fontSize: 10, color: "#9ca3af" }}>
+              Filed {new Date(m.filed_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+            </span>
+          )}
+        </div>
 
         {/* Actions toggle */}
         {!isSelf && !isConsented && (

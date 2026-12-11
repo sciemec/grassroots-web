@@ -17,12 +17,14 @@ interface Submission {
   club:         string;
   photo_url:    string | null;
   submitted_at: string;
+  consent_version: number;
 }
 
 interface ApproveForm {
   consent_profile:       boolean;
   consent_sponsorship:   boolean;
   consent_media:         boolean;
+  consent_facebook:      boolean;
   guardian_name:         string;
   guardian_relationship: string;
 }
@@ -40,7 +42,7 @@ export default function AdminConsentsPage() {
 
   // Approve modal
   const [approving, setApproving] = useState<Submission | null>(null);
-  const [form,  setForm]  = useState<ApproveForm>({ consent_profile: false, consent_sponsorship: false, consent_media: false, guardian_name: "", guardian_relationship: "" });
+  const [form,  setForm]  = useState<ApproveForm>({ consent_profile: false, consent_sponsorship: false, consent_media: false, consent_facebook: false, guardian_name: "", guardian_relationship: "" });
   const [saving, setSaving] = useState(false);
 
   // Reject modal
@@ -84,7 +86,11 @@ export default function AdminConsentsPage() {
       const res = await fetch(`${API}/admin/consents/${approving.id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(form),
+        body: JSON.stringify(
+          approving.consent_version >= 2
+            ? form
+            : { consent_profile: form.consent_profile, consent_sponsorship: form.consent_sponsorship, consent_media: form.consent_media, guardian_name: form.guardian_name, guardian_relationship: form.guardian_relationship }
+        ),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.message ?? "Approval failed.");
@@ -214,13 +220,25 @@ export default function AdminConsentsPage() {
             {[
               { key: "consent_profile" as const,     label: "GRS profile" },
               { key: "consent_sponsorship" as const, label: "Sponsorship case" },
-              { key: "consent_media" as const,       label: "Photos & videos on social media" },
+              { key: "consent_media" as const,       label: "Photos and videos on the GRS website and app" },
             ].map(({ key, label }) => (
               <label key={key} style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 10, cursor: "pointer" }}>
                 <input type="checkbox" checked={form[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.checked }))} style={{ marginTop: 2, accentColor: "#1a5c2a" }} />
                 <span style={{ fontSize: 13 }}>{label}</span>
               </label>
             ))}
+            {/* Facebook box — only shown for v2+ forms (the form actually had this box) */}
+            {approving.consent_version >= 2 && (
+              <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 10, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={form.consent_facebook}
+                  onChange={(e) => setForm((f) => ({ ...f, consent_facebook: e.target.checked }))}
+                  style={{ marginTop: 2, accentColor: "#1a5c2a" }}
+                />
+                <span style={{ fontSize: 13 }}>Photos and videos on the public GRS Facebook Page</span>
+              </label>
+            )}
 
             <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6, marginTop: 8 }}>Guardian name (from form)</label>
             <input type="text" value={form.guardian_name} onChange={(e) => setForm((f) => ({ ...f, guardian_name: e.target.value }))} placeholder="Mary Moyo" style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 8, padding: "9px 12px", fontSize: 13, outline: "none", boxSizing: "border-box", marginBottom: 12 }} />

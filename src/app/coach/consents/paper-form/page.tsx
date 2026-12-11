@@ -2,6 +2,10 @@
 // src/app/coach/consents/paper-form/page.tsx
 // Print-only page — opens in a new tab; coach prints it and hands it to the parent.
 // No auth required for printing.
+//
+// v2 form: splits the old "photos & videos on GRS social media" box into two
+// separate boxes — GRS platform (box 3) and GRS Facebook Page (box 4).
+// Existing approved v1 forms must NOT count as Facebook consent (box 4 was absent).
 
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -17,7 +21,7 @@ function PaperFormContent() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "2px solid #1a5c2a", paddingBottom: 12, marginBottom: 24 }}>
         <div>
           <div style={{ fontWeight: 800, fontSize: 20, color: "#1a5c2a" }}>Grassroots Sports</div>
-          <div style={{ fontSize: 11, color: "#555" }}>Guardian / Parent Consent Form — v1</div>
+          <div style={{ fontSize: 11, color: "#555" }}>Guardian / Parent Consent Form — v2</div>
         </div>
         <div style={{ fontSize: 10, color: "#777", textAlign: "right" }}>
           grassrootssports.live<br />
@@ -58,15 +62,19 @@ function PaperFormContent() {
         {[
           {
             label: "1.  GRS Profile",
-            desc: "I consent for my child to have a player profile on Grassroots Sports. Their profile will be visible to registered scouts and coaches.",
+            desc:  "I consent for my child to have a player profile on Grassroots Sports. Their profile will be visible to registered scouts and coaches.",
           },
           {
             label: "2.  Sponsorship case",
-            desc: "I consent for my child's coach to create a sponsorship case on their behalf on Grassroots Sports. This may allow sponsors to contribute to their sporting costs (kit, travel, training fees, etc.). No financial data will be shared with the athlete directly.",
+            desc:  "I consent for my child's coach to create a sponsorship case on their behalf on Grassroots Sports. This may allow sponsors to contribute to their sporting costs (kit, travel, training fees, etc.). No financial data will be shared with the athlete directly.",
           },
           {
-            label: "3.  Photos & videos on GRS social media",
-            desc: "I consent for Grassroots Sports to share my child's photos and/or match videos on the GRS social media pages (Facebook, etc.) to help raise awareness and find sponsors. I understand I can withdraw this consent at any time.",
+            label: "3.  Photos and videos on the GRS website and app",
+            desc:  "I consent for Grassroots Sports to show my child's photos and videos on the GRS website and app. This content is visible only to logged-in scouts and coaches.",
+          },
+          {
+            label: "4.  Photos and videos on the public GRS Facebook Page",
+            desc:  "I consent for Grassroots Sports to share my child's photos and videos on the public GRS Facebook Page. I understand this content will be visible to anyone. I understand I can withdraw this consent at any time.",
           },
         ].map(({ label, desc }) => (
           <div key={label} style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 14px", borderBottom: "1px solid #e5e5e5" }}>
