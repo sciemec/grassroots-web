@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/lib/auth-store';
-import { CheckCircle, XCircle, Edit2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { CheckCircle, XCircle, Edit2, AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://bhora-ai.onrender.com/api/v1';
 
@@ -142,6 +142,34 @@ export default function FacebookQueuePage() {
     }
   };
 
+  // Retry is allowed for failed posts, or approved posts stuck for over 10 minutes.
+  const canRetry = (post: SocialPost): boolean => {
+    if (post.status === 'failed') return true;
+    if (post.status === 'approved' && post.approved_at) {
+      const ageMs = Date.now() - new Date(post.approved_at).getTime();
+      return ageMs > 10 * 60 * 1000;
+    }
+    return false;
+  };
+
+  const retry = async (id: string) => {
+    if (!token) return;
+    setActionLoading(id + ':retry');
+    try {
+      const res = await fetch(`${API}/admin/social-posts/${id}/retry`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setPosts((prev) => prev.map((p) => p.id === id ? { ...p, status: 'approved', error: null } : p));
+      showToast('Re-queued — job retrying');
+    } catch (e: unknown) {
+      showToast((e as Error).message || 'Failed to retry', false);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   return (
     <div className="p-6 max-w-5xl mx-auto">
       {/* Toast */}
@@ -235,7 +263,7 @@ export default function FacebookQueuePage() {
 
                 {/* Actions */}
                 {!['posted', 'skipped'].includes(post.status) && (
-                  <div className="flex gap-2 flex-shrink-0">
+                  <div className="flex gap-2 flex-shrink-0 flex-wrap">
                     <button
                       onClick={() => { setEditingId(post.id); setEditCaption(post.caption); }}
                       className="p-1.5 rounded-lg border hover:bg-gray-50 text-gray-500"
@@ -243,14 +271,27 @@ export default function FacebookQueuePage() {
                     >
                       <Edit2 size={14} />
                     </button>
-                    <button
-                      onClick={() => approve(post.id)}
-                      disabled={actionLoading === post.id + ':approve' || post.status === 'approved'}
-                      className="flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
-                    >
-                      <CheckCircle size={13} />
-                      {post.status === 'approved' ? 'Queued' : 'Approve'}
-                    </button>
+                    {post.status === 'pending' && (
+                      <button
+                        onClick={() => approve(post.id)}
+                        disabled={actionLoading === post.id + ':approve'}
+                        className="flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
+                      >
+                        <CheckCircle size={13} />
+                        Approve
+                      </button>
+                    )}
+                    {canRetry(post) && (
+                      <button
+                        onClick={() => retry(post.id)}
+                        disabled={actionLoading === post.id + ':retry'}
+                        title={post.status === 'failed' ? 'Re-send this failed post' : 'Job appears stuck — re-queue it'}
+                        className="flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50"
+                      >
+                        <RotateCcw size={13} />
+                        {post.status === 'failed' ? 'Retry' : 'Re-queue'}
+                      </button>
+                    )}
                     <button
                       onClick={() => skip(post.id)}
                       disabled={actionLoading === post.id + ':skip'}

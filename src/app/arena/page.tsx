@@ -1512,8 +1512,8 @@ export default function ArenaPage() {
                         {uploadingMedia ? `${uploadProgress}%` : submitting ? "Posting…" : "Post"}
                       </button>
                     </div>
-                    {/* Facebook share opt-in — adults only */}
-                    {user && !["under_13", "13_17"].includes(user.age_group ?? "") && (
+                    {/* Facebook share opt-in — confirmed adults only (null/unknown age hidden) */}
+                    {user && ["18_25", "26_plus"].includes(user.age_group ?? "") && (
                       <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
