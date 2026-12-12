@@ -51,6 +51,9 @@ interface CaseDetail {
   // Direct support
   support_paused?: boolean;
   support_paused_reason?: string | null;
+  // Financial literacy (from adminShow)
+  owner_fl_passed?: boolean | null;
+  player_fl_passed?: boolean | null;
 }
 
 interface AdminReport {
@@ -107,6 +110,9 @@ export default function AdminCaseDetailPage() {
   const [grsViaCall, setGrsViaCall] = useState(false);
   const [grsSaving, setGrsSaving] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
+  // FL override — set when publish returns 422 with allow_fl_override: true
+  const [flGates,          setFlGates]          = useState<{ key: string; label: string; detail: string }[]>([]);
+  const [flOverrideReason, setFlOverrideReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason,   setRejectReason]   = useState("");
 
@@ -541,9 +547,11 @@ export default function AdminCaseDetailPage() {
     setActionMsg(null);
     setActionError(null);
     setPublishError(null);
+    setFlGates([]);
     try {
       const body: Record<string, string> = {};
-      if (overrideReason.trim().length >= 10) body.override_reason = overrideReason.trim();
+      if (overrideReason.trim().length >= 10)   body.override_reason    = overrideReason.trim();
+      if (flOverrideReason.trim().length >= 10)  body.fl_override_reason = flOverrideReason.trim();
       const res = await fetch(`${base}/sponsorships/${caseData.id}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -553,10 +561,15 @@ export default function AdminCaseDetailPage() {
       if (!res.ok) {
         const msg = j.message ?? j.error ?? "Could not publish this case.";
         setPublishError(msg);
+        if (j.allow_fl_override && Array.isArray(j.fl_gates)) {
+          setFlGates(j.fl_gates);
+        }
         return;
       }
       setCaseData((prev) => prev ? { ...prev, status: "live" } : prev);
       setActionMsg("Case is now Live.");
+      setFlGates([]);
+      setFlOverrideReason("");
     } catch {
       setPublishError("Network error — could not reach the server.");
     } finally {
@@ -874,10 +887,74 @@ export default function AdminCaseDetailPage() {
         </div>
       )}
 
+      {/* Financial literacy checklist — always shown for admin when data is available */}
+      {c.owner_fl_passed != null && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 mb-5">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Financial Literacy</p>
+          <ul className="divide-y divide-gray-50">
+            <li className="flex items-center gap-2.5 py-1.5">
+              <span className={`text-sm font-bold ${c.owner_fl_passed ? "text-green-600" : "text-red-500"}`}>
+                {c.owner_fl_passed ? "✓" : "✕"}
+              </span>
+              <span className="text-sm text-gray-700">
+                {c.owner_fl_passed ? "Owner has completed FL module" : "Owner has NOT completed FL module"}
+              </span>
+            </li>
+            {c.player_fl_passed != null && (
+              <li className="flex items-center gap-2.5 py-1.5">
+                <span className={`text-sm font-bold ${c.player_fl_passed ? "text-green-600" : "text-red-500"}`}>
+                  {c.player_fl_passed ? "✓" : "✕"}
+                </span>
+                <span className="text-sm text-gray-700">
+                  {c.player_fl_passed ? "Player has completed FL module" : "Player has NOT completed FL module"}
+                </span>
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+
       {publishError && (
         <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm mb-4">
           <div className="font-semibold mb-0.5">Cannot approve — gate check failed</div>
           <div>{publishError}</div>
+        </div>
+      )}
+
+      {/* FL override panel — shown when publish returns 422 with allow_fl_override: true */}
+      {flGates.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4 mb-5 space-y-3">
+          <p className="text-sm font-semibold text-amber-900">Financial Literacy override required</p>
+          <ul className="space-y-1">
+            {flGates.map((g) => (
+              <li key={g.key} className="flex items-start gap-2 text-sm text-amber-800">
+                <span className="mt-0.5 font-bold text-red-500 flex-shrink-0">✕</span>
+                <span><span className="font-medium">{g.label}</span> — {g.detail}</span>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <label className="block text-xs font-semibold text-amber-900 mb-1">
+              Written reason to override (≥ 10 chars — logged to audit log)
+            </label>
+            <textarea
+              value={flOverrideReason}
+              onChange={(e) => setFlOverrideReason(e.target.value)}
+              rows={2}
+              placeholder="e.g. Rural athlete — no internet access to complete the quiz. Waiver approved by GRS director."
+              className="w-full border border-amber-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+            />
+            {flOverrideReason.trim().length > 0 && flOverrideReason.trim().length < 10 && (
+              <p className="text-xs text-red-600 mt-1">Reason must be at least 10 characters.</p>
+            )}
+          </div>
+          <button
+            onClick={publishCase}
+            disabled={updating || flOverrideReason.trim().length < 10}
+            className="bg-amber-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-amber-700 disabled:opacity-50 transition-colors"
+          >
+            {updating ? "Overriding…" : "Override FL gate & Approve → Live"}
+          </button>
         </div>
       )}
 
