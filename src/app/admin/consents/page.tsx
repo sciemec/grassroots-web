@@ -189,7 +189,7 @@ export default function AdminConsentsPage() {
 
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                     <button
-                      onClick={() => { setApproving(s); setForm({ consent_profile: false, consent_sponsorship: false, consent_media: false, guardian_name: "", guardian_relationship: "" }); }}
+                      onClick={() => { setApproving(s); setForm({ consent_profile: false, consent_sponsorship: false, consent_media: false, consent_facebook: false, guardian_name: "", guardian_relationship: "" }); }}
                       style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 8, border: "none", background: "#dcfce7", color: "#15803d", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                     >
                       <CheckCircle2 size={13} /> Approve

@@ -31,7 +31,8 @@ interface ConsentMember {
   dob:              string | null;
   guardian_phone:   string | null;
   effective_status: EffectiveStatus;
-  consent_detail:   { profile: boolean; sponsorship: boolean; media: boolean };
+  consent_detail:   { profile: boolean; sponsorship: boolean; media: boolean; facebook: boolean };
+  filed_at:         string | null;
   withdraw_token:   string | null;
 }
 
