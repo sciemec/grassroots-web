@@ -236,7 +236,12 @@ export default function AdminConsentsPage() {
                   onChange={(e) => setForm((f) => ({ ...f, consent_facebook: e.target.checked }))}
                   style={{ marginTop: 2, accentColor: "#1a5c2a" }}
                 />
-                <span style={{ fontSize: 13 }}>Photos and videos on the public GRS Facebook Page</span>
+                <span style={{ fontSize: 13 }}>
+                  Photos and videos on the public GRS Facebook Page
+                  <span style={{ display: "block", fontSize: 11, color: "#6b7280", marginTop: 3, fontStyle: "italic" }}>
+                    Tick only if the signed form in the photo shows the Facebook Page box (box 4).
+                  </span>
+                </span>
               </label>
             )}
 
