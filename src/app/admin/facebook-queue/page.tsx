@@ -18,6 +18,11 @@ type SocialPost = {
   posted_at: string | null;
   approved_at: string | null;
   created_at: string;
+  // consent guard fields
+  opt_out: boolean;
+  requires_manual: boolean;
+  withdrawal_flagged_at: string | null;
+  coach_declared_consent: boolean | null;
   // case fields
   case_title: string | null;
   case_cover: string | null;
@@ -124,6 +129,24 @@ export default function FacebookQueuePage() {
     }
   };
 
+  const optOut = async (id: string) => {
+    if (!token) return;
+    setActionLoading(id + ':optout');
+    try {
+      const res = await fetch(`${API}/admin/social-posts/${id}/opt-out`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setPosts((prev) => prev.map((p) => p.id === id ? { ...p, status: 'skipped', opt_out: true } : p));
+      showToast('Opted out — post removed from queue');
+    } catch (e: unknown) {
+      showToast((e as Error).message || 'Failed to opt out', false);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const skip = async (id: string) => {
     if (!token) return;
     setActionLoading(id + ':skip');
@@ -213,7 +236,13 @@ export default function FacebookQueuePage() {
 
       <div className="space-y-4">
         {posts.map((post) => (
-          <div key={post.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+          <div key={post.id} className={`bg-white rounded-xl border shadow-sm overflow-hidden ${post.withdrawal_flagged_at ? 'border-amber-400' : 'border-gray-200'}`}>
+            {post.withdrawal_flagged_at && (
+              <div className="flex items-center gap-2 px-4 py-2 bg-amber-50 border-b border-amber-300 text-amber-800 text-xs font-semibold">
+                <AlertTriangle size={14} className="flex-shrink-0" />
+                Consent withdrawn — Remove this from the Facebook Page manually
+              </div>
+            )}
             <div className="p-4">
               {/* Header row */}
               <div className="flex items-start gap-3 flex-wrap">
@@ -236,6 +265,11 @@ export default function FacebookQueuePage() {
                       <span className="flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
                         <AlertTriangle size={11} />
                         MINOR — check caption for surname, school, location
+                      </span>
+                    )}
+                    {post.requires_manual && !post.opt_out && (
+                      <span className="text-xs font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full">
+                        MANUAL REVIEW
                       </span>
                     )}
                   </div>
@@ -290,6 +324,17 @@ export default function FacebookQueuePage() {
                       >
                         <RotateCcw size={13} />
                         {post.status === 'failed' ? 'Retry' : 'Re-queue'}
+                      </button>
+                    )}
+                    {post.requires_manual && (
+                      <button
+                        onClick={() => optOut(post.id)}
+                        disabled={actionLoading === post.id + ':optout'}
+                        title="Admin explicit opt-out — sets opt_out = true"
+                        className="flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg border border-orange-300 text-orange-700 hover:bg-orange-50 disabled:opacity-50"
+                      >
+                        <XCircle size={13} />
+                        Opt out
                       </button>
                     )}
                     <button

@@ -32,8 +32,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const sport = c.sport ? `${c.sport.charAt(0).toUpperCase() + c.sport.slice(1)} · ` : "";
     const description = c.story_short ?? `${sport}Athlete sponsorship case on GrassRoots Sports.`;
     const canonicalUrl = `${APP_URL}/sponsorships/${c.public_code ?? id}`;
-    const ogImages = c.cover_image_url
-      ? [{ url: c.cover_image_url, width: 1200, height: 630, alt: c.title }]
+    const coverUrl = c.is_minor === false ? c.cover_image_url : null;
+    const ogImages = coverUrl
+      ? [{ url: coverUrl, width: 1200, height: 630, alt: c.title }]
       : [{ url: FALLBACK_OG, width: 1200, height: 630, alt: "GrassRoots Sports" }];
 
     return {
@@ -54,7 +55,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         site: "@grassrootsports",
         title: c.title,
         description,
-        images: c.cover_image_url ? [c.cover_image_url] : [FALLBACK_OG],
+        images: coverUrl ? [coverUrl] : [FALLBACK_OG],
       },
     };
   } catch {
