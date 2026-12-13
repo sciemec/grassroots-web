@@ -65,6 +65,8 @@ interface CaseDetail {
   // Financial literacy (from adminShow)
   owner_fl_passed?: boolean | null;
   player_fl_passed?: boolean | null;
+  // 'met' | 'wa_reply_pending_call' | 'missing' | null (non-minor)
+  guardian_consent_status?: 'met' | 'wa_reply_pending_call' | 'missing' | null;
 }
 
 interface AdminReport {
@@ -176,6 +178,11 @@ export default function AdminCaseDetailPage() {
   // Clear proof pause
   const [confirmClearPause, setConfirmClearPause] = useState(false);
   const [clearPauseWorking, setClearPauseWorking] = useState(false);
+
+  // Guardian consent phone confirmation
+  const [guardianConsentNote,    setGuardianConsentNote]    = useState("");
+  const [guardianConsentWorking, setGuardianConsentWorking] = useState(false);
+  const [guardianConsentErr,     setGuardianConsentErr]     = useState<string | null>(null);
 
   const clearProofPause = async () => {
     if (!token || clearPauseWorking) return;
@@ -340,6 +347,41 @@ export default function AdminCaseDetailPage() {
       .catch(() => setError("Could not load case."))
       .finally(() => setLoading(false));
   }, [id, token, base]);
+
+  const reloadCase = async () => {
+    if (!token || !id) return;
+    const r = await fetch(`${base}/admin/sponsorships/${id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (r.ok) {
+      const json = await r.json().catch(() => ({}));
+      setCaseData(json.data ?? json);
+    }
+  };
+
+  const confirmGuardianConsent = async () => {
+    if (!token || guardianConsentWorking || guardianConsentNote.length < 10) return;
+    setGuardianConsentWorking(true);
+    setGuardianConsentErr(null);
+    try {
+      const r = await fetch(`${base}/admin/sponsorships/${id}/guardian-consent/confirm`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ note: guardianConsentNote }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setGuardianConsentNote("");
+        await reloadCase();
+      } else {
+        setGuardianConsentErr((j as { message?: string }).message ?? "Could not confirm guardian consent.");
+      }
+    } catch {
+      setGuardianConsentErr("Network error — please try again.");
+    } finally {
+      setGuardianConsentWorking(false);
+    }
+  };
 
   useEffect(() => {
     if (!token || !id || payeeLoaded) return;
@@ -1764,6 +1806,52 @@ export default function AdminCaseDetailPage() {
             <strong>Minor beneficiary.</strong> Guardian consent required before going live.
             {c.guardian_name && <span> Guardian: <strong>{c.guardian_name}</strong>.</span>}
           </div>
+        </div>
+      )}
+
+      {/* Guardian consent status — minor cases only (null means adult, show nothing) */}
+      {c.guardian_consent_status != null && (
+        <div className="mb-5">
+          {c.guardian_consent_status === "wa_reply_pending_call" && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl px-5 py-4">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-base">📞</span>
+                <strong className="text-amber-900 text-sm">Guardian replied YES on WhatsApp. Phone the guardian to confirm.</strong>
+              </div>
+              <p className="text-xs text-amber-800 mb-3">
+                The WhatsApp reply alone does not satisfy the minors gate. An admin must call the guardian and confirm below.
+              </p>
+              <textarea
+                value={guardianConsentNote}
+                onChange={(e) => setGuardianConsentNote(e.target.value)}
+                placeholder="Who you spoke to and when (at least 10 characters)"
+                rows={2}
+                className="w-full border border-amber-300 rounded-lg px-3 py-2 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none mb-2"
+              />
+              {guardianConsentErr && (
+                <p className="text-xs text-red-700 mb-2">{guardianConsentErr}</p>
+              )}
+              <button
+                onClick={confirmGuardianConsent}
+                disabled={guardianConsentNote.length < 10 || guardianConsentWorking}
+                className="text-sm font-semibold text-white bg-[#1a5c2a] px-4 py-2 rounded-xl hover:bg-[#145022] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {guardianConsentWorking ? "Saving…" : "Confirm guardian by phone"}
+              </button>
+            </div>
+          )}
+          {c.guardian_consent_status === "met" && (
+            <div className="flex items-center gap-2 text-sm text-green-800 bg-green-50 border border-green-200 rounded-xl px-4 py-2.5">
+              <span>✅</span>
+              <span>Guardian consent: confirmed</span>
+            </div>
+          )}
+          {c.guardian_consent_status === "missing" && (
+            <div className="flex items-center gap-2 text-sm text-gray-500 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5">
+              <span>○</span>
+              <span>Guardian consent: not yet received</span>
+            </div>
+          )}
         </div>
       )}
 
