@@ -12,6 +12,12 @@ interface SealResult {
   status?: string;
   payee_display?: string | null;
   story_origin?: "owner_written" | "ai_assisted";
+  // Part 3B
+  registered_at?: string | null;
+  roster_size?: number | null;
+  beneficiary_type?: string | null;
+  player_id?: string | null;
+  player_profile_public?: boolean;
 }
 
 async function fetchSeal(code: string): Promise<SealResult> {
@@ -224,7 +230,43 @@ export default async function VerifyCasePage({
                       : "Written by the case owner"
                   }
                 />
+                {/* Part 3B — registration */}
+                {data.registered_at && data.beneficiary_type !== "team" && data.beneficiary_type !== "school" && data.beneficiary_type !== "academy" && (
+                  <VField label="Registered on GRS" value={data.registered_at} />
+                )}
+                {data.roster_size != null && (
+                  <VField
+                    label="Club roster on GRS"
+                    value={`${data.roster_size} player${data.roster_size !== 1 ? "s" : ""}`}
+                  />
+                )}
               </div>
+
+              {/* Part 3B — profile link */}
+              {data.player_id && (
+                <div
+                  style={{
+                    padding: "12px 24px",
+                    borderTop: "1px solid #f1f5f9",
+                  }}
+                >
+                  {data.player_profile_public ? (
+                    <a
+                      href={`${APP_URL}/player/public/${data.player_id}`}
+                      style={{
+                        fontSize: 13, fontWeight: 600,
+                        color: "#1a5c2a", textDecoration: "none",
+                      }}
+                    >
+                      View player profile →
+                    </a>
+                  ) : (
+                    <span style={{ fontSize: 13, color: "#94a3b8", fontStyle: "italic" }}>
+                      Profile private. GRS has verified this player.
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Footer stripe */}
               <div

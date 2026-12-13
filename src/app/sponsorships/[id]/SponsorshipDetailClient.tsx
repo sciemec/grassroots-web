@@ -65,6 +65,12 @@ interface SponsorshipCase {
   seal_code?: string | null;
   verification_level?: "verified" | "vouched" | "unverified" | null;
   story_origin?: "owner_written" | "ai_assisted" | null;
+  beneficiary_type?: string | null;
+  // Part 3B
+  player_id?: string | null;
+  registered_at?: string | null;      // "July 2025"
+  roster_size?: number | null;
+  player_profile_public?: boolean;
   // raw backend fields that need normalising
   vouched_by?: { org_name?: string | null; confirmed_at?: string | null } | null;
   financial_literacy?: { owner?: boolean; player?: boolean; guardian?: boolean } | null;
@@ -1416,9 +1422,52 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
           {c.suggested_payee && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5">
               <h2 className="font-semibold text-gray-900 mb-1">Suggested Support</h2>
-              <p className="text-sm text-gray-600">{PAYEE_LABELS[c.suggested_payee!] ?? c.suggested_payee}</p>
+              <p className="text-sm text-gray-600">{PAYEE_LABELS[c.suggested_payee!] ?? null}</p>
             </div>
           )}
+
+          {/* Part 3B — Registered on GRS + profile link */}
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
+            {/* Registration line */}
+            {c.beneficiary_type === "player" || (!c.beneficiary_type && c.registered_at) ? (
+              <div className="flex items-center gap-2 text-sm text-gray-700">
+                <span className="text-[#1a5c2a] font-bold">✓</span>
+                <span>
+                  {c.registered_at
+                    ? <>Registered on GRS · <span className="font-medium">{c.registered_at}</span></>
+                    : "Registered on GRS"}
+                </span>
+              </div>
+            ) : c.roster_size != null ? (
+              <div className="flex items-center gap-2 text-sm text-gray-700">
+                <span className="text-[#1a5c2a] font-bold">✓</span>
+                <span>
+                  Club registered
+                  {c.registered_at && <> · <span className="font-medium">{c.registered_at}</span></>}
+                  {" · "}
+                  <span className="font-medium">Club roster on GRS: {c.roster_size} player{c.roster_size !== 1 ? "s" : ""}</span>
+                </span>
+              </div>
+            ) : null}
+
+            {/* Profile link / privacy notice */}
+            {c.player_id && (
+              c.player_profile_public ? (
+                <a
+                  href={`/player/public/${c.player_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1a5c2a] hover:underline"
+                >
+                  View player profile →
+                </a>
+              ) : (
+                <p className="text-sm text-gray-500 italic">
+                  Profile private. GRS has verified this player.
+                </p>
+              )
+            )}
+          </div>
 
           {/* Updates */}
           {c.updates && c.updates.length > 0 && (

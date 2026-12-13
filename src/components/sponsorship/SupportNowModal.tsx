@@ -94,9 +94,14 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), phone: phone.trim() }),
       });
-      const json = await res.json() as { data?: PayeeDetails; message?: string };
+      const json = await res.json() as { data?: PayeeDetails; message?: string; pending?: boolean };
       if (!res.ok) {
         setStep1Error(json.message ?? "Could not load payment details. Please try again.");
+        return;
+      }
+      if (json.pending) {
+        // Payee not yet verified — friendly notice, not an error
+        setStep1Error(json.message ?? "GRS is still verifying this payee — check back soon. You can still follow the case by sharing it.");
         return;
       }
       setPayee(json.data ?? null);
