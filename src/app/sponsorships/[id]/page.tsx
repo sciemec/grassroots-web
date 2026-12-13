@@ -21,7 +21,6 @@ async function fetchCase(id: string) {
 }
 
 const APP_URL = "https://grassrootssports.live";
-const FALLBACK_OG = `${APP_URL}/og-image.png`;
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   try {
@@ -30,13 +29,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     if (!c) throw new Error("Not found");
 
     const sport = c.sport ? `${c.sport.charAt(0).toUpperCase() + c.sport.slice(1)} · ` : "";
-    const description = c.story_short ?? `${sport}Athlete sponsorship case on GrassRoots Sports.`;
+    const baseDescription = c.story_short ?? `${sport}Athlete sponsorship case on GrassRoots Sports.`;
+    const sealSuffix = c.seal_code
+      ? ` Verify at: ${APP_URL}/verify-case/${c.seal_code}`
+      : "";
+    const description = baseDescription + sealSuffix;
     const canonicalUrl = `${APP_URL}/sponsorships/${c.public_code ?? id}`;
-    const coverUrl = c.is_minor === false ? c.cover_image_url : null;
-    const ogImages = coverUrl
-      ? [{ url: coverUrl, width: 1200, height: 630, alt: c.title }]
-      : [{ url: FALLBACK_OG, width: 1200, height: 630, alt: "GrassRoots Sports" }];
 
+    // openGraph.images is intentionally omitted — opengraph-image.tsx generates
+    // the OG image with a verification footer. Next.js merges both; the file-based
+    // image takes precedence. If opengraph-image is not present, Next.js falls back
+    // to any images set here, so keep this empty.
     return {
       title: `${c.title} | GRS Sponsorships`,
       description,
@@ -48,14 +51,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         locale: "en_ZW",
         title: c.title,
         description,
-        images: ogImages,
       },
       twitter: {
         card: "summary_large_image",
         site: "@grassrootsports",
         title: c.title,
         description,
-        images: coverUrl ? [coverUrl] : [FALLBACK_OG],
       },
     };
   } catch {

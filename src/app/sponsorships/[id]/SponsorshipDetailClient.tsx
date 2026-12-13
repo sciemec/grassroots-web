@@ -9,6 +9,7 @@ import { PublicNavbar } from "@/components/layout/public-navbar";
 import ProgressDisplay from "@/components/sponsorship/ProgressDisplay";
 import RewardsPanel from "@/components/sponsorship/RewardsPanel";
 import SupportNowModal from "@/components/sponsorship/SupportNowModal";
+import VerificationSealBadge from "@/components/sponsorship/VerificationSealBadge";
 
 interface MediaItem {
   id: string;
@@ -60,6 +61,10 @@ interface SponsorshipCase {
   support_paused?: boolean;
   support_paused_reason?: string | null;
   is_featured_kitup?: boolean;
+  // Verification seal (Part 2)
+  seal_code?: string | null;
+  verification_level?: "verified" | "vouched" | "unverified" | null;
+  story_origin?: "owner_written" | "ai_assisted" | null;
   // raw backend fields that need normalising
   vouched_by?: { org_name?: string | null; confirmed_at?: string | null } | null;
   financial_literacy?: { owner?: boolean; player?: boolean; guardian?: boolean } | null;
@@ -885,6 +890,13 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
               ✓ Vouched
             </span>
           )}
+          {c.verification_level && (
+            <VerificationSealBadge
+              level={c.verification_level}
+              sealCode={c.seal_code}
+              badgeOnly
+            />
+          )}
           {c.financial_literacy_complete && (
             <span className="bg-emerald-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">
               📚 Financially Literate
@@ -1013,6 +1025,19 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
                 <span className="text-amber-700">{c.voucher_org ?? c.voucher_name}</span>
                 <p className="text-amber-600 text-xs mt-0.5">Verified by a trusted coach or organisation.</p>
               </div>
+            </div>
+          )}
+
+          {/* GRS Verification Seal */}
+          {c.verification_level && c.verification_level !== "unverified" && (
+            <div className="flex items-center gap-3 px-4 py-2.5 bg-white border border-slate-200 rounded-xl">
+              <VerificationSealBadge
+                level={c.verification_level}
+                sealCode={c.seal_code}
+              />
+              {c.seal_code && (
+                <span className="text-xs text-slate-400 font-mono">{c.seal_code}</span>
+              )}
             </div>
           )}
 

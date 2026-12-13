@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
 import TrustBadge, { TrustLevel } from "@/components/sponsorship/TrustBadge";
 import EligibilityChecklist from "@/components/sponsorship/EligibilityChecklist";
+import VerificationSealBadge from "@/components/sponsorship/VerificationSealBadge";
 
 interface CaseDetail {
   id: string;
@@ -33,6 +34,10 @@ interface CaseDetail {
   owner_name: string | null;
   owner_email: string | null;
   trust_level?: string | null;
+  // Verification seal (Part 2)
+  seal_code?: string | null;
+  verification_level?: "verified" | "vouched" | "unverified" | null;
+  story_origin?: "owner_written" | "ai_assisted" | null;
   grs_verified?: boolean;
   grs_verified_note?: string | null;
   grs_verified_via_call?: boolean;
@@ -41,10 +46,16 @@ interface CaseDetail {
   rejection_reason?: string | null;
   edited_after_submit_at?: string | null;
   is_archived?: boolean;
+  cover_image_url?: string | null;
   // Team letter fields
   admin_letter_status?: string | null;
   has_letter?: boolean;
   coach_declaration?: boolean;
+  // No-child verification tick (team/school/academy cases)
+  team_no_child_verified_at?: string | null;
+  team_no_child_verified_by?: string | null;
+  // Public gallery items (consent_ok=true) for the no-child verification panel
+  media?: { id: string; type: string; source: string; url: string; thumbnail_url: string | null; caption: string | null; is_cover: boolean }[];
   // Change request
   change_request?: { reasons: string[]; note: string | null; requested_by: string; requested_at: string } | null;
   resubmitted_at?: string | null;
@@ -148,6 +159,11 @@ export default function AdminCaseDetailPage() {
   const [showLetterApproveConfirm, setShowLetterApproveConfirm] = useState(false);
   const [showLetterRejectConfirm,  setShowLetterRejectConfirm]  = useState(false);
   const [letterRejectNote,      setLetterRejectNote]      = useState("");
+
+  // No-child verification panel (team/school/academy cases)
+  const [showNoChildPanel, setShowNoChildPanel] = useState(false);
+  const [noChildWorking,   setNoChildWorking]   = useState(false);
+  const [noChildMsg,       setNoChildMsg]       = useState<string | null>(null);
 
   // Report panel
   const [report,           setReport]           = useState<AdminReport | null>(null);
@@ -418,6 +434,35 @@ export default function AdminCaseDetailPage() {
       setLetterMsg((err as Error).message ?? "Could not submit review.");
     } finally {
       setLetterWorking(false);
+    }
+  };
+
+  const handleTeamNoChildVerify = async () => {
+    if (!token || !id || noChildWorking) return;
+    setNoChildWorking(true);
+    setNoChildMsg(null);
+    try {
+      const r = await fetch(`${base}/admin/sponsorships/${id}/team-no-child`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        const data = (j as { data?: { team_no_child_verified_at?: string; team_no_child_verified_by?: string } }).data;
+        setCaseData((prev) => prev ? {
+          ...prev,
+          team_no_child_verified_at: data?.team_no_child_verified_at ?? new Date().toISOString(),
+          team_no_child_verified_by: data?.team_no_child_verified_by ?? null,
+        } : prev);
+        setNoChildMsg("✅ Verified — the cover image gate is now cleared for this case.");
+        setShowNoChildPanel(false);
+      } else {
+        setNoChildMsg("❌ " + ((j as { message?: string }).message ?? "Could not save."));
+      }
+    } catch {
+      setNoChildMsg("❌ Network error.");
+    } finally {
+      setNoChildWorking(false);
     }
   };
 
@@ -822,8 +867,59 @@ export default function AdminCaseDetailPage() {
             {c.status.replace(/_/g, " ")}
           </span>
           <TrustBadge level={c.trust_level as TrustLevel} />
+          {c.verification_level && (
+            <VerificationSealBadge
+              level={c.verification_level}
+              sealCode={c.seal_code}
+              badgeOnly
+            />
+          )}
         </div>
       </div>
+
+      {/* Verification Seal info block */}
+      {(c.seal_code || c.verification_level || c.story_origin) && (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          {c.verification_level && (
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500 text-xs uppercase tracking-wide">Level</span>
+              <VerificationSealBadge
+                level={c.verification_level}
+                sealCode={c.seal_code}
+                badgeOnly
+              />
+            </div>
+          )}
+          {c.seal_code && (
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500 text-xs uppercase tracking-wide">Seal code</span>
+              <code className="font-mono text-xs bg-white border border-slate-200 px-2 py-0.5 rounded">
+                {c.seal_code}
+              </code>
+              <button
+                onClick={() => navigator.clipboard.writeText(c.seal_code!)}
+                className="text-xs text-blue-600 hover:underline"
+                title="Copy seal code"
+              >
+                Copy
+              </button>
+            </div>
+          )}
+          {c.story_origin && (
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500 text-xs uppercase tracking-wide">Story</span>
+              <span className="text-slate-700 text-xs">
+                {c.story_origin === "ai_assisted" ? "AI-assisted (THUTO)" : "Owner-written"}
+              </span>
+            </div>
+          )}
+          {c.verification_level === "unverified" && (
+            <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+              Facebook not queued — verification required
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Action feedback */}
       {actionMsg && (
@@ -1660,14 +1756,153 @@ export default function AdminCaseDetailPage() {
         </div>
       </div>
 
-      {/* Minor safeguarding notice */}
-      {c.is_minor && (
+      {/* Individual minor player safeguarding notice */}
+      {c.is_minor && c.beneficiary_type !== "team" && c.beneficiary_type !== "school" && c.beneficiary_type !== "academy" && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 mb-5 flex gap-2">
           <span className="text-base">⚠️</span>
           <div>
             <strong>Minor beneficiary.</strong> Guardian consent required before going live.
             {c.guardian_name && <span> Guardian: <strong>{c.guardian_name}</strong>.</span>}
           </div>
+        </div>
+      )}
+
+      {/* Team/school/academy: child safeguarding — no-child verification panel */}
+      {(c.beneficiary_type === "team" || c.beneficiary_type === "school" || c.beneficiary_type === "academy") && (
+        <div className="bg-white border border-gray-200 rounded-2xl px-5 py-4 mb-5">
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              Child Safeguarding — Public Content Check
+            </h2>
+            {c.team_no_child_verified_at ? (
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-green-100 text-green-800">
+                ✓ Verified {dateShort(c.team_no_child_verified_at)}
+              </span>
+            ) : (
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                Not yet verified
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 mb-3">
+            Before this case can be published, an admin must confirm that{" "}
+            <strong>nothing publicly visible shows an identifiable child</strong> — cover photo,
+            story, story short, and gallery items (consent_ok=true). An approved club/school
+            letter also satisfies this gate. <strong>This tick resets automatically if the cover,
+            story, story short, title, or any media item changes.</strong>{" "}
+            Case-update feed posts are reviewed separately in the social-posts queue — this tick
+            does not cover them.
+            {c.admin_letter_status === "approved" && (
+              <span className="text-green-700 font-medium"> An approved club letter is on file — either satisfies the gate.</span>
+            )}
+          </p>
+
+          {!c.team_no_child_verified_at && !showNoChildPanel && (
+            <button
+              onClick={() => setShowNoChildPanel(true)}
+              className="text-sm font-semibold text-white bg-[#1a5c2a] px-4 py-2 rounded-xl hover:bg-[#145022] transition-colors"
+            >
+              Review &amp; verify →
+            </button>
+          )}
+
+          {noChildMsg && (
+            <div className={`text-xs rounded-lg px-3 py-2 mt-3 font-medium ${
+              noChildMsg.startsWith("✅") ? "bg-green-50 border border-green-200 text-green-800"
+                                          : "bg-red-50 border border-red-200 text-red-700"
+            }`}>
+              {noChildMsg}
+            </div>
+          )}
+
+          {showNoChildPanel && (
+            <div className="mt-4 border border-gray-200 rounded-xl overflow-hidden">
+              <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
+                <p className="text-xs font-semibold text-gray-700">What is publicly visible on this case:</p>
+              </div>
+
+              {/* Cover image */}
+              <div className="px-4 py-3 border-b border-gray-100">
+                <p className="text-xs text-gray-500 mb-2 font-medium">Cover image</p>
+                {c.cover_image_url ? (
+                  <img
+                    src={c.cover_image_url}
+                    alt="Cover"
+                    className="max-h-48 rounded-lg object-cover border border-gray-200"
+                  />
+                ) : (
+                  <p className="text-xs text-gray-400 italic">No cover image set.</p>
+                )}
+              </div>
+
+              {/* Story */}
+              <div className="px-4 py-3 border-b border-gray-100">
+                <p className="text-xs text-gray-500 mb-1 font-medium">Story short</p>
+                <p className="text-sm text-gray-700 italic mb-3">{c.story_short ?? "—"}</p>
+                <p className="text-xs text-gray-500 mb-1 font-medium">Full story (first 400 chars)</p>
+                <p className="text-sm text-gray-700 whitespace-pre-line">
+                  {c.story ? c.story.slice(0, 400) + (c.story.length > 400 ? "…" : "") : "—"}
+                </p>
+              </div>
+
+              {/* Gallery (consent_ok = true items) */}
+              {c.media && c.media.length > 0 ? (
+                <div className="px-4 py-3 border-b border-gray-100">
+                  <p className="text-xs text-gray-500 mb-2 font-medium">
+                    Public gallery items — {c.media.length} item{c.media.length !== 1 ? "s" : ""} (consent_ok=true)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {c.media.map((item) => (
+                      <div key={item.id} className="relative">
+                        {item.type === "photo" ? (
+                          <img
+                            src={item.thumbnail_url ?? item.url}
+                            alt={item.caption ?? "Photo"}
+                            className="w-20 h-20 object-cover rounded-lg border border-gray-200"
+                          />
+                        ) : (
+                          <div className="w-20 h-20 bg-gray-100 rounded-lg border border-gray-200 flex flex-col items-center justify-center text-xs text-gray-500 text-center px-1 gap-1">
+                            <span>{item.type === "video" ? "🎥" : "📎"}</span>
+                            <span className="truncate w-full text-center">{item.caption ?? item.source}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="px-4 py-3 border-b border-gray-100 text-xs text-gray-400 italic">
+                  No public gallery items (consent_ok=true).
+                </div>
+              )}
+
+              {/* Confirm */}
+              <div className="px-4 py-3 bg-amber-50">
+                <p className="text-sm font-semibold text-amber-900 mb-1">
+                  Confirm: nothing shown above identifies an individual child.
+                </p>
+                <p className="text-xs text-amber-800 mb-3">
+                  By confirming you certify that the cover, story, and all gallery items above show no
+                  identifiable child. This tick resets automatically if any of this content changes.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleTeamNoChildVerify}
+                    disabled={noChildWorking}
+                    className="text-sm font-semibold text-white bg-[#1a5c2a] px-4 py-2 rounded-xl hover:bg-[#145022] disabled:opacity-60 transition-colors"
+                  >
+                    {noChildWorking ? "Saving…" : "Confirm — no identifiable child"}
+                  </button>
+                  <button
+                    onClick={() => setShowNoChildPanel(false)}
+                    className="text-sm text-gray-700 border border-gray-200 bg-white px-4 py-2 rounded-xl hover:bg-gray-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
