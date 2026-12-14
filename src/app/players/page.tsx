@@ -770,7 +770,7 @@ function PlayersPageInner() {
               <div>
                 <h1 className="text-xl font-bold text-gray-900">Find a Coach</h1>
                 <p className="text-sm text-gray-500">
-                  {coachLoading ? "Loading…" : `${coachTotal.toLocaleString()} verified coaches listed`}
+                  {coachLoading ? "Loading…" : `${coachTotal.toLocaleString()} coaches listed`}
                 </p>
               </div>
               <button

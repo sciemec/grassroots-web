@@ -514,25 +514,25 @@ function DirectorySection() {
 
       <div className="rounded-xl border bg-card p-5 space-y-5">
 
-        {/* Opt-in toggle */}
+        {/* Hide toggle */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">List me in Find a Coach</p>
+            <p className="text-sm font-medium">Hide me from Find a Coach</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              You must be a verified coach with 5+ squad members. Requires admin approval.
+              Toggle on to remove your team from the public directory.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setOptIn((v) => !v)}
             className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors"
-            style={{ background: optIn ? "#1a5c2a" : "#d1d5db" }}
+            style={{ background: !optIn ? "#1a5c2a" : "#d1d5db" }}
             role="switch"
-            aria-checked={optIn}
+            aria-checked={!optIn}
           >
             <span
               className="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
-              style={{ transform: optIn ? "translateX(20px)" : "translateX(0)" }}
+              style={{ transform: !optIn ? "translateX(20px)" : "translateX(0)" }}
             />
           </button>
         </div>
