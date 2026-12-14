@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import api from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
-import { Loader2, CheckCircle2, Save, ShieldCheck, ShieldAlert, Clock, Upload } from "lucide-react";
+import { Loader2, CheckCircle2, Save, ShieldCheck, ShieldAlert, Clock, Upload, Eye, EyeOff } from "lucide-react";
 
 const BADGE_TYPES = ["CAF A", "CAF B", "CAF C", "CAF D", "UEFA B", "COSAFA", "ZIFA Grassroots"];
 
@@ -301,6 +301,9 @@ export default function CoachProfilePage() {
           />
         )}
       </div>
+
+      {/* ── Find a Coach Directory ── */}
+      <DirectorySection />
     </DashboardLayout>
   );
 }
@@ -385,5 +388,232 @@ function VerificationForm({
         </p>
       )}
     </form>
+  );
+}
+
+// ── Find a Coach Directory section ────────────────────────────────────────────
+
+interface DirSettings {
+  directory_opt_in: boolean;
+  directory_approved_at: string | null;
+  directory_hidden_at: string | null;
+  district: string | null;
+  area: string | null;
+  age_groups_coached: string[];
+  squad_gender: string | null;
+  status: "not_listed" | "pending_approval" | "listed" | "hidden";
+}
+
+const PHASE_OPTIONS = [
+  { value: "foundation",   label: "Foundation (U12–U14)" },
+  { value: "development",  label: "Development (U15–U17)" },
+  { value: "performance",  label: "Performance (U18+)" },
+];
+
+const GENDER_OPTIONS = [
+  { value: "boys",   label: "Boys" },
+  { value: "girls",  label: "Girls" },
+  { value: "mixed",  label: "Mixed" },
+  { value: "open",   label: "Open" },
+];
+
+function DirectorySection() {
+  const qc = useQueryClient();
+  const [saved, setSaved] = useState(false);
+
+  const { data, isLoading } = useQuery<DirSettings>({
+    queryKey: ["coach-directory-settings"],
+    queryFn: async () => {
+      const res = await api.get("/coach/directory-settings");
+      return res.data;
+    },
+  });
+
+  const [optIn,       setOptIn]       = useState(false);
+  const [district,    setDistrict]    = useState("");
+  const [area,        setArea]        = useState("");
+  const [squadGender, setSquadGender] = useState("");
+  const [phases,      setPhases]      = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!data) return;
+    setOptIn(data.directory_opt_in);
+    setDistrict(data.district ?? "");
+    setArea(data.area ?? "");
+    setSquadGender(data.squad_gender ?? "");
+    setPhases(Array.isArray(data.age_groups_coached) ? data.age_groups_coached : []);
+  }, [data]);
+
+  const togglePhase = (v: string) =>
+    setPhases((prev) => prev.includes(v) ? prev.filter((p) => p !== v) : [...prev, v]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.post("/coach/directory-settings", {
+        directory_opt_in:   optIn,
+        district:           district || null,
+        area:               area || null,
+        squad_gender:       squadGender || null,
+        age_groups_coached: phases,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["coach-directory-settings"] });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    },
+  });
+
+  const inputCls = "w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-1 focus:ring-ring";
+  const labelCls = "mb-1 block text-xs font-medium text-muted-foreground";
+
+  if (isLoading) {
+    return (
+      <div className="max-w-2xl mt-8">
+        <div className="rounded-xl border bg-card p-5 animate-pulse h-28" />
+      </div>
+    );
+  }
+
+  const status = data?.status ?? "not_listed";
+
+  return (
+    <div className="max-w-2xl mt-8">
+      <div className="mb-3 flex items-start justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Find a Coach Directory</h2>
+          <p className="text-sm text-muted-foreground">
+            List your team on the public directory so supporters can discover and reach you.
+          </p>
+        </div>
+        {saved && (
+          <div className="flex items-center gap-2 rounded-xl bg-green-500/10 px-3 py-1.5 text-xs font-medium text-green-600">
+            <CheckCircle2 className="h-3.5 w-3.5" /> Saved
+          </div>
+        )}
+      </div>
+
+      {/* Status badge */}
+      {status === "listed" && (
+        <div className="rounded-xl border border-teal-500/40 bg-teal-500/10 p-4 flex items-center gap-3 mb-4">
+          <Eye className="h-5 w-5 text-teal-500 shrink-0" />
+          <p className="text-sm text-teal-600 font-medium">Your team is visible in the directory.</p>
+        </div>
+      )}
+      {status === "pending_approval" && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-center gap-3 mb-4">
+          <Clock className="h-5 w-5 text-amber-500 shrink-0" />
+          <p className="text-sm text-amber-600 font-medium">Pending admin approval. We&apos;ll notify you when you&apos;re listed.</p>
+        </div>
+      )}
+      {status === "hidden" && (
+        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 flex items-center gap-3 mb-4">
+          <EyeOff className="h-5 w-5 text-red-400 shrink-0" />
+          <p className="text-sm text-red-500 font-medium">Your listing is hidden. Contact support if you believe this is an error.</p>
+        </div>
+      )}
+
+      <div className="rounded-xl border bg-card p-5 space-y-5">
+
+        {/* Opt-in toggle */}
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">List me in Find a Coach</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              You must be a verified coach with 5+ squad members. Requires admin approval.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOptIn((v) => !v)}
+            className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors"
+            style={{ background: optIn ? "#1a5c2a" : "#d1d5db" }}
+            role="switch"
+            aria-checked={optIn}
+          >
+            <span
+              className="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
+              style={{ transform: optIn ? "translateX(20px)" : "translateX(0)" }}
+            />
+          </button>
+        </div>
+
+        {/* Detail fields — only shown when opted in */}
+        {optIn && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelCls}>District</label>
+                <input value={district} onChange={(e) => setDistrict(e.target.value)}
+                  className={inputCls} placeholder="e.g. Chitungwiza" maxLength={80} />
+              </div>
+              <div>
+                <label className={labelCls}>Area / Suburb</label>
+                <input value={area} onChange={(e) => setArea(e.target.value)}
+                  className={inputCls} placeholder="e.g. St Mary&apos;s" maxLength={80} />
+              </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Squad gender</label>
+              <div className="flex flex-wrap gap-2">
+                {GENDER_OPTIONS.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setSquadGender(squadGender === value ? "" : value)}
+                    className="px-3 py-1 rounded-full text-xs font-medium border transition-colors"
+                    style={
+                      squadGender === value
+                        ? { background: "#1a5c2a", color: "white", borderColor: "#1a5c2a" }
+                        : { background: "transparent", color: "#374151", borderColor: "#d1d5db" }
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Age phases coached</label>
+              <div className="flex flex-wrap gap-2">
+                {PHASE_OPTIONS.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => togglePhase(value)}
+                    className="px-3 py-1 rounded-full text-xs font-medium border transition-colors"
+                    style={
+                      phases.includes(value)
+                        ? { background: "#1a5c2a", color: "white", borderColor: "#1a5c2a" }
+                        : { background: "transparent", color: "#374151", borderColor: "#d1d5db" }
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => save.mutate()}
+          disabled={save.isPending}
+          className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          {save.isPending ? "Saving…" : "Save directory settings"}
+        </button>
+
+        {save.isError && (
+          <p className="text-sm text-destructive">
+            {(save.error as { response?: { data?: { message?: string } } })?.response?.data?.message
+              ?? "Failed to save. Please try again."}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
