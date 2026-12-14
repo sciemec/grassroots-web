@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -286,7 +286,7 @@ function CoachTile({ coach }: { coach: CoachCard }) {
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
-export default function PlayersPage() {
+function PlayersPageInner() {
   const searchParams = useSearchParams();
   const user  = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
@@ -940,5 +940,13 @@ export default function PlayersPage() {
 
       </div>
     </div>
+  );
+}
+
+export default function PlayersPage() {
+  return (
+    <Suspense>
+      <PlayersPageInner />
+    </Suspense>
   );
 }
