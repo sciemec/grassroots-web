@@ -300,6 +300,25 @@ export default function CoachPlayerDetailPage() {
     notes: "", whatsapp_number: "", number_owner: "",
   });
 
+  // ── Boot size inline edit ──────────────────────────────────────────────────
+  const [editingBootSize, setEditingBootSize] = useState(false);
+  const [bootSizeInput,   setBootSizeInput]   = useState("");
+  const [bootSizeSaving,  setBootSizeSaving]  = useState(false);
+
+  async function saveBootSize() {
+    setBootSizeSaving(true);
+    try {
+      const val = bootSizeInput.trim() || null;
+      await api.patch(`/coach/squad/${memberId}`, { boot_size: val });
+      setMember((prev) => prev ? { ...prev, boot_size: val } as typeof prev : prev);
+      setEditingBootSize(false);
+    } catch {
+      alert("Could not save boot size. Please try again.");
+    } finally {
+      setBootSizeSaving(false);
+    }
+  }
+
   // ── Archive dialog ─────────────────────────────────────────────────────────
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [archiving,      setArchiving]      = useState(false);
@@ -593,6 +612,39 @@ export default function CoachPlayerDetailPage() {
                       <AlertTriangle className="h-3.5 w-3.5" /> {member.status_note}
                     </p>
                   )}
+                  {/* Boot size */}
+                  <div className="mt-3 flex items-center gap-2">
+                    {editingBootSize ? (
+                      <>
+                        <input
+                          autoFocus
+                          value={bootSizeInput}
+                          onChange={(e) => setBootSizeInput(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") saveBootSize(); if (e.key === "Escape") setEditingBootSize(false); }}
+                          placeholder="e.g. UK 8"
+                          maxLength={20}
+                          className="rounded-lg border border-gray-300 px-2 py-1 text-xs w-28 focus:outline-none focus:ring-1 focus:ring-[#1a5c2a]"
+                        />
+                        <button
+                          onClick={saveBootSize}
+                          disabled={bootSizeSaving}
+                          className="rounded-lg bg-[#1a5c2a] px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          {bootSizeSaving ? "…" : "Save"}
+                        </button>
+                        <button onClick={() => setEditingBootSize(false)} className="text-xs text-gray-400 hover:text-gray-600">Cancel</button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => { setBootSizeInput(member.boot_size ?? ""); setEditingBootSize(true); }}
+                        className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted/80"
+                      >
+                        <span>👟</span>
+                        <span>{member.boot_size ? `Boot: ${member.boot_size}` : "Add boot size"}</span>
+                        <Pencil className="h-2.5 w-2.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-col gap-2">
                   <Link

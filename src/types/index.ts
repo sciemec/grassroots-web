@@ -108,6 +108,7 @@ export interface SquadMember {
   age_phase: string | null;
   status: PlayerStatus;
   status_note: string | null;
+  boot_size: string | null;
   player_user_id: string | null;
   joined_at: string;
   stats: {

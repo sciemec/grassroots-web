@@ -9,7 +9,7 @@ import {
   Activity, Zap, Trophy, Globe, LogOut, Menu, X, BookOpen,
   Flame, UserSearch, Shield, Flag, Video, Brain, Dumbbell,
   Award, Swords, Bell, Crosshair, ChevronLeft, ChevronRight,
-  HandCoins, UserCheck,
+  HandCoins, UserCheck, FileImage,
 } from 'lucide-react';
 import { useAuthStore } from '@/lib/auth-store';
 import { useSidebarStore } from '@/lib/sidebar-store';
@@ -52,6 +52,7 @@ const NAV_ITEMS = [
   { href: '/sponsorships',               label: 'Sponsorship',        icon: <HandCoins size={18} /> },
   { href: '/coach/sponsorships',         label: "Players' Cases",     icon: <HandCoins size={18} /> },
   { href: '/coach/vouch-requests',       label: 'Vouch Requests',     icon: <UserCheck size={18} /> },
+  { href: '/coach/cards',               label: 'Ask for Help',       icon: <FileImage size={18} /> },
 ];
 
 export function CoachSidebar() {
