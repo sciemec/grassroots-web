@@ -979,8 +979,8 @@ export default function OwnerCaseDetailPage() {
           <NextStepCard caseData={caseData} onScrollToVouch={scrollToVouch} />
         )}
 
-        {/* 3b — Resubmit button (changes_requested only) */}
-        {isOwner && caseData.status === "changes_requested" && (
+        {/* 3b — Resubmit button (changes_requested, or building with open change_request) */}
+        {isOwner && (caseData.status === "changes_requested" || (caseData.status === "building" && !!caseData.change_request)) && (
           <div className="mb-4">
             {resubmitError && (
               <div className="mb-2 rounded-xl bg-red-50 border border-red-200 text-red-700 px-4 py-2 text-sm">{resubmitError}</div>
