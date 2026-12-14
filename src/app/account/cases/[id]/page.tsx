@@ -595,7 +595,8 @@ export default function OwnerCaseDetailPage() {
     setResubmitError(null);
     try {
       const j = await api.post(`/sponsorships/${caseData.id}/resubmit`);
-      const newStatus: string = (j as { data?: { status?: string } }).data?.status ?? "in_review";
+      const rawStatus = (j as { data?: { status?: string } }).data?.status ?? "in_review";
+      const newStatus = rawStatus as CaseData["status"];
       setCaseData((prev) => prev ? { ...prev, status: newStatus, change_request: null } : prev);
     } catch (err) {
       const ax = err as AxiosError<{ message?: string }>;
