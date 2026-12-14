@@ -288,6 +288,7 @@ function NextStepCard({
       get_a_vouch:       { label: "Get a coach/teacher to vouch",   href: `/account/cases/${caseData.id}#vouch` },
       guardian_consent:  { label: "Guardian consent required",      href: `/account/cases/${caseData.id}` },
       payment_details:   { label: "Add payment details",            href: `/sponsorships/new?case=${caseData.id}&step=3` },
+      safety_issue:      { label: "Safety/privacy fix needed",      href: `/sponsorships/new?case=${caseData.id}&step=3` },
     };
     return (
       <div className="rounded-2xl border border-orange-200 bg-orange-50 p-5">
@@ -593,8 +594,9 @@ export default function OwnerCaseDetailPage() {
     setResubmitting(true);
     setResubmitError(null);
     try {
-      await api.post(`/sponsorships/${caseData.id}/resubmit`);
-      setCaseData((prev) => prev ? { ...prev, status: "in_review", change_request: null } : prev);
+      const j = await api.post(`/sponsorships/${caseData.id}/resubmit`);
+      const newStatus: string = (j as { data?: { status?: string } }).data?.status ?? "in_review";
+      setCaseData((prev) => prev ? { ...prev, status: newStatus, change_request: null } : prev);
     } catch (err) {
       const ax = err as AxiosError<{ message?: string }>;
       setResubmitError(ax.response?.data?.message ?? "Could not resubmit. Please try again.");

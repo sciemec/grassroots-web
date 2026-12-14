@@ -8,7 +8,7 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://bhora-ai.onrender.com/ap
 
 type SocialPost = {
   id: string;
-  type: 'case' | 'arena';
+  type: 'case' | 'arena' | 'looking_for_club';
   ref_id: string;
   status: 'pending' | 'approved' | 'posted' | 'failed' | 'skipped';
   caption: string;
@@ -28,6 +28,7 @@ type SocialPost = {
   case_cover: string | null;
   is_minor: boolean;
   case_public_code: string | null;
+  case_has_changes: boolean;
   // arena fields
   arena_body: string | null;
   arena_video_url: string | null;
@@ -57,6 +58,7 @@ export default function FacebookQueuePage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
+  const [typeFilter, setTypeFilter]     = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCaption, setEditCaption] = useState('');
   const [savingCaption, setSavingCaption] = useState(false);
@@ -74,6 +76,7 @@ export default function FacebookQueuePage() {
     try {
       const qs = new URLSearchParams({ page: String(p) });
       if (statusFilter) qs.set('status', statusFilter);
+      if (typeFilter)   qs.set('type',   typeFilter);
       const res = await fetch(`${API}/admin/social-posts?${qs}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -89,7 +92,7 @@ export default function FacebookQueuePage() {
     }
   };
 
-  useEffect(() => { fetchPosts(page); }, [page, statusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchPosts(page); }, [page, statusFilter, typeFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveCaption = async (id: string) => {
     if (!token) return;
@@ -209,6 +212,16 @@ export default function FacebookQueuePage() {
         </div>
         <div className="flex gap-2 items-center">
           <select
+            value={typeFilter}
+            onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
+            className="text-sm border rounded-lg px-3 py-1.5 bg-white"
+          >
+            <option value="">All types</option>
+            <option value="case">Case</option>
+            <option value="arena">Arena</option>
+            <option value="looking_for_club">Looking For Club</option>
+          </select>
+          <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
             className="text-sm border rounded-lg px-3 py-1.5 bg-white"
@@ -270,6 +283,11 @@ export default function FacebookQueuePage() {
                     {post.requires_manual && !post.opt_out && (
                       <span className="text-xs font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full">
                         MANUAL REVIEW
+                      </span>
+                    )}
+                    {post.case_has_changes && (
+                      <span className="text-xs font-semibold text-yellow-800 bg-yellow-100 border border-yellow-300 px-2 py-0.5 rounded-full">
+                        ⚠ Changes pending
                       </span>
                     )}
                   </div>

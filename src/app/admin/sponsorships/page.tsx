@@ -24,6 +24,7 @@ interface SponsorshipCase {
   edited_after_submit_at: string | null;
   resubmitted_at: string | null;
   is_archived?: boolean;
+  change_request_reasons?: string[] | null;
 }
 
 interface Agreement {
@@ -567,6 +568,11 @@ export default function AdminSponsorshipsPage() {
                                 ↑ updated
                               </span>
                             )}
+                            {c.status === "changes_requested" && (
+                              <span className="text-xs font-semibold bg-yellow-100 text-yellow-800 border border-yellow-300 rounded px-1.5 py-0.5">
+                                ⚠ Changes pending
+                              </span>
+                            )}
                           </div>
                           <div className="text-xs text-gray-400 mt-0.5 flex items-center gap-2">
                             <span>{dateShort(c.created_at)}</span>
@@ -626,6 +632,15 @@ export default function AdminSponsorshipsPage() {
                               >
                                 Archive
                               </button>
+                            )}
+                            {!c.is_archived && c.status === "changes_requested" && (
+                              <Link
+                                href={`/admin/sponsorships/${c.id}`}
+                                className="text-xs bg-yellow-100 text-yellow-800 border border-yellow-300 px-2.5 py-1 rounded-lg hover:bg-yellow-200 transition-colors"
+                                title="Open detail page to Publish as Building"
+                              >
+                                → Building
+                              </Link>
                             )}
                             {!c.is_archived && (
                               <Link href={`/admin/sponsorships/${c.id}`} className="text-xs text-[#1a5c2a] hover:underline">

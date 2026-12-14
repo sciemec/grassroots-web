@@ -821,10 +821,10 @@ export default function AdminCaseDetailPage() {
   const c = caseData;
   const isArchived = !!c.is_archived;
   const canApprove            = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
-  const canPublishAsBuilding  = !isArchived && ["draft", "in_review", "pending_vouch"].includes(c.status);
+  const canPublishAsBuilding  = !isArchived && ["draft", "in_review", "pending_vouch", "changes_requested"].includes(c.status);
   const canVerifyLive         = !isArchived && c.status === "building";
   const canReject             = !isArchived && (c.status === "in_review" || c.status === "pending_vouch");
-  const canRequestChanges     = !isArchived && ["draft", "pending_vouch", "in_review", "changes_requested"].includes(c.status);
+  const canRequestChanges     = !isArchived && ["draft", "pending_vouch", "in_review", "changes_requested", "building"].includes(c.status);
   const canClose   = !isArchived && (c.status === "live" || c.status === "building");
   const canReopen  = !isArchived && (c.status === "closed" || c.status === "rejected");
   const canArchive       = !isArchived && c.status === "draft";
@@ -908,6 +908,11 @@ export default function AdminCaseDetailPage() {
           <span className={`text-xs font-semibold px-2.5 py-1 rounded-full capitalize ${STATUS_COLORS[c.status] ?? "bg-gray-100 text-gray-700"}`}>
             {c.status.replace(/_/g, " ")}
           </span>
+          {c.change_request && c.status === "changes_requested" && (
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-yellow-100 text-yellow-800 border border-yellow-300">
+              ⚠ Changes pending
+            </span>
+          )}
           <TrustBadge level={c.trust_level as TrustLevel} />
           {c.verification_level && (
             <VerificationSealBadge
@@ -996,6 +1001,7 @@ export default function AdminCaseDetailPage() {
                 get_a_vouch:       "Get a coach / teacher to vouch",
                 guardian_consent:  "Guardian consent required",
                 payment_details:   "Add payment details",
+                safety_issue:      "Safety/privacy fix needed (personal info or unsuitable content)",
               } as Record<string, string>)[r] ?? r}</li>
             ))}
           </ul>
@@ -1333,8 +1339,20 @@ export default function AdminCaseDetailPage() {
           {!changesConfirm ? (
             <>
               <h3 className="text-sm font-semibold text-orange-900 mb-1">Request changes</h3>
-              <p className="text-xs text-orange-700 mb-3">Select one or more reasons, add an optional note, then preview before sending.</p>
+              <p className="text-xs text-orange-700 mb-3">Select one or more reasons, add a note, then preview before sending.</p>
               <div className="space-y-2 mb-3">
+                {/* safety_issue — shown first, styled red, note becomes required */}
+                <label className="flex items-start gap-2 text-sm cursor-pointer rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                  <input
+                    type="checkbox"
+                    checked={changesReasons.includes("safety_issue")}
+                    onChange={(e) => setChangesReasons((prev) =>
+                      e.target.checked ? [...prev, "safety_issue"] : prev.filter((r) => r !== "safety_issue")
+                    )}
+                    className="mt-0.5 rounded border-red-300 accent-red-600"
+                  />
+                  <span className="font-semibold text-red-800">Safety/privacy fix needed (personal info or unsuitable content)</span>
+                </label>
                 {([
                   ["story_too_short",   "Story needs more detail"],
                   ["clearer_photo",     "Clearer profile photo needed"],
@@ -1357,17 +1375,28 @@ export default function AdminCaseDetailPage() {
                   </label>
                 ))}
               </div>
+              {changesReasons.includes("safety_issue") && (
+                <p className="text-xs font-semibold text-red-700 mb-1">
+                  Note is required — tell the owner exactly what to remove or change.
+                </p>
+              )}
               <textarea
                 value={changesNote}
                 onChange={(e) => setChangesNote(e.target.value)}
                 rows={2}
                 maxLength={1000}
-                placeholder="Optional note to the applicant…"
-                className="w-full border border-orange-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300 mb-3 bg-white"
+                placeholder={changesReasons.includes("safety_issue")
+                  ? "Tell the owner exactly what to remove or change, e.g. remove school name from story"
+                  : "Optional note to the applicant…"}
+                className={`w-full border rounded-xl px-3 py-2 text-sm focus:outline-none mb-3 bg-white ${
+                  changesReasons.includes("safety_issue")
+                    ? "border-red-300 focus:ring-2 focus:ring-red-300"
+                    : "border-orange-200 focus:ring-2 focus:ring-orange-300"
+                }`}
               />
               <div className="flex gap-2">
                 <button
-                  disabled={changesReasons.length === 0}
+                  disabled={changesReasons.length === 0 || (changesReasons.includes("safety_issue") && !changesNote.trim())}
                   onClick={() => setChangesConfirm(true)}
                   className="bg-orange-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-orange-700 disabled:opacity-50 transition-colors"
                 >
@@ -1394,10 +1423,11 @@ export default function AdminCaseDetailPage() {
                     get_a_vouch:       "Get a coach / teacher to vouch",
                     guardian_consent:  "Guardian consent required",
                     payment_details:   "Add payment details",
+                    safety_issue:      "Safety/privacy fix needed (personal info or unsuitable content)",
                   } as Record<string,string>)[r] ?? r}</li>
                 ))}
               </ul>
-              {changesNote.trim() && <p className="text-xs text-gray-600 italic mb-3">&ldquo;{changesNote.trim()}&rdquo;</p>}
+              {changesNote.trim() &&<p className="text-xs text-gray-600 italic mb-3">&ldquo;{changesNote.trim()}&rdquo;</p>}
               <div className="flex gap-2">
                 <button
                   disabled={changesSaving}
