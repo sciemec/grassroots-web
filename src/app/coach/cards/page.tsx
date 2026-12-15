@@ -15,6 +15,13 @@ const WEB = process.env.NEXT_PUBLIC_SITE_URL ?? "https://grassrootssports.live";
 
 type Template = "player" | "team" | "gift-card";
 
+interface KitItem {
+  id: string;
+  name: string;
+  category: string;
+  price_usd: number;
+}
+
 interface KitLevel {
   id: string;
   name: string;
@@ -23,6 +30,11 @@ interface KitLevel {
   items: string;
   sort: number;
 }
+
+/** Categories to show on a player card's item price list. */
+const PLAYER_CATS = new Set(["footwear", "clothing", "equipment", "protection"]);
+/** Categories to show on a team card's item price list. */
+const TEAM_CATS   = new Set(["team", "clothing", "transport", "fees"]);
 
 interface CardData {
   coach: {
@@ -49,6 +61,7 @@ interface CardData {
     view_url: string;
   } | null;
   kit_levels: KitLevel[];
+  catalogue: KitItem[];
 }
 
 interface SquadItem {
@@ -88,6 +101,7 @@ const PlayerCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: strin
     const levels   = data.kit_levels
       .filter((l) => l.audience === "player")
       .sort((a, b) => a.sort - b.sort);
+    const items    = data.catalogue.filter((i) => PLAYER_CATS.has(i.category));
 
     return (
       <div ref={ref} style={{
@@ -161,6 +175,23 @@ const PlayerCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: strin
             ))}
           </div>
 
+          {/* Individual item price list */}
+          {items.length > 0 && (
+            <div style={{ backgroundColor: "#ffffff", borderRadius: 12, padding: "12px 16px", marginBottom: 14 }}>
+              <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 8px" }}>
+                Item prices
+              </p>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "3px 12px" }}>
+                {items.map((item) => (
+                  <div key={item.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#374151", alignItems: "center" }}>
+                    <span style={{ color: "#6b7280" }}>· {item.name}</span>
+                    <span style={{ color: "#1a5c2a", fontWeight: 600, whiteSpace: "nowrap", marginLeft: 4 }}>${item.price_usd}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Footer */}
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
             <div>
@@ -191,6 +222,7 @@ const TeamCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: string 
     const levels   = data.kit_levels
       .filter((l) => l.audience === "team")
       .sort((a, b) => a.sort - b.sort);
+    const items    = data.catalogue.filter((i) => TEAM_CATS.has(i.category));
 
     return (
       <div ref={ref} style={{
@@ -237,6 +269,23 @@ const TeamCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: string 
               </div>
             ))}
           </div>
+
+          {/* Individual item price list */}
+          {items.length > 0 && (
+            <div style={{ backgroundColor: "#ffffff", borderRadius: 12, padding: "12px 16px", marginBottom: 14 }}>
+              <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 8px" }}>
+                Item prices
+              </p>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "3px 12px" }}>
+                {items.map((item) => (
+                  <div key={item.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#374151", alignItems: "center" }}>
+                    <span style={{ color: "#6b7280" }}>· {item.name}</span>
+                    <span style={{ color: "#1a5c2a", fontWeight: 600, whiteSpace: "nowrap", marginLeft: 4 }}>${item.price_usd}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
             <div>
