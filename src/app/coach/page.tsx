@@ -12,7 +12,7 @@ import {
   UserSearch, Globe, Bell, Layers,
   ChevronRight, ArrowRight, Play, Eye, School, GraduationCap, UserCheck, Clapperboard, ShoppingBag, Star, ClipboardList,
   ChevronDown, ChevronUp, Film, Zap, ListOrdered, Heart, Shield,
-  BadgeCheck, FolderOpen, ShieldCheck,
+  BadgeCheck, FolderOpen, ShieldCheck, FileImage,
 } from "lucide-react";
 
 const GRS_GREEN = "#1a5c2a";
@@ -233,7 +233,7 @@ export default function CoachHubPage() {
                 Tell us what your team needs so we can connect you with players, teams and sponsors.
               </div>
               <Link
-                href="/onboarding"
+                href="/onboarding?role=coach"
                 style={{
                   display: "inline-block",
                   marginTop: 8,
@@ -398,6 +398,7 @@ export default function CoachHubPage() {
           <HubCard href="/sponsorships/new?type=team" icon={Heart}      iconBg="#fce7f3" iconColor="#be185d" label="Create Team Case" desc="Start a new team sponsorship case"                              badge="new" />
           <HubCard href="/account/cases"             icon={FolderOpen} iconBg="#f0fdf4" iconColor="#1a5c2a" label="My Cases"          desc="Draft · live · continue editing your open cases"                     />
           <HubCard href="/coach/vouch-requests"      icon={BadgeCheck} iconBg="#fef3c7" iconColor="#d97706" label="Vouch Requests"    desc="Players who asked you to vouch for their case"  badge={vouchPending > 0 ? `${vouchPending} pending` : undefined} />
+          <HubCard href="/coach/cards"               icon={FileImage}  iconBg="#fef9c3" iconColor="#ca8a04" label="Ask for Help"      desc="Make a sponsorship card to share on WhatsApp or print"          badge="new" />
         </div>
 
         {/* ── More Tools ─────────────────────────────────────────────── */}

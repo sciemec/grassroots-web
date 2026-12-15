@@ -115,6 +115,18 @@ function CaseRow({ c }: { c: CoachCase }) {
             View
           </Link>
         )}
+        {c.status === "live" && (
+          <Link
+            href={
+              c.squad_member_id
+                ? `/coach/cards?template=player&id=${c.squad_member_id}`
+                : `/coach/cards?template=team`
+            }
+            className="text-xs px-3 py-1.5 rounded-lg border border-[#c8962a] text-[#c8962a] font-medium hover:bg-amber-50 transition-colors"
+          >
+            Make a card
+          </Link>
+        )}
       </div>
     </div>
   );

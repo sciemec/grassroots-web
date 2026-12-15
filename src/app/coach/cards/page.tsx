@@ -2,7 +2,7 @@
 "use client";
 
 import { forwardRef, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toPng } from "html-to-image";
 import QRCode from "qrcode";
@@ -393,6 +393,7 @@ GiftCardFourUp.displayName = "GiftCardFourUp";
 
 export default function CoachCardsPage() {
   const router       = useRouter();
+  const searchParams = useSearchParams();
   const token        = useAuthStore((s) => s.token);
   const user         = useAuthStore((s) => s.user);
   const hasHydrated  = useAuthStore((s) => s._hasHydrated);
@@ -415,6 +416,23 @@ export default function CoachCardsPage() {
       return;
     }
     loadSquad();
+
+    // Auto-select template + player from URL params (e.g. from "Make a card" button)
+    const tmpl = searchParams.get("template") as Template | null;
+    const sqId = searchParams.get("id");
+    if (tmpl) {
+      setTemplate(tmpl);
+      if (tmpl === "team") {
+        loadCardData("team");
+        setStep(3);
+      } else if (sqId) {
+        setSquadMemberId(sqId);
+        loadCardData(tmpl, sqId);
+        setStep(3);
+      } else {
+        setStep(2);
+      }
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasHydrated]);
 
