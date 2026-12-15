@@ -2,7 +2,7 @@
 "use client";
 
 import { forwardRef, useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toPng } from "html-to-image";
 import QRCode from "qrcode";
@@ -393,7 +393,6 @@ GiftCardFourUp.displayName = "GiftCardFourUp";
 
 export default function CoachCardsPage() {
   const router       = useRouter();
-  const searchParams = useSearchParams();
   const token        = useAuthStore((s) => s.token);
   const user         = useAuthStore((s) => s.user);
   const hasHydrated  = useAuthStore((s) => s._hasHydrated);
@@ -417,9 +416,11 @@ export default function CoachCardsPage() {
     }
     loadSquad();
 
-    // Auto-select template + player from URL params (e.g. from "Make a card" button)
-    const tmpl = searchParams.get("template") as Template | null;
-    const sqId = searchParams.get("id");
+    // Auto-select template + player from URL params (e.g. from "Make a card" button).
+    // Use window.location.search directly to avoid Suspense requirement from useSearchParams.
+    const params = new URLSearchParams(window.location.search);
+    const tmpl = params.get("template") as Template | null;
+    const sqId = params.get("id");
     if (tmpl) {
       setTemplate(tmpl);
       if (tmpl === "team") {

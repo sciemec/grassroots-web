@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Shield, Search, Shirt, TrendingUp, GraduationCap, BarChart2,
@@ -450,12 +450,16 @@ function ConsentCheckbox({
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
 
-  // ?role=coach forces coach flow for coach or admin accounts
-  const roleParam = searchParams.get("role");
+  // ?role=coach forces coach flow for coach or admin accounts.
+  // Read from window.location.search (client-only) to avoid Suspense requirement.
+  const [roleParam, setRoleParam] = useState<string | null>(null);
+  useEffect(() => {
+    setRoleParam(new URLSearchParams(window.location.search).get("role"));
+  }, []);
+
   const role: "player" | "coach" =
     roleParam === "coach" && (user?.role === "coach" || user?.role === "admin")
       ? "coach"
