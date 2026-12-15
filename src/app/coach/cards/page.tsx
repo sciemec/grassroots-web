@@ -405,6 +405,8 @@ export default function CoachCardsPage() {
   const [qrDataUrl,     setQrDataUrl]    = useState<string>("");
   const [loading,       setLoading]      = useState(false);
   const [downloading,   setDownloading]  = useState(false);
+  const [loadError,     setLoadError]    = useState<string | null>(null);
+  const [pngError,      setPngError]     = useState<string | null>(null);
 
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -454,6 +456,7 @@ export default function CoachCardsPage() {
 
   async function loadCardData(type: Template, id?: string) {
     setLoading(true);
+    setLoadError(null);
     setQrDataUrl("");
     try {
       const params = new URLSearchParams({ type: type === "gift-card" ? "player" : type });
@@ -461,7 +464,10 @@ export default function CoachCardsPage() {
       const res = await fetch(`${API}/coach/cards/data?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message ?? `Server error ${res.status}`);
+      }
       const json: CardData = await res.json();
       setCardData(json);
 
@@ -474,8 +480,8 @@ export default function CoachCardsPage() {
         });
         setQrDataUrl(dataUrl);
       }
-    } catch {
-      alert("Could not load card data. Please try again.");
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load card data. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -484,6 +490,7 @@ export default function CoachCardsPage() {
   async function handleDownloadPng() {
     if (!cardRef.current) return;
     setDownloading(true);
+    setPngError(null);
     try {
       const dataUrl = await toPng(cardRef.current, { cacheBust: true, pixelRatio: 2 });
       const a = document.createElement("a");
@@ -491,7 +498,7 @@ export default function CoachCardsPage() {
       a.download = `grs-${template}-card.png`;
       a.click();
     } catch {
-      alert("PNG export failed. Use Print / Save as PDF instead.");
+      setPngError("PNG export failed. Use Print / Save as PDF instead.");
     } finally {
       setDownloading(false);
     }
@@ -501,6 +508,8 @@ export default function CoachCardsPage() {
     setTemplate(t);
     setCardData(null);
     setQrDataUrl("");
+    setLoadError(null);
+    setPngError(null);
     if (t === "team") {
       loadCardData("team");
       setStep(3);
@@ -670,6 +679,25 @@ export default function CoachCardsPage() {
                 </div>
               )}
             </div>
+
+            {loadError && (
+              <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-5">
+                <p className="text-sm font-semibold text-red-900 mb-1">Could not load card data</p>
+                <p className="text-xs text-red-700">{loadError}</p>
+                <button
+                  onClick={() => { setLoadError(null); loadCardData(template!, squadMemberId || undefined); }}
+                  className="mt-3 text-xs px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {pngError && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 text-xs text-amber-800">
+                {pngError}
+              </div>
+            )}
 
             {loading ? (
               <div className="flex justify-center py-16">
