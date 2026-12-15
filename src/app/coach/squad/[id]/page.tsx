@@ -12,6 +12,11 @@ import {
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
 import { queryAI } from "@/lib/ai-query";
+import {
+  uploadPlayerPhoto,
+  photoUploadDecision,
+  type PhotoUploadResult,
+} from "@/lib/upload-player-photo";
 import jsPDF from "jspdf";
 import type { SquadMember, TrainingSession } from "@/types";
 
@@ -289,8 +294,10 @@ export default function CoachPlayerDetailPage() {
   const [editingId,       setEditingId]       = useState<string | null>(null);
   const [editSubmitting,  setEditSubmitting]  = useState(false);
   const [editError,       setEditError]       = useState<string | null>(null);
-  const [editPhotoFile,   setEditPhotoFile]   = useState<File | null>(null);
-  const [editPhotoPreview,setEditPhotoPreview]= useState<string | null>(null);
+  const [editPhotoFile,     setEditPhotoFile]     = useState<File | null>(null);
+  const [editPhotoPreview,  setEditPhotoPreview]  = useState<string | null>(null);
+  const [uploadingEditPhoto,setUploadingEditPhoto]= useState(false);
+  const [editPhotoWarning,  setEditPhotoWarning]  = useState(false);
   const editPhotoInputRef = useRef<HTMLInputElement>(null);
   const [editForm, setEditForm] = useState({
     first_name: "", surname: "", date_of_birth: "",
@@ -370,24 +377,6 @@ export default function CoachPlayerDetailPage() {
     finally   { setLoadingAi(false); }
   };
 
-  // ── Photo upload helper ────────────────────────────────────────────────────
-  async function uploadPhoto(file: File): Promise<string | null> {
-    try {
-      const ext = file.name.split(".").pop() ?? "jpg";
-      const key = `player-photos/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      const presignRes = await fetch("/api/upload/presigned", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ key, contentType: file.type }),
-      });
-      if (!presignRes.ok) return null;
-      const { url, publicUrl } = await presignRes.json();
-      const putRes = await fetch(url, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
-      if (!putRes.ok) return null;
-      return publicUrl as string;
-    } catch { return null; }
-  }
-
   // ── Registration actions ───────────────────────────────────────────────────
   async function handleConfirm() {
     if (!registration) return;
@@ -422,6 +411,7 @@ export default function CoachPlayerDetailPage() {
   // ── Edit registration ──────────────────────────────────────────────────────
   function openEdit() {
     if (!registration) return;
+    setEditPhotoWarning(false);
     setEditingId(registration.id);
     setEditForm({
       first_name:      registration.first_name,
@@ -448,7 +438,8 @@ export default function CoachPlayerDetailPage() {
   function handleEditPhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { alert("Photo must be under 5 MB"); return; }
+    // 15 MB pre-compression limit — compressForPlayerPhoto scales to ≤1280px/2MB
+    if (file.size > 15 * 1024 * 1024) { alert("Photo is too large (max 15 MB). Please try a smaller image."); return; }
     setEditPhotoFile(file);
     const reader = new FileReader();
     reader.onload = (ev) => setEditPhotoPreview(ev.target?.result as string);
@@ -462,9 +453,11 @@ export default function CoachPlayerDetailPage() {
     try {
       let photoUrl: string | undefined;
       if (editPhotoFile) {
-        const uploaded = await uploadPhoto(editPhotoFile);
-        if (!uploaded) { setEditError("Photo upload failed. Please try again."); return; }
-        photoUrl = uploaded;
+        const result: PhotoUploadResult = await uploadPlayerPhoto(editPhotoFile, token, setUploadingEditPhoto);
+        const { photoUrl: resolved, showWarning } = photoUploadDecision(true, result);
+        photoUrl = resolved;
+        if (showWarning) setEditPhotoWarning(true);
+        // Fix D: never block the save on photo failure — always continue
       }
       const payload: Record<string, unknown> = {
         sport:           editForm.sport          || undefined,
@@ -805,6 +798,14 @@ export default function CoachPlayerDetailPage() {
               </div>
             )}
 
+            {/* Photo-upload warning (shown after edit saves without photo) */}
+            {!editingId && editPhotoWarning && (
+              <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 flex items-start justify-between gap-2">
+                <span>Registration saved. The photo could not be uploaded — tap Edit to try again.</span>
+                <button onClick={() => setEditPhotoWarning(false)} className="flex-shrink-0 font-semibold underline">Dismiss</button>
+              </div>
+            )}
+
             {/* Edit registration form */}
             {editingId && registration && (() => {
               const identityLocked = registration.match_status !== "unmatched" || registration.consent_status === "verified";
@@ -1012,12 +1013,12 @@ export default function CoachPlayerDetailPage() {
                       <button type="button" onClick={() => setEditingId(null)} className="flex-1 rounded-lg border py-2.5 text-sm font-semibold hover:bg-muted">
                         Cancel
                       </button>
-                      <button type="submit" disabled={editSubmitting}
+                      <button type="submit" disabled={editSubmitting || uploadingEditPhoto}
                         className="flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold text-white disabled:opacity-60"
                         style={{ backgroundColor: "#1a5c2a" }}
                       >
-                        {editSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
-                        {editSubmitting ? "Saving..." : "Save Changes"}
+                        {(editSubmitting || uploadingEditPhoto) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
+                        {uploadingEditPhoto ? "Uploading photo..." : editSubmitting ? "Saving..." : "Save Changes"}
                       </button>
                     </div>
                   </form>

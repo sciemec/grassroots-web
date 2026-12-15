@@ -10,6 +10,11 @@ import {
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
+import {
+  uploadPlayerPhoto,
+  photoUploadDecision,
+  type PhotoUploadResult,
+} from "@/lib/upload-player-photo";
 
 interface Registration {
   id: string;
@@ -213,6 +218,7 @@ export default function RegisteredPlayersPage() {
   const [photoPreview, setPhotoPreview]       = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto]   = useState(false);
   const [submitError, setSubmitError]         = useState<string | null>(null);
+  const [photoUploadWarning, setPhotoUploadWarning] = useState(false);
   const [actionLoading, setActionLoading]     = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
@@ -245,33 +251,12 @@ export default function RegisteredPlayersPage() {
   function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { alert("Photo must be under 5 MB"); return; }
+    // 15 MB pre-compression limit — compressForPlayerPhoto scales to ≤1280px/2MB
+    if (file.size > 15 * 1024 * 1024) { alert("Photo is too large (max 15 MB). Please try a smaller image."); return; }
     setPhotoFile(file);
     const reader = new FileReader();
     reader.onload = (ev) => setPhotoPreview(ev.target?.result as string);
     reader.readAsDataURL(file);
-  }
-
-  async function uploadPhoto(file: File): Promise<string | null> {
-    try {
-      setUploadingPhoto(true);
-      const ext = file.name.split(".").pop() ?? "jpg";
-      const key = `player-photos/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      const presignRes = await fetch("/api/upload/presigned", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ key, contentType: file.type }),
-      });
-      if (!presignRes.ok) return null;
-      const { url, publicUrl } = await presignRes.json();
-      const putRes = await fetch(url, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
-      if (!putRes.ok) return null;
-      return publicUrl as string;
-    } catch {
-      return null;
-    } finally {
-      setUploadingPhoto(false);
-    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -280,15 +265,15 @@ export default function RegisteredPlayersPage() {
     setSubmitting(true);
     setSubmitError(null);
     setDuplicateWarning(null);
+    setPhotoUploadWarning(false);
     try {
       let photoUrl: string | undefined;
       if (photoFile) {
-        const uploaded = await uploadPhoto(photoFile);
-        if (!uploaded) {
-          setSubmitError("Photo upload failed. Please try again — tap the submit button to retry. If it keeps failing, remove the photo selection first.");
-          return;
-        }
-        photoUrl = uploaded;
+        const result: PhotoUploadResult = await uploadPlayerPhoto(photoFile, token, setUploadingPhoto);
+        const { photoUrl: resolved, showWarning } = photoUploadDecision(true, result);
+        photoUrl = resolved;
+        if (showWarning) setPhotoUploadWarning(true);
+        // Fix D: never block registration on photo failure — always continue
       }
 
       const res = await api.post("/coach/registered-players", {
@@ -436,12 +421,17 @@ export default function RegisteredPlayersPage() {
             <h2 style={{ fontWeight: 800, fontSize: 20, color: "#111", margin: "0 0 6px" }}>
               {lastConfirmed.name} added to your squad
             </h2>
-            <p style={{ fontSize: 13, color: "#6b7280", margin: "0 0 28px" }}>
+            <p style={{ fontSize: 13, color: "#6b7280", margin: "0 0 16px" }}>
               Download their certificate below. When they join the platform, you&apos;ll get a notification to confirm the match.
             </p>
+            {photoUploadWarning && (
+              <p style={{ fontSize: 12, color: "#b45309", backgroundColor: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "8px 12px", margin: "0 0 16px" }}>
+                Player registered. The photo could not be uploaded — you can add it later.
+              </p>
+            )}
             <div style={{ display: "flex", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
               <button
-                onClick={() => setLastConfirmed(null)}
+                onClick={() => { setLastConfirmed(null); setPhotoUploadWarning(false); }}
                 style={{
                   display: "flex", alignItems: "center", gap: 6,
                   backgroundColor: "#1a5c2a", color: "#fff",

@@ -63,3 +63,46 @@ function toBlob(
 ): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
+
+// ─── Player-photo specific export ────────────────────────────────────────────
+// Used by upload-player-photo.ts. Returns a typed result with consistent
+// contentType + ext, or null for HEIC / empty-type / unrecognised formats.
+// Caller must apply Fix D (register without photo) when null is returned.
+
+export type CompressResult = {
+  blob:        Blob;
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  ext:         'jpg' | 'png' | 'webp';
+};
+
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+async function tryCompress(file: File, quality: number): Promise<CompressResult | null> {
+  const out = await compressImage(file, 1280, quality);
+  const t = out.type;
+  if (t === 'image/jpeg' || t === 'image/jpg') return { blob: out, contentType: 'image/jpeg', ext: 'jpg' };
+  if (t === 'image/webp')                       return { blob: out, contentType: 'image/webp', ext: 'webp' };
+  if (t === 'image/png')                        return { blob: out, contentType: 'image/png',  ext: 'png' };
+  return null; // HEIC, empty, or other unsupported type
+}
+
+/**
+ * Compress a player photo and return a typed CompressResult, or null if the
+ * image format is not supported (HEIC on Android, empty MIME type, etc.).
+ *
+ * Content-Type guarantee: the returned contentType is the actual MIME type of
+ * the blob bytes — safe to use as the presign body contentType AND the PUT
+ * Content-Type header without mismatch.
+ */
+export async function compressForPlayerPhoto(file: File): Promise<CompressResult | null> {
+  const result = await tryCompress(file, 0.82);
+  if (!result) return null;
+  if (result.blob.size <= PHOTO_MAX_BYTES) return result;
+
+  // Oversized after first pass — retry at lower quality (JPEG/WebP only)
+  if (result.contentType === 'image/jpeg' || result.contentType === 'image/webp') {
+    const second = await tryCompress(file, 0.60);
+    if (second) return second;
+  }
+  return result; // return first pass if second fails (proxy enforces 3 MB hard limit)
+}
