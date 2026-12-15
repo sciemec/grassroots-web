@@ -10,8 +10,9 @@ import {
   GraduationCap, Globe, CreditCard, Bell, Heart, Settings, Flame,
   Shuffle, Send, Shield, Move, Flag, Award, Users, Crosshair, Swords,
   Briefcase, CheckSquare, LogOut, Menu, X, BarChart2, Utensils,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Gift, Lock,
 } from 'lucide-react';
+import api from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { useSidebarStore } from '@/lib/sidebar-store';
 
@@ -67,6 +68,7 @@ const NAV_ITEMS = [
   { href: '/player/academics',         label: 'Academics',          icon: <GraduationCap size={18} /> },
   { href: '/player/business-school',   label: 'Business School',    icon: <Briefcase size={18} /> },
   { href: '/arena',                    label: 'The Arena',          icon: <Globe size={18} /> },
+  { href: '/player/gift-card',         label: 'Gift Card',          icon: <Gift size={18} /> },
   { href: '/player/pitch',             label: 'Pitch',              icon: <Flag size={18} /> },
   { href: '/player/subscription',      label: 'Subscription',       icon: <CreditCard size={18} /> },
   { href: '/player/notifications',     label: 'Notifications',      icon: <Bell size={18} /> },
@@ -78,11 +80,20 @@ export function PlayerSidebar() {
   const pathname = usePathname();
   const router   = useRouter();
   const user     = useAuthStore((s) => s.user);
+  const token    = useAuthStore((s) => s.token);
   const logout   = useAuthStore((s) => s.logout);
   const { isCollapsed, toggle } = useSidebarStore();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [gcLocked, setGcLocked] = useState(false);
 
   useEffect(() => { setIsMobileOpen(false); }, [pathname]);
+
+  useEffect(() => {
+    if (!token) return;
+    api.get('/gift-cards/unlock-status')
+      .then((r) => setGcLocked(!(r.data?.can_unlock ?? true)))
+      .catch(() => {});
+  }, [token]);
 
   const isActive = (href: string, exact = false) => {
     if (exact) return pathname === href;
@@ -157,18 +168,38 @@ export function PlayerSidebar() {
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto py-4">
           <div className={`space-y-1 ${isCollapsed ? 'px-2' : 'px-3'}`}>
-            {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setIsMobileOpen(false)}
-                title={isCollapsed ? item.label : undefined}
-                className={`flex items-center rounded-xl text-sm font-medium transition ${isCollapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5'} ${isActive(item.href, item.exact) ? 'bg-[#f0b429] text-[#1a5c2a]' : 'text-white/80 hover:bg-white/10'}`}
-              >
-                {item.icon}
-                {!isCollapsed && item.label}
-              </Link>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const isGiftCard = item.href === '/player/gift-card';
+              const showLock   = isGiftCard && gcLocked;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setIsMobileOpen(false)}
+                  title={isCollapsed ? item.label : undefined}
+                  className={`relative flex items-center rounded-xl text-sm font-medium transition ${isCollapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5'} ${isActive(item.href, item.exact) ? 'bg-[#f0b429] text-[#1a5c2a]' : 'text-white/80 hover:bg-white/10'}`}
+                >
+                  <span className="relative shrink-0">
+                    {item.icon}
+                    {showLock && (
+                      <span className="absolute -bottom-1 -right-1 bg-amber-400 rounded-full p-px">
+                        <Lock size={7} className="text-black" />
+                      </span>
+                    )}
+                  </span>
+                  {!isCollapsed && (
+                    <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                      <span className="truncate">{item.label}</span>
+                      {showLock && (
+                        <span className="text-[9px] font-bold bg-amber-400/20 text-amber-400 px-1.5 py-0.5 rounded-full shrink-0">
+                          LOCKED
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </div>
         </nav>
 

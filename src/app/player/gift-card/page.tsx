@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2, Circle, ChevronRight, Loader2, Gift,
-  Video, Target, ShieldCheck, AlertCircle, ExternalLink,
+  Video, Target, ShieldCheck, AlertCircle, ExternalLink, Flame,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -12,11 +12,17 @@ import api from "@/lib/api";
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface UnlockStatus {
-  unlocked: boolean;
+  can_unlock: boolean;
   verified: boolean;
   videos_ok: boolean;
   goal_ok: boolean;
+  arena_ok: boolean;
   videos_distinct_days: number;
+  arena_total: number;
+  arena_recent: number;
+  arena_required_total: number;
+  arena_required_recent: number;
+  arena_recent_days: number;
   draft_id: string | null;
   draft_level: number | null;
   disclaimer: string;
@@ -195,6 +201,7 @@ export default function PlayerGiftCardPage() {
                 title="Goal text"
                 sub={unlock.goal_ok ? "Written" : "Add a goal below"}
               />
+              <ArenaCheckRow unlock={unlock} />
             </div>
           </section>
         )}
@@ -325,7 +332,7 @@ export default function PlayerGiftCardPage() {
                 Save Draft
               </button>
 
-              {!unlock.unlocked && (
+              {!unlock.can_unlock && (
                 <p className="text-xs text-gray-400 text-center">
                   Save a draft now — you can submit once all 3 requirements above are met.
                 </p>
@@ -391,6 +398,54 @@ function CheckRow({ ok, icon, title, sub }: {
         <p className="text-xs text-gray-400 mt-0.5">{sub}</p>
       </div>
       {ok && <ChevronRight size={14} className="text-gray-300 shrink-0" />}
+    </div>
+  );
+}
+
+function ArenaCheckRow({ unlock }: { unlock: UnlockStatus }) {
+  const ok          = unlock.arena_ok;
+  const total       = unlock.arena_total;
+  const reqTotal    = unlock.arena_required_total;
+  const recent      = unlock.arena_recent;
+  const reqRecent   = unlock.arena_required_recent;
+  const rDays       = unlock.arena_recent_days;
+  const totalOk     = total >= reqTotal;
+  const recentOk    = recent >= reqRecent;
+
+  let sub = ok
+    ? `${total} posts, ${recent} in the last ${rDays} days`
+    : !totalOk
+      ? `${total} of ${reqTotal} total posts. Post ${reqTotal - total} more to unlock.`
+      : `Need ${reqRecent} post in the last ${rDays} days — post once to unlock.`;
+
+  return (
+    <div className="px-5 py-3.5 flex items-start gap-3">
+      <div className={`shrink-0 mt-0.5 ${ok ? "text-green-600" : "text-gray-300"}`}>
+        {ok ? <CheckCircle2 size={18} /> : <Circle size={18} />}
+      </div>
+      <div className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${ok ? "bg-green-50 text-green-600" : "bg-gray-100 text-gray-400"}`}>
+        <Flame size={16} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className={`text-sm font-bold ${ok ? "text-gray-900" : "text-gray-500"}`}>
+          Active on the Arena
+        </p>
+        <p className="text-xs text-gray-400 mt-0.5">{sub}</p>
+        {!ok && (
+          <a href="/arena" className="inline-flex items-center gap-1 mt-1.5 text-xs font-bold text-[#1a4329]">
+            Go to Arena <ChevronRight size={11} />
+          </a>
+        )}
+        {/* Progress bar for total posts */}
+        {!totalOk && (
+          <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden w-32">
+            <div
+              className="h-full bg-amber-400 rounded-full"
+              style={{ width: `${Math.min(100, (total / reqTotal) * 100)}%` }}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

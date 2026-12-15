@@ -27,6 +27,8 @@ import {
   IconCoin,
   IconSearch,
   IconSend,
+  IconGiftCard,
+  IconLockFilled,
 } from "@tabler/icons-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { useSportFeatures } from "@/hooks/useSportFeatures";
@@ -114,6 +116,88 @@ function HubCard({
   );
 }
 
+// ─── Gift Card hub card (locked / unlocked) ───────────────────────────────────
+
+function GiftCardHubCard({ unlock }: { unlock: GiftCardUnlock | null }) {
+  const locked = unlock ? !unlock.can_unlock : false; // null = loading, treat as unlocked to avoid flash
+
+  if (!locked) {
+    // Unlocked state — same style as HubCard
+    return (
+      <Link
+        href="/player/gift-card"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          background: "#151515",
+          borderRadius: 12,
+          padding: "12px 14px",
+          textDecoration: "none",
+          marginBottom: 8,
+        }}
+      >
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: "#854f0b", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <IconGiftCard size={18} color="#fac775" />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ color: "#fff", fontSize: 13, fontWeight: 500 }}>Sponsorship Gift Card</div>
+          <div style={{ color: "#777", fontSize: 10.5, marginTop: 2 }}>Ask your community for kit support</div>
+        </div>
+        <IconChevronRight size={16} color="#555" />
+      </Link>
+    );
+  }
+
+  // Locked state — show progress, link to Arena
+  const total    = unlock!.arena_total;
+  const need     = unlock!.arena_required_total;
+  const recent   = unlock!.arena_recent;
+  const rNeed    = unlock!.arena_required_recent;
+  const rDays    = unlock!.arena_recent_days;
+  const totalOk  = total >= need;
+  const recentOk = recent >= rNeed;
+
+  let progressMsg = "";
+  if (!totalOk) {
+    const left = need - total;
+    progressMsg = `${total} of ${need} Arena posts. Post ${left} more to unlock.`;
+  } else if (!recentOk) {
+    progressMsg = `No recent Arena post in the last ${rDays} days. Post once to unlock.`;
+  }
+
+  return (
+    <Link
+      href="/arena"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        background: "#151515",
+        borderRadius: 12,
+        padding: "12px 14px",
+        textDecoration: "none",
+        marginBottom: 8,
+        opacity: 0.75,
+      }}
+    >
+      <div style={{ position: "relative", width: 36, height: 36, flexShrink: 0 }}>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: "#2a2a2a", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <IconGiftCard size={18} color="#555" />
+        </div>
+        <div style={{ position: "absolute", bottom: -3, right: -3, background: "#f59e0b", borderRadius: 6, padding: "1px 3px" }}>
+          <IconLockFilled size={9} color="#000" />
+        </div>
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ color: "#aaa", fontSize: 13, fontWeight: 500 }}>Sponsorship Gift Card</div>
+        <div style={{ color: "#f59e0b", fontSize: 10.5, marginTop: 2 }}>{progressMsg || "Post on the Arena to unlock"}</div>
+      </div>
+      <IconChevronRight size={16} color="#555" />
+    </Link>
+  );
+}
+
 // ─── Drill group card (6 skills in one card) ──────────────────────────────────
 
 const DRILLS = [
@@ -182,21 +266,37 @@ function DrillGroupCard() {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+interface GiftCardUnlock {
+  arena_ok: boolean;
+  arena_total: number;
+  arena_recent: number;
+  arena_required_total: number;
+  arena_required_recent: number;
+  arena_recent_days: number;
+  verified: boolean;
+  videos_ok: boolean;
+  can_unlock: boolean;
+}
+
 export default function PlayerHubPage() {
+  const user  = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
   const { hasFeature, sport: playerSport } = useSportFeatures();
   const { campaign } = useSeasonal();
   const [profilePct, setProfilePct] = useState<number | null>(null);
+  const [gcUnlock, setGcUnlock] = useState<GiftCardUnlock | null>(null);
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [showProfileBanner, setShowProfileBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
   const [showPhotoBanner, setShowPhotoBanner] = useState(false);
 
   useEffect(() => {
+    // Server flag takes priority — if the backend confirms completion, never show the banner.
+    if (user?.player_onboarding_completed) return;
     const done = localStorage.getItem("grs_onboarding_done");
     const dismissed = localStorage.getItem("grs_onboarding_dismissed");
     if (!done && !dismissed) setShowOnboardingBanner(true);
-  }, []);
+  }, [user?.player_onboarding_completed]);
 
   useEffect(() => {
     if (!token) return;
@@ -240,6 +340,13 @@ export default function PlayerHubPage() {
           })
         );
       })
+      .catch(() => {});
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    api.get("/gift-cards/unlock-status")
+      .then((r) => setGcUnlock(r.data))
       .catch(() => {});
   }, [token]);
 
@@ -690,6 +797,7 @@ export default function PlayerHubPage() {
           title="Submit Your Case"
           subtitle="Apply for sponsorship — kit, travel or trials"
         />
+        <GiftCardHubCard unlock={gcUnlock} />
         <HubCard
           href="/player/financial-literacy"
           icon={IconBook}
