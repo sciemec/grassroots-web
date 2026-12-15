@@ -18,7 +18,7 @@
  *   200:  {} (any 2xx accepted)
  */
 
-const SYNC_FLAG = process.env.NEXT_PUBLIC_ONBOARDING_SYNC_ENABLED === "true";
+const SYNC_FLAG = process.env.NEXT_PUBLIC_ONBOARDING_SYNC_ENABLED !== "false";
 const API = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 export const LS_KEY = "grs_onboarding_v1";
 const IS_DEV = process.env.NODE_ENV === "development";

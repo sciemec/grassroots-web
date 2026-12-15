@@ -21,7 +21,8 @@ export interface AuthUser {
   is_pro?: boolean;
   subscription?: string; // 'free' | 'basic' | 'pro' | 'elite'
   passport_token?: string;
-  coach_onboarding_completed?: boolean;
+  coach_onboarding_completed?: boolean | null;
+  player_onboarding_completed?: boolean | null;
 }
 
 export function roleHomePath(role: UserRole): string {

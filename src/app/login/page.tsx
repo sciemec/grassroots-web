@@ -92,6 +92,12 @@ function LoginForm() {
         !localStorage.getItem('grs_onboarding_seen')
       ) {
         router.push('/onboarding?role=coach');
+      } else if (
+        user.role === 'player' &&
+        user.player_onboarding_completed === false &&
+        !localStorage.getItem('grs_onboarding_seen')
+      ) {
+        router.push('/onboarding');
       } else {
         router.push(roleHomePath(user.role));
       }
