@@ -15,19 +15,13 @@ const WEB = process.env.NEXT_PUBLIC_SITE_URL ?? "https://grassrootssports.live";
 
 type Template = "player" | "team" | "gift-card";
 
-interface KitItem {
+interface KitLevel {
   id: string;
   name: string;
-  category: string;
-  sizes: string[] | null;
+  audience: string;
   price_usd: number;
-}
-
-interface RewardTier {
-  id: string;
-  name: string;
-  min_amount_cents: number;
-  rewards: string[];
+  items: string;
+  sort: number;
 }
 
 interface CardData {
@@ -54,8 +48,7 @@ interface CardData {
     public_code: string;
     view_url: string;
   } | null;
-  catalogue: KitItem[];
-  tiers: RewardTier[];
+  kit_levels: KitLevel[];
 }
 
 interface SquadItem {
@@ -64,21 +57,6 @@ interface SquadItem {
   position: string;
   photo_url: string | null;
 }
-
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const TIER_COLOUR: Record<string, string> = {
-  Bronze:   "#cd7f32",
-  Silver:   "#a8a9ad",
-  Gold:     "#c8962a",
-  Platinum: "#1a5c2a",
-  Diamond:  "#4b6cb7",
-};
-
-/** Categories to show on a player card (individual items). */
-const PLAYER_CATS = new Set(["footwear", "clothing", "equipment", "protection"]);
-/** Categories to show on a team card. */
-const TEAM_CATS   = new Set(["team", "clothing", "transport", "fees"]);
 
 // ── QR block ─────────────────────────────────────────────────────────────────
 
@@ -107,8 +85,9 @@ const PlayerCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: strin
   ({ data, qrDataUrl }, ref) => {
     const p        = data.player!;
     const verified = data.coach.is_verified && !!data.coach.directory_approved_at;
-    const items    = data.catalogue.filter((i) => PLAYER_CATS.has(i.category));
-    const tiers    = data.tiers.slice(0, 3); // Bronze, Silver, Gold on printed card
+    const levels   = data.kit_levels
+      .filter((l) => l.audience === "player")
+      .sort((a, b) => a.sort - b.sort);
 
     return (
       <div ref={ref} style={{
@@ -128,9 +107,9 @@ const PlayerCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: strin
               </h2>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                 <span style={{ color: "rgba(255,255,255,0.75)", fontSize: 12 }}>{p.position}</span>
-                {p.age_group  && <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 12 }}>· {p.age_group}</span>}
-                {p.province   && <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 12 }}>· {p.province}</span>}
-                {p.boot_size  && <span style={{ color: "#c8962a", fontSize: 12, fontWeight: 600 }}>· Boot {p.boot_size}</span>}
+                {p.age_group && <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 12 }}>· {p.age_group}</span>}
+                {p.province  && <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 12 }}>· {p.province}</span>}
+                {p.boot_size && <span style={{ color: "#c8962a", fontSize: 12, fontWeight: 600 }}>· Boot {p.boot_size}</span>}
               </div>
             </div>
             {p.photo_url ? (
@@ -155,49 +134,31 @@ const PlayerCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: strin
 
         {/* Body */}
         <div style={{ padding: "16px 24px 20px" }}>
-          {/* Kit items */}
+          {/* Kit levels */}
           <div style={{ backgroundColor: "#ffffff", borderRadius: 12, padding: "12px 16px", marginBottom: 14 }}>
-            <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 8px" }}>
-              Kit needs
+            <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 10px" }}>
+              Sponsorship levels
             </p>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
-              {items.slice(0, 8).map((item) => (
-                <div key={item.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#374151", alignItems: "center" }}>
-                  <span>
-                    <span style={{ color: "#c8962a", fontSize: 10, fontWeight: 700 }}>✓ </span>
-                    {item.name}
-                  </span>
-                  <span style={{ color: "#1a5c2a", fontWeight: 600, whiteSpace: "nowrap", marginLeft: 4 }}>
-                    ${item.price_usd}
-                  </span>
+            {levels.map((level, i) => (
+              <div key={level.id} style={{
+                display: "flex", alignItems: "flex-start", gap: 10,
+                paddingBottom: i < levels.length - 1 ? 8 : 0,
+                marginBottom: i < levels.length - 1 ? 8 : 0,
+                borderBottom: i < levels.length - 1 ? "1px solid #f3f4f6" : "none",
+              }}>
+                <div style={{ flex: 1 }}>
+                  <p style={{ fontSize: 12, fontWeight: 700, color: "#1a5c2a", margin: 0 }}>{level.name}</p>
+                  <p style={{ fontSize: 10, color: "#6b7280", margin: "2px 0 0", lineHeight: 1.4 }}>{level.items}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Reward tiers */}
-          <div style={{ marginBottom: 14 }}>
-            <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 8px" }}>
-              Sponsor recognition
-            </p>
-            <div style={{ display: "flex", gap: 8 }}>
-              {tiers.map((tier) => (
-                <div key={tier.id} style={{
-                  flex: 1, backgroundColor: "#ffffff", borderRadius: 10, padding: "10px 10px 8px",
-                  borderTop: `3px solid ${TIER_COLOUR[tier.name] ?? "#1a5c2a"}`,
+                <span style={{
+                  backgroundColor: "#1a5c2a", color: "#ffffff",
+                  fontSize: 13, fontWeight: 800, borderRadius: 6,
+                  padding: "2px 8px", whiteSpace: "nowrap", flexShrink: 0,
                 }}>
-                  <p style={{ fontSize: 11, fontWeight: 800, color: TIER_COLOUR[tier.name] ?? "#1a5c2a", margin: "0 0 2px" }}>
-                    {tier.name}
-                  </p>
-                  <p style={{ fontSize: 10, color: "#6b7280", margin: "0 0 6px" }}>
-                    From ${(tier.min_amount_cents / 100).toFixed(0)}
-                  </p>
-                  {tier.rewards.slice(0, 2).map((r, i) => (
-                    <p key={i} style={{ fontSize: 10, color: "#374151", margin: "0 0 2px", lineHeight: 1.3 }}>· {r}</p>
-                  ))}
-                </div>
-              ))}
-            </div>
+                  ${level.price_usd}
+                </span>
+              </div>
+            ))}
           </div>
 
           {/* Footer */}
@@ -227,8 +188,9 @@ PlayerCard.displayName = "PlayerCard";
 const TeamCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: string }>(
   ({ data, qrDataUrl }, ref) => {
     const verified = data.coach.is_verified && !!data.coach.directory_approved_at;
-    const items    = data.catalogue.filter((i) => TEAM_CATS.has(i.category));
-    const tiers    = data.tiers.slice(0, 3);
+    const levels   = data.kit_levels
+      .filter((l) => l.audience === "team")
+      .sort((a, b) => a.sort - b.sort);
 
     return (
       <div ref={ref} style={{
@@ -251,46 +213,29 @@ const TeamCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: string 
 
         <div style={{ padding: "16px 24px 20px" }}>
           <div style={{ backgroundColor: "#ffffff", borderRadius: 12, padding: "12px 16px", marginBottom: 14 }}>
-            <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 8px" }}>
-              What we need
+            <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 10px" }}>
+              Sponsorship packages
             </p>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
-              {items.slice(0, 8).map((item) => (
-                <div key={item.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#374151", alignItems: "center" }}>
-                  <span>
-                    <span style={{ color: "#c8962a", fontSize: 10, fontWeight: 700 }}>✓ </span>
-                    {item.name}
-                  </span>
-                  <span style={{ color: "#1a5c2a", fontWeight: 600, whiteSpace: "nowrap", marginLeft: 4 }}>
-                    ${item.price_usd}
-                  </span>
+            {levels.map((level, i) => (
+              <div key={level.id} style={{
+                display: "flex", alignItems: "flex-start", gap: 10,
+                paddingBottom: i < levels.length - 1 ? 8 : 0,
+                marginBottom: i < levels.length - 1 ? 8 : 0,
+                borderBottom: i < levels.length - 1 ? "1px solid #f3f4f6" : "none",
+              }}>
+                <div style={{ flex: 1 }}>
+                  <p style={{ fontSize: 12, fontWeight: 700, color: "#1a5c2a", margin: 0 }}>{level.name}</p>
+                  <p style={{ fontSize: 10, color: "#6b7280", margin: "2px 0 0", lineHeight: 1.4 }}>{level.items}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 14 }}>
-            <p style={{ fontSize: 10, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 8px" }}>
-              Sponsor recognition
-            </p>
-            <div style={{ display: "flex", gap: 8 }}>
-              {tiers.map((tier) => (
-                <div key={tier.id} style={{
-                  flex: 1, backgroundColor: "#ffffff", borderRadius: 10, padding: "10px 10px 8px",
-                  borderTop: `3px solid ${TIER_COLOUR[tier.name] ?? "#1a5c2a"}`,
+                <span style={{
+                  backgroundColor: "#1a5c2a", color: "#ffffff",
+                  fontSize: 12, fontWeight: 800, borderRadius: 6,
+                  padding: "2px 7px", whiteSpace: "nowrap", flexShrink: 0,
                 }}>
-                  <p style={{ fontSize: 11, fontWeight: 800, color: TIER_COLOUR[tier.name] ?? "#1a5c2a", margin: "0 0 2px" }}>
-                    {tier.name}
-                  </p>
-                  <p style={{ fontSize: 10, color: "#6b7280", margin: "0 0 6px" }}>
-                    From ${(tier.min_amount_cents / 100).toFixed(0)}
-                  </p>
-                  {tier.rewards.slice(0, 2).map((r, i) => (
-                    <p key={i} style={{ fontSize: 10, color: "#374151", margin: "0 0 2px", lineHeight: 1.3 }}>· {r}</p>
-                  ))}
-                </div>
-              ))}
-            </div>
+                  ${level.price_usd.toLocaleString()}
+                </span>
+              </div>
+            ))}
           </div>
 
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
@@ -318,10 +263,13 @@ TeamCard.displayName = "TeamCard";
 
 const GiftCardFourUp = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: string }>(
   ({ data, qrDataUrl }, ref) => {
-    const verified   = data.coach.is_verified && !!data.coach.directory_approved_at;
-    const firstName  = data.player?.first_name ?? "our player";
-    // Top 4 tiers for the 4 card slots; fill blank if fewer than 4
-    const tiers = data.tiers.slice(0, 4);
+    const verified  = data.coach.is_verified && !!data.coach.directory_approved_at;
+    const firstName = data.player?.first_name ?? "our player";
+    // 3 player kit levels + blank 4th "any amount" card
+    const levels = data.kit_levels
+      .filter((l) => l.audience === "player")
+      .sort((a, b) => a.sort - b.sort)
+      .slice(0, 3);
 
     return (
       <div ref={ref} style={{
@@ -333,23 +281,23 @@ const GiftCardFourUp = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: s
           Sponsorship Gift Cards · Cut along dotted lines · grassrootssports.live
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          {tiers.map((tier) => (
-            <div key={tier.id} style={{
+          {levels.map((level) => (
+            <div key={level.id} style={{
               backgroundColor: "#1a5c2a", borderRadius: 12, overflow: "hidden",
               height: 170, display: "flex", flexDirection: "column",
             }}>
-              <div style={{ height: 3, backgroundColor: TIER_COLOUR[tier.name] ?? "#c8962a" }} />
+              <div style={{ height: 3, backgroundColor: "#c8962a" }} />
               <div style={{ padding: "10px 12px", flex: 1, display: "flex", flexDirection: "column" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <div>
                     <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 8, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>
                       GrassRoots Sports
                     </p>
-                    <p style={{ color: TIER_COLOUR[tier.name] ?? "#c8962a", fontSize: 16, fontWeight: 900, margin: "2px 0 0" }}>
-                      {tier.name.toUpperCase()}
+                    <p style={{ color: "#c8962a", fontSize: 15, fontWeight: 900, margin: "2px 0 0" }}>
+                      {level.name.toUpperCase()}
                     </p>
-                    <p style={{ color: "#ffffff", fontSize: 20, fontWeight: 900, margin: "2px 0 0" }}>
-                      From ${(tier.min_amount_cents / 100).toFixed(0)}
+                    <p style={{ color: "#ffffff", fontSize: 22, fontWeight: 900, margin: "2px 0 0" }}>
+                      ${level.price_usd}
                     </p>
                   </div>
                   <div style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, padding: 4, flexShrink: 0 }}>
@@ -365,30 +313,26 @@ const GiftCardFourUp = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: s
                   </div>
                 </div>
                 <div style={{ marginTop: "auto" }}>
-                  {tier.rewards.slice(0, 2).map((r, i) => (
-                    <p key={i} style={{ fontSize: 9, color: "rgba(255,255,255,0.65)", margin: "0 0 2px", lineHeight: 1.3 }}>
-                      · {r}
-                    </p>
-                  ))}
-                  <p style={{ fontSize: 8, color: "rgba(255,255,255,0.3)", margin: "4px 0 0" }}>
+                  <p style={{ fontSize: 9, color: "rgba(255,255,255,0.65)", margin: "0 0 4px", lineHeight: 1.4 }}>
+                    {level.items.length > 70 ? level.items.slice(0, 68) + "…" : level.items}
+                  </p>
+                  <p style={{ fontSize: 8, color: "rgba(255,255,255,0.3)", margin: 0 }}>
                     For {firstName}
                   </p>
                 </div>
               </div>
             </div>
           ))}
-          {/* Fill empty 4th slot if fewer than 4 tiers */}
-          {tiers.length < 4 && (
-            <div style={{
-              backgroundColor: "#f4f2ee", border: "2px dashed rgba(26,92,42,0.3)", borderRadius: 12,
-              height: 170, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6,
-            }}>
-              <span style={{ fontSize: 24 }}>🏆</span>
-              <p style={{ fontSize: 13, fontWeight: 900, color: "#1a5c2a", margin: 0 }}>Support {firstName}</p>
-              <p style={{ fontSize: 11, color: "#6b7280", margin: 0, textAlign: "center", padding: "0 20px" }}>Any amount helps</p>
-              <p style={{ fontSize: 9, color: "#9ca3af", margin: 0 }}>grassrootssports.live</p>
-            </div>
-          )}
+          {/* 4th slot — "any amount" blank card */}
+          <div style={{
+            backgroundColor: "#f4f2ee", border: "2px dashed rgba(26,92,42,0.3)", borderRadius: 12,
+            height: 170, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6,
+          }}>
+            <span style={{ fontSize: 24 }}>🏆</span>
+            <p style={{ fontSize: 13, fontWeight: 900, color: "#1a5c2a", margin: 0 }}>Support {firstName}</p>
+            <p style={{ fontSize: 11, color: "#6b7280", margin: 0, textAlign: "center", padding: "0 20px" }}>Any amount helps</p>
+            <p style={{ fontSize: 9, color: "#9ca3af", margin: 0 }}>grassrootssports.live</p>
+          </div>
         </div>
       </div>
     );
@@ -559,19 +503,19 @@ export default function CoachCardsPage() {
                 key: "player" as Template,
                 emoji: "⚽",
                 label: "Help a Player",
-                desc: "Personal card: first name, photo, position, kit needs, sponsor tiers, QR.",
+                desc: "Personal card: first name, photo, position, kit levels, QR.",
               },
               {
                 key: "team" as Template,
                 emoji: "🏆",
                 label: "Help Kit a Team",
-                desc: "Team flyer: what the squad needs and how to become a sponsor.",
+                desc: "Team flyer: all sponsorship packages and how to become a sponsor.",
               },
               {
                 key: "gift-card" as Template,
                 emoji: "🎁",
                 label: "4-up Gift Cards",
-                desc: "Four sponsor gift cards per A4 sheet — cut and hand out.",
+                desc: "Three kit-level gift cards + blank on one A4 sheet — cut and hand out.",
               },
             ].map((t) => (
               <button
