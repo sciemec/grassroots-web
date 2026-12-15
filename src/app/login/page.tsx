@@ -86,7 +86,15 @@ function LoginForm() {
       if (!token || !user) throw new Error('Unexpected response from server.');
 
       loginStore({ ...user, token, is_pro: !!user.subscription && user.subscription !== "free" });
-      router.push(roleHomePath(user.role));
+      if (
+        user.role === 'coach' &&
+        !user.coach_onboarding_completed &&
+        !localStorage.getItem('grs_onboarding_seen')
+      ) {
+        router.push('/onboarding?role=coach');
+      } else {
+        router.push(roleHomePath(user.role));
+      }
     } catch (err: unknown) {
       const e = err as { code?: string; response?: { status?: number; data?: unknown } };
       if (!e.response) {

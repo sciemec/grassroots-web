@@ -465,6 +465,13 @@ export default function OnboardingPage() {
       ? "coach"
       : user?.role === "coach" ? "coach" : "player";
 
+  // Mark as seen so the login redirect doesn't fire again after visiting this page.
+  useEffect(() => {
+    if (role === "coach" && typeof window !== "undefined") {
+      localStorage.setItem("grs_onboarding_seen", "1");
+    }
+  }, [role]);
+
   const [step, setStep] = useState(1);
 
   // ── Player state ──
@@ -716,7 +723,9 @@ export default function OnboardingPage() {
         if (cIntents.length)     coachPayload.needs               = cIntents;
         const story = c3.storyDraft || c3.teamStory;
         if (story)               coachPayload.story               = story;
+        coachPayload.completed = true;
         api.patch("/coaches/me/onboarding", coachPayload).catch(() => {});
+        useAuthStore.getState().updateUser({ coach_onboarding_completed: true });
       }
     }
 

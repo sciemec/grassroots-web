@@ -172,7 +172,11 @@ export default function RegisterCoachPage() {
       }
 
       trackEvent('CompleteRegistration');
-      router.push("/login?registered=1");
+      if (data.token) {
+        router.push("/onboarding?role=coach");
+      } else {
+        router.push("/login?registered=1");
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong.";
       setError(msg);

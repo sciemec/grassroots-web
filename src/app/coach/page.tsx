@@ -115,14 +115,33 @@ export default function CoachHubPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
+  const [onboardingProgress, setOnboardingProgress] = useState(0);
   const [vouchPending,   setVouchPending]   = useState(0);
   const [missingConsents, setMissingConsents] = useState(0);
 
   useEffect(() => {
+    if (user?.coach_onboarding_completed) return;
     const done = localStorage.getItem("grs_onboarding_done");
     const dismissed = localStorage.getItem("grs_onboarding_dismissed");
     if (!done && !dismissed) setShowOnboardingBanner(true);
-  }, []);
+    // Count completed steps from saved onboarding data
+    try {
+      const raw = localStorage.getItem("grs_onboarding_v1");
+      if (raw) {
+        const saved = JSON.parse(raw) as Record<string, unknown>;
+        if (saved.role === "coach") {
+          let steps = 0;
+          const cIntents = saved.cIntents as unknown[] | undefined;
+          const c2 = saved.c2 as Record<string, unknown> | undefined;
+          const c3 = saved.c3 as Record<string, unknown> | undefined;
+          if (cIntents?.length) steps++;
+          if (c2?.teamName || c2?.province) steps++;
+          if (c3?.teamStory || c3?.whatWouldChange) steps++;
+          setOnboardingProgress(steps);
+        }
+      }
+    } catch {}
+  }, [user?.coach_onboarding_completed]);
 
   // Write coach profile snapshot so THUTO can give personalised advice
   useEffect(() => {
@@ -227,7 +246,7 @@ export default function CoachHubPage() {
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: "#1a5c2a", fontSize: 13, fontWeight: 700 }}>
-                Set up your team in 3 steps
+                Finish setting up your team ({onboardingProgress} of 3)
               </div>
               <div style={{ color: "#2f5a35", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
                 Tell us what your team needs so we can connect you with players, teams and sponsors.
