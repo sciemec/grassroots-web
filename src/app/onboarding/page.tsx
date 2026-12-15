@@ -82,13 +82,12 @@ const CURRENT_TEAM_OPTS = [
   "Church/community team",
   "No team yet",
 ];
-const FREE_WHEN_OPTS = [
-  "Saturdays",
-  "Sundays",
-  "Weekday evenings",
-  "Weekends",
-  "Any time",
+const ZW_PROVINCES = [
+  "Bulawayo", "Harare", "Manicaland", "Mashonaland Central",
+  "Mashonaland East", "Mashonaland West", "Masvingo",
+  "Matabeleland North", "Matabeleland South", "Midlands",
 ];
+const SQUAD_GENDERS = ["Boys", "Girls", "Mixed"];
 
 // ── Primitive UI components ────────────────────────────────────────────────────
 
@@ -477,16 +476,17 @@ export default function OnboardingPage() {
   // ── Coach state ──
   const [cIntents, setCIntents] = useState<CoachIntent[]>([]);
   const [c2, setC2] = useState({
-    positionsNeeded: [] as string[],
+    teamName: "",
+    province: "",
+    district: "",
+    area: "",
     ageGroups: [] as string[],
-    playLocation: "",
-    freeWhen: "",
+    squadGender: "",
   });
   const [c3, setC3] = useState({
-    teamName: "",
-    playerCount: "",
-    whoIsTeam: "",
-    teamGoal: "",
+    teamStory: "",
+    whatWouldChange: "",
+    shareOnFacebook: false,
     storyDraft: "",
   });
 
@@ -506,6 +506,17 @@ export default function OnboardingPage() {
       if (!raw) return;
       const saved = JSON.parse(raw) as SavedOnboarding;
       if (!saved.userId || saved.userId !== user.id) {
+        localStorage.removeItem(LS_KEY);
+        return;
+      }
+      // Discard data saved with the pre-Dec-14 coach onboarding shape
+      // (old c2 had positionsNeeded; old c3 had teamName)
+      const c2any = saved.c2 as Record<string, unknown> | undefined;
+      const c3any = saved.c3 as Record<string, unknown> | undefined;
+      if (
+        (c2any && "positionsNeeded" in c2any) ||
+        (c3any && "teamName" in c3any)
+      ) {
         localStorage.removeItem(LS_KEY);
       }
     } catch {
@@ -540,9 +551,9 @@ export default function OnboardingPage() {
       pIntents.length === 0 && cIntents.length === 0 &&
       !p2.position && !p2.currentTeam && !p2.travelArea && !p2.trials &&
       !p3.whoAreYou && !p3.goodAt && !p3.goal &&
-      c2.positionsNeeded.length === 0 && c2.ageGroups.length === 0 &&
-      !c2.playLocation && !c2.freeWhen &&
-      !c3.teamName && !c3.playerCount && !c3.whoIsTeam && !c3.teamGoal;
+      c2.ageGroups.length === 0 && !c2.teamName && !c2.province &&
+      !c2.district && !c2.area && !c2.squadGender &&
+      !c3.teamStory && !c3.whatWouldChange;
 
     if (isDefaultState) return;
 
@@ -614,7 +625,7 @@ export default function OnboardingPage() {
       const prompt =
         role === "player"
           ? `Write a 3–4 sentence football player profile story. The player says:\nWho I am: "${p3.whoAreYou || "(not filled)"}"\nWhat I'm good at: "${p3.goodAt || "(not filled)"}"\nMy goal: "${p3.goal || "(not filled)"}"\nWrite in first person, authentic and specific to what they said. No clichés.`
-          : `Write a 3–4 sentence team story for a football academy. The coach says:\nTeam name: "${c3.teamName || "(not filled)"}"\nWho is the team: "${c3.whoIsTeam || "(not filled)"}"\nTeam goal: "${c3.teamGoal || "(not filled)"}"\nWrite in first person plural (We are…), warm and professional. No clichés.`;
+          : `Write a 3–4 sentence team story for a grassroots football team. The coach says:\nTeam name: "${c2.teamName || "(not filled)"}"\nAbout the team: "${c3.teamStory || "(not filled)"}"\nWhat would change with help: "${c3.whatWouldChange || "(not filled)"}"\nWrite in first person plural (We are…), warm and professional. No clichés.`;
 
       const res = await fetch("/api/ai-coach", {
         method: "POST",
@@ -677,12 +688,26 @@ export default function OnboardingPage() {
         if (p2.travelArea) profilePayload.area_label       = p2.travelArea;
         if (p3.storyDraft) profilePayload.ai_narrative     = p3.storyDraft;
       } else {
-        if (c3.teamName)     profilePayload.team_name = c3.teamName;
-        if (c2.playLocation) profilePayload.area_label = c2.playLocation;
-        if (c3.storyDraft)   profilePayload.bio        = c3.storyDraft;
+        if (c3.storyDraft) profilePayload.bio = c3.storyDraft;
       }
       if (Object.keys(profilePayload).length) {
         api.patch("/profile", profilePayload).catch(() => {});
+      }
+      // Coach team basics — save to coach_profiles + optionally queue social post
+      if (role === "coach") {
+        const coachPayload: Record<string, unknown> = {
+          share_on_facebook: c3.shareOnFacebook,
+        };
+        if (c2.teamName)         coachPayload.org_name           = c2.teamName;
+        if (c2.province)         coachPayload.province            = c2.province;
+        if (c2.district)         coachPayload.district            = c2.district;
+        if (c2.area)             coachPayload.area                = c2.area;
+        if (c2.ageGroups.length) coachPayload.age_groups_coached  = c2.ageGroups;
+        if (c2.squadGender)      coachPayload.squad_gender        = c2.squadGender;
+        if (cIntents.length)     coachPayload.needs               = cIntents;
+        const story = c3.storyDraft || c3.teamStory;
+        if (story)               coachPayload.story               = story;
+        api.patch("/coaches/me/onboarding", coachPayload).catch(() => {});
       }
     }
 
@@ -741,12 +766,12 @@ export default function OnboardingPage() {
 
   const cSummary = (): string => {
     const labels: Record<CoachIntent, string> = {
-      players: "players",
-      kit: "kit",
-      friendlies: "friendlies",
-      video: "video analysis",
-      courses: "coaching courses",
-      sponsors: "sponsors",
+      players:    "players for your squad",
+      kit:        "kit or equipment",
+      friendlies: "fixtures and matches",
+      video:      "coaching help",
+      courses:    "visibility for your team",
+      sponsors:   "funding",
     };
     const picked = cIntents.map((i) => labels[i]);
     if (!picked.length) return "Here\u2019s what to do next.";
@@ -758,25 +783,7 @@ export default function OnboardingPage() {
   const pPositionHint = () =>
     p2.position ? `a ${p2.position.toLowerCase()}` : "a player in your position";
 
-  const cBrowseSubtitle = () => {
-    const parts: string[] = [];
-    if (c2.positionsNeeded.length)
-      parts.push(
-        c2.positionsNeeded.slice(0, 2).join(" and ") + "s"
-      );
-    if (c2.ageGroups.length) parts.push(c2.ageGroups[0]);
-    return parts.join(", ") || "Browse by position and age";
-  };
-
   // ── Coach chip toggles ────────────────────────────────────────────────────────
-
-  const toggleCPos = (pos: string) =>
-    setC2((d) => ({
-      ...d,
-      positionsNeeded: d.positionsNeeded.includes(pos)
-        ? d.positionsNeeded.filter((x) => x !== pos)
-        : [...d.positionsNeeded, pos],
-    }));
 
   const toggleCAg = (ag: string) =>
     setC2((d) => ({
@@ -849,7 +856,31 @@ export default function OnboardingPage() {
       );
     }
 
-    // Coach step 4
+    // Coach step 4 — intent-aware next steps
+    const coachNextSteps: {
+      icon: React.ElementType; title: string; subtitle: string; href: string;
+    }[] = [];
+    if (cIntents.includes("players")) {
+      coachNextSteps.push({ icon: UserPlus, title: "Player Registry",  subtitle: "Register and manage your squad",             href: "/coach/registered-players" });
+      coachNextSteps.push({ icon: Search,   title: "Browse Talent",    subtitle: "Find players by position and age",           href: "/players" });
+    }
+    if (cIntents.includes("kit") || cIntents.includes("sponsors")) {
+      coachNextSteps.push({ icon: Heart,  title: "Create Team Case", subtitle: "Get kit or funding through GRS sponsorships", href: "/coach/sponsorships" });
+      coachNextSteps.push({ icon: Shield, title: "Ask for Help",     subtitle: "Browse support options for your team",        href: "/coach/cards" });
+    }
+    if (cIntents.includes("friendlies")) {
+      coachNextSteps.push({ icon: Target, title: "Fixtures", subtitle: "Find fixtures and friendly opponents", href: "/coach/matches" });
+    }
+    if (cIntents.includes("video")) {
+      coachNextSteps.push({ icon: Play, title: "Training Plans", subtitle: "AI-powered drills and session plans from THUTO", href: "/coach/training-plans" });
+    }
+    if (cIntents.includes("courses")) {
+      coachNextSteps.push({ icon: TrendingUp, title: "My Coach Profile", subtitle: "List your team on the coach directory", href: "/coach/marketplace-profile" });
+    }
+    if (!coachNextSteps.length) {
+      coachNextSteps.push({ icon: UserPlus, title: "Register your squad", subtitle: "Free, dated record of every player", href: "/coach/registered-players" });
+    }
+
     return (
       <div className="min-h-screen" style={{ background: "#f4f2ee" }}>
         <div className="bg-[#1a5c2a] px-5 pt-10 pb-10 text-center">
@@ -870,26 +901,16 @@ export default function OnboardingPage() {
         <div className="px-5 pb-10 space-y-3">
           <SectionLabel>YOUR NEXT STEPS</SectionLabel>
 
-          <NextStepCard
-            icon={UserPlus}
-            title="Register your squad"
-            subtitle="Free, dated record of every player"
-            href="/coach/squad"
-          />
-          <NextStepCard
-            icon={Search}
-            title="Browse players near you"
-            subtitle={cBrowseSubtitle()}
-            href="/players"
-          />
-          <NextStepCard
-            icon={Play}
-            title="Upload a match video"
-            subtitle="Get an AI report on your team"
-            href="/coach/match-eye"
-          />
+          {coachNextSteps.map((s) => (
+            <NextStepCard
+              key={s.href}
+              icon={s.icon}
+              title={s.title}
+              subtitle={s.subtitle}
+              href={s.href}
+            />
+          ))}
 
-          {/* WhatsApp note — only if friendlies was selected */}
           {cIntents.includes("friendlies") && (
             <WaNote>
               We&apos;ll let you know when a team nearby wants a friendly.
@@ -1008,21 +1029,20 @@ export default function OnboardingPage() {
         {role === "coach" && step === 2 && (
           <>
             <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
-              Tell us a bit more
+              Team basics
             </h1>
             <p className="text-sm" style={{ color: "rgba(255,255,255,0.75)" }}>
-              Only questions for what you picked.
+              Help us match your team with players, opponents and sponsors.
             </p>
           </>
         )}
         {role === "coach" && step === 3 && (
           <>
             <h1 className="text-[26px] font-black text-white mb-2 leading-tight">
-              About your team
+              Team story
             </h1>
             <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.75)" }}>
-              THUTO turns this into your team&apos;s story. Players, other
-              coaches and sponsors see it.
+              THUTO turns this into your team&apos;s story. Players, scouts and sponsors see it.
             </p>
           </>
         )}
@@ -1392,15 +1412,15 @@ export default function OnboardingPage() {
           <div className="space-y-2.5 pt-4">
             <OptionCard
               icon={UserPlus}
-              title="Players for my team"
-              subtitle="Find players by position and age"
+              title="Players for my squad"
+              subtitle="Find players for your team through the registry"
               selected={cIntents.includes("players")}
               onClick={() => toggleCIntent("players")}
               maxed={cMaxed}
             />
             <OptionCard
               icon={Shirt}
-              title="Kit for my team"
+              title="Kit or equipment"
               subtitle="Start a team sponsorship case"
               selected={cIntents.includes("kit")}
               onClick={() => toggleCIntent("kit")}
@@ -1408,32 +1428,32 @@ export default function OnboardingPage() {
             />
             <OptionCard
               icon={Target}
-              title="Matches and friendlies"
-              subtitle="Find teams nearby to play"
+              title="Matches, leagues or tournaments"
+              subtitle="Find fixtures and friendly opponents"
               selected={cIntents.includes("friendlies")}
               onClick={() => toggleCIntent("friendlies")}
               maxed={cMaxed}
             />
             <OptionCard
-              icon={Play}
-              title="Video analysis"
-              subtitle="AI reports on your team's games"
+              icon={Video}
+              title="Coaching help (drills, plans, THUTO)"
+              subtitle="Personalised drills, training plans and AI coaching"
               selected={cIntents.includes("video")}
               onClick={() => toggleCIntent("video")}
               maxed={cMaxed}
             />
             <OptionCard
-              icon={GraduationCap}
-              title="Coaching courses or badges"
-              subtitle="Grow as a coach"
+              icon={TrendingUp}
+              title="Get my team seen"
+              subtitle="Coach directory, scouts, sponsors and talent boards"
               selected={cIntents.includes("courses")}
               onClick={() => toggleCIntent("courses")}
               maxed={cMaxed}
             />
             <OptionCard
               icon={Heart}
-              title="Sponsors for my team"
-              subtitle="Get your academy seen by sponsors"
+              title="Funding for travel or fees"
+              subtitle="Secure travel costs or entry fees through GRS"
               selected={cIntents.includes("sponsors")}
               onClick={() => toggleCIntent("sponsors")}
               maxed={cMaxed}
@@ -1450,188 +1470,9 @@ export default function OnboardingPage() {
         )}
 
         {/* ════════════════════════════════════════════════════════════════════
-            COACH STEP 2 — Tell us a bit more
-            Renders blocks in the order picked.
+            COACH STEP 2 — Team basics
         ════════════════════════════════════════════════════════════════════ */}
         {role === "coach" && step === 2 && (
-          <div className="pt-4">
-            {cIntents.length === 0 && (
-              <p className="text-sm text-gray-500 text-center py-6">
-                Nothing selected — tap Continue to skip ahead.
-              </p>
-            )}
-
-            {cIntents.map((intent) => {
-              switch (intent) {
-                case "players":
-                  return (
-                    <div key="players">
-                      <SectionLabel>PLAYERS FOR MY TEAM</SectionLabel>
-                      <div className="space-y-2.5">
-                        <Card>
-                          <p className="font-bold text-sm text-gray-900 mb-3">
-                            Positions you need
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {POSITIONS.map((pos) => (
-                              <Chip
-                                key={pos}
-                                label={pos}
-                                selected={c2.positionsNeeded.includes(pos)}
-                                onClick={() => toggleCPos(pos)}
-                              />
-                            ))}
-                          </div>
-                        </Card>
-                        <Card>
-                          <p className="font-bold text-sm text-gray-900 mb-3">
-                            Age groups
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {COACH_AGE_GROUPS.map((ag) => (
-                              <Chip
-                                key={ag}
-                                label={ag}
-                                selected={c2.ageGroups.includes(ag)}
-                                onClick={() => toggleCAg(ag)}
-                              />
-                            ))}
-                          </div>
-                        </Card>
-                      </div>
-                    </div>
-                  );
-
-                case "friendlies":
-                  return (
-                    <div key="friendlies">
-                      <SectionLabel>MATCHES AND FRIENDLIES</SectionLabel>
-                      <div className="space-y-2.5">
-                        <Card>
-                          <p className="font-bold text-sm text-gray-900 mb-1">
-                            Where can your team play?
-                          </p>
-                          <p className="text-xs text-gray-500 mb-2">
-                            Your home ground or areas you can travel to.
-                          </p>
-                          <TextInput
-                            placeholder="e.g. Rujeko grounds, Masvingo"
-                            value={c2.playLocation}
-                            onChange={(v) =>
-                              setC2((d) => ({ ...d, playLocation: v }))
-                            }
-                          />
-                        </Card>
-                        <Card>
-                          <p className="font-bold text-sm text-gray-900 mb-2">
-                            When are you free to play?
-                          </p>
-                          <SelectInput
-                            value={c2.freeWhen}
-                            onChange={(v) =>
-                              setC2((d) => ({ ...d, freeWhen: v }))
-                            }
-                            options={FREE_WHEN_OPTS}
-                            placeholder="Select…"
-                          />
-                        </Card>
-                      </div>
-                    </div>
-                  );
-
-                case "kit":
-                  return (
-                    <div key="kit">
-                      <SectionLabel>KIT FOR MY TEAM</SectionLabel>
-                      <Card>
-                        <p className="font-bold text-sm text-gray-900 mb-1">
-                          Start a team sponsorship case
-                        </p>
-                        <p className="text-xs text-gray-500 mb-3">
-                          Describe what your team needs and we&apos;ll match
-                          you with sponsors.
-                        </p>
-                        <Link
-                          href="/coach/sponsorships"
-                          className="w-full h-10 rounded-xl border-2 flex items-center justify-center gap-2 text-sm font-semibold"
-                          style={{ borderColor: "#1a5c2a", color: "#1a5c2a" }}
-                        >
-                          Open team kit wizard
-                        </Link>
-                      </Card>
-                    </div>
-                  );
-
-                case "video":
-                  return (
-                    <div key="video">
-                      <SectionLabel>VIDEO ANALYSIS</SectionLabel>
-                      <Card>
-                        <p className="font-bold text-sm text-gray-900 mb-1">
-                          AI match reports
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          Upload a match video after onboarding and THUTO will
-                          generate a full AI report on your team.
-                        </p>
-                      </Card>
-                    </div>
-                  );
-
-                case "courses":
-                  return (
-                    <div key="courses">
-                      <SectionLabel>COACHING COURSES OR BADGES</SectionLabel>
-                      <Card>
-                        <p className="font-bold text-sm text-gray-900 mb-1">
-                          Coaching development
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          We&apos;ll surface relevant courses and ZIFA badge
-                          opportunities on your coach hub.
-                        </p>
-                      </Card>
-                    </div>
-                  );
-
-                case "sponsors":
-                  return (
-                    <div key="sponsors">
-                      <SectionLabel>SPONSORS FOR MY TEAM</SectionLabel>
-                      <Card>
-                        <p className="font-bold text-sm text-gray-900 mb-1">
-                          Team sponsorship
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          Your team story on the next step will be seen by
-                          potential sponsors on the platform.
-                        </p>
-                      </Card>
-                    </div>
-                  );
-
-                default:
-                  return null;
-              }
-            })}
-
-            {/* Always shown */}
-            <div className="mt-4">
-              <WarningNote>
-                To approach a player under 18, you&apos;ll contact their coach
-                or parent through GRS, never the child directly.
-              </WarningNote>
-            </div>
-            <div className="mt-4">
-              <GoldBtn onClick={() => setStep(3)}>Continue</GoldBtn>
-            </div>
-          </div>
-        )}
-
-        {/* ════════════════════════════════════════════════════════════════════
-            COACH STEP 3 — About your team
-        ════════════════════════════════════════════════════════════════════ */}
-        {role === "coach" && step === 3 && (
           <div className="space-y-3 pt-4">
             <Card>
               <p className="font-bold text-sm text-gray-900 mb-2">
@@ -1639,47 +1480,125 @@ export default function OnboardingPage() {
               </p>
               <TextInput
                 placeholder="e.g. Rujeko Stars Academy"
-                value={c3.teamName}
-                onChange={(v) => setC3((d) => ({ ...d, teamName: v }))}
+                value={c2.teamName}
+                onChange={(v) => setC2((d) => ({ ...d, teamName: v }))}
               />
-              <p className="font-bold text-sm text-gray-900 mt-4 mb-2">
-                How many players do you coach?
-              </p>
-              <TextInput
-                placeholder="e.g. 25"
-                value={c3.playerCount}
-                onChange={(v) => setC3((d) => ({ ...d, playerCount: v }))}
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-2">Province</p>
+              <SelectInput
+                value={c2.province}
+                onChange={(v) => setC2((d) => ({ ...d, province: v }))}
+                options={ZW_PROVINCES}
+                placeholder="Select province…"
               />
             </Card>
 
             <Card>
               <p className="font-bold text-sm text-gray-900 mb-1">
-                1. Who is your team?
+                District
+              </p>
+              <TextInput
+                placeholder="e.g. Masvingo Urban"
+                value={c2.district}
+                onChange={(v) => setC2((d) => ({ ...d, district: v }))}
+              />
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-1">
+                Area{" "}
+                <span className="text-xs font-normal text-gray-400">
+                  Optional
+                </span>
+              </p>
+              <TextInput
+                placeholder="e.g. Mucheke, Rujeko"
+                value={c2.area}
+                onChange={(v) => setC2((d) => ({ ...d, area: v }))}
+              />
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-3">
+                Age groups you coach
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {COACH_AGE_GROUPS.map((ag) => (
+                  <Chip
+                    key={ag}
+                    label={ag}
+                    selected={c2.ageGroups.includes(ag)}
+                    onClick={() => toggleCAg(ag)}
+                  />
+                ))}
+              </div>
+            </Card>
+
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-3">
+                Boys / Girls / Mixed
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {SQUAD_GENDERS.map((g) => (
+                  <Chip
+                    key={g}
+                    label={g}
+                    selected={c2.squadGender === g.toLowerCase()}
+                    onClick={() =>
+                      setC2((d) => ({
+                        ...d,
+                        squadGender:
+                          d.squadGender === g.toLowerCase()
+                            ? ""
+                            : g.toLowerCase(),
+                      }))
+                    }
+                  />
+                ))}
+              </div>
+            </Card>
+
+            <div className="mt-4">
+              <GoldBtn onClick={() => setStep(3)}>Continue</GoldBtn>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════════
+            COACH STEP 3 — Team story
+        ════════════════════════════════════════════════════════════════════ */}
+        {role === "coach" && step === 3 && (
+          <div className="space-y-3 pt-4">
+            <Card>
+              <p className="font-bold text-sm text-gray-900 mb-1">
+                Tell us about your team
               </p>
               <p className="text-xs text-gray-500 mb-2">
-                Where you train, who your players are and how long you&apos;ve
+                Where you train, who your players are, how long you&apos;ve
                 run it.
               </p>
               <TextArea
                 placeholder="e.g. A free U17 team in Rujeko. We've trained at the primary school field since 2022."
-                value={c3.whoIsTeam}
-                onChange={(v) => setC3((d) => ({ ...d, whoIsTeam: v }))}
+                value={c3.teamStory}
+                onChange={(v) => setC3((d) => ({ ...d, teamStory: v }))}
                 rows={3}
               />
             </Card>
 
             <Card>
               <p className="font-bold text-sm text-gray-900 mb-1">
-                2. What&apos;s your team&apos;s goal?
+                What would change if you got the help?
               </p>
               <p className="text-xs text-gray-500 mb-2">
-                This season or the next few years.
+                One sentence is enough.
               </p>
               <TextArea
-                placeholder="e.g. Enter the provincial junior league and get two players into academies."
-                value={c3.teamGoal}
-                onChange={(v) => setC3((d) => ({ ...d, teamGoal: v }))}
-                rows={3}
+                placeholder="e.g. We could enter the provincial league and keep players off the streets."
+                value={c3.whatWouldChange}
+                onChange={(v) => setC3((d) => ({ ...d, whatWouldChange: v }))}
+                rows={2}
               />
             </Card>
 
@@ -1701,12 +1620,28 @@ export default function OnboardingPage() {
               onChange={(v) => setC3((d) => ({ ...d, storyDraft: v }))}
             />
 
+            {/* Facebook share — default OFF. No player names or photos are included. */}
+            <Card>
+              <label className="flex items-start gap-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={c3.shareOnFacebook}
+                  onChange={(e) =>
+                    setC3((d) => ({ ...d, shareOnFacebook: e.target.checked }))
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-gray-300 flex-shrink-0 accent-[#1a5c2a]"
+                />
+                <span className="text-xs text-gray-600 leading-relaxed">
+                  Share my team&apos;s story on the GRS Facebook page. An
+                  admin will review before posting. No player names or photos
+                  are included.
+                </span>
+              </label>
+            </Card>
+
             {/*
-              Consent: coaches are adults by role definition — always show when flag is on.
-              SCOPE: coach's own Arena posts and team story text only.
-              Backend must NOT queue any post/case naming or showing an identifiable
-              under-18 player without that player's guardian consent (enforce in
-              enqueueCase() and ArenaFeedController).
+              Existing platform-wide social consent (arena posts, cases).
+              SCOPE: coach's own Arena posts only — not this team story checkbox.
             */}
             {showConsent && (
               <Card>

@@ -103,8 +103,8 @@ export interface SavedOnboarding {
   pIntents?: string[];
   cIntents?: string[];
   p2?: { position: string; currentTeam: string; travelArea: string; trials: string };
-  c2?: { positionsNeeded: string[]; ageGroups: string[]; playLocation: string; freeWhen: string };
-  c3?: { teamName: string; playerCount: string; whoIsTeam: string; teamGoal: string; storyDraft: string };
+  c2?: { teamName: string; province: string; district: string; area: string; ageGroups: string[]; squadGender: string };
+  c3?: { teamStory: string; whatWouldChange: string; shareOnFacebook: boolean; storyDraft: string };
   completed?: boolean;
   synced?: boolean;
 }
@@ -181,16 +181,16 @@ export async function syncOnboardingAnswers(
     };
   } else {
     const goals     = normaliseGoals(cIntents ?? [], VALID_COACH_GOALS);
-    const positions = normalisePositions(c2?.positionsNeeded ?? []);
     const ageGroups = normaliseAgeGroups(c2?.ageGroups ?? []);
-    const squadSize = parseSquadSize(c3?.playerCount);
     answers = {
       v: 1,
-      ...(goals.length     && { goals }),
-      ...(positions.length && { positions_needed: positions }),
-      ...(ageGroups.length && { age_groups_needed: ageGroups }),
-      ...(squadSize        && { squad_size: squadSize }),
-      ...(c2?.freeWhen     && { available_days: c2.freeWhen }),
+      ...(goals.length      && { goals }),
+      ...(ageGroups.length  && { age_groups_coached: ageGroups }),
+      ...(c2?.teamName      && { org_name: c2.teamName }),
+      ...(c2?.province      && { province: c2.province }),
+      ...(c2?.district      && { district: c2.district }),
+      ...(c2?.area          && { area: c2.area }),
+      ...(c2?.squadGender   && { squad_gender: c2.squadGender }),
     };
   }
 
