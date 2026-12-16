@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Grassroots Sports — Zimbabwe's #1 Talent Discovery Platform",
-    description: "AI coaching, video analysis, and a digital Talent Passport for every African athlete.",
+    description: "AI coaching, video analysis, and a digital player profile for every African athlete.",
     images: ["https://grassrootssports.live/og-image.png"],
   },
 };
@@ -50,11 +50,11 @@ export default function GrassrootsSportsLanding() {
       {/* Navigation */}
       <PublicNavbar />
 
-      {/* Player Moments — 24-hour stories strip */}
-      <PlayerStories />
-
       {/* Banner strip: festive during season, live activity wire otherwise */}
       <HomeBannerStrip />
+
+      {/* Player Moments — 24-hour stories strip */}
+      <PlayerStories />
 
       {/* ── HERO ─────────────────────────────────────────────────── */}
       <header className="relative overflow-hidden py-16 lg:py-20 px-6 text-center bg-gradient-to-br from-[#e2f0d9] via-[#f0f9e8] to-[#f4f2ee]">
