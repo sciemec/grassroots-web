@@ -10,8 +10,8 @@ import {
   DynamicHomeBannerStrip  as HomeBannerStrip,
   DynamicHeroSeasonalCta  as HeroSeasonalCta,
   DynamicHeroFestiveStars as HeroFestiveStars,
-  DynamicKitUpAthletes    as KitUpAthletes,
-  DynamicStatsToast       as StatsToast,
+  DynamicKitUpAthletes              as KitUpAthletes,
+  DynamicHeroRegistrationCounter    as HeroRegistrationCounter,
 } from "@/components/home/LandingDynamic";
 
 export const metadata: Metadata = {
@@ -71,6 +71,9 @@ export default function GrassrootsSportsLanding() {
             <Zap size={13} />
             Zimbabwe&apos;s #1 Talent Discovery Platform
           </div>
+
+          {/* Registration counter */}
+          <HeroRegistrationCounter />
 
           {/* Headline */}
           <h1 className="text-4xl sm:text-6xl font-black tracking-tight leading-none text-gray-900">
@@ -361,7 +364,6 @@ export default function GrassrootsSportsLanding() {
       </footer>
 
       <ThutoChatVisitor />
-      <StatsToast />
     </div>
   );
 }

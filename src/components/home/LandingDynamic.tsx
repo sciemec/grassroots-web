@@ -42,7 +42,7 @@ export const DynamicKitUpAthletes = dynamic(
   { ssr: false }
 );
 
-export const DynamicStatsToast = dynamic(
-  () => import("@/components/home/StatsToast"),
+export const DynamicHeroRegistrationCounter = dynamic(
+  () => import("@/components/home/HeroRegistrationCounter"),
   { ssr: false }
 );
