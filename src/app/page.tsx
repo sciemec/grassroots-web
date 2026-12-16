@@ -11,12 +11,13 @@ import {
   DynamicHeroSeasonalCta  as HeroSeasonalCta,
   DynamicHeroFestiveStars as HeroFestiveStars,
   DynamicKitUpAthletes    as KitUpAthletes,
+  DynamicStatsToast       as StatsToast,
 } from "@/components/home/LandingDynamic";
 
 export const metadata: Metadata = {
   title: "Grassroots Sports — Zimbabwe's #1 Talent Discovery Platform",
   description:
-    "AI-powered athletic scoring, personalised training plans, and a digital Talent Passport that gets African grassroots athletes discovered by scouts worldwide — with nothing but a smartphone.",
+    "AI-powered athletic scoring, personalised training plans, and a digital player profile that gets African grassroots athletes discovered by scouts worldwide — with nothing but a smartphone.",
   openGraph: {
     title: "Grassroots Sports — Identify. Nurture. Market.",
     description:
@@ -44,13 +45,10 @@ export const metadata: Metadata = {
 
 export default function GrassrootsSportsLanding() {
   return (
-    <div className="min-h-screen bg-[#f4f2ee] text-[#1c3d22] selection:bg-[#f0b429]/30 antialiased font-sans">
+    <div className="min-h-screen bg-[#f4f2ee] text-[#1c3d22] selection:bg-[#f0b429]/30 antialiased font-sans pt-16">
 
       {/* Navigation */}
       <PublicNavbar />
-
-      {/* Spacer so content doesn't hide under fixed navbar */}
-      <div className="h-16" />
 
       {/* Player Moments — 24-hour stories strip */}
       <PlayerStories />
@@ -83,7 +81,7 @@ export default function GrassrootsSportsLanding() {
           {/* Sub-headline */}
           <p className="text-sm sm:text-base font-semibold text-zinc-600 max-w-2xl mx-auto leading-relaxed">
             AI-powered athletic scoring, personalised training curricula, and a
-            digital Talent Passport built to get African grassroots athletes
+            digital player profile built to get African grassroots athletes
             discovered by scouts &mdash; with nothing but a smartphone.
           </p>
 
@@ -363,6 +361,7 @@ export default function GrassrootsSportsLanding() {
       </footer>
 
       <ThutoChatVisitor />
+      <StatsToast />
     </div>
   );
 }

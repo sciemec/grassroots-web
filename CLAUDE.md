@@ -15,6 +15,8 @@ npm run lint         # must exit 0 before every push
 npx tsc --noEmit     # TypeScript check
 ```
 
+> **TypeScript check convention:** Run `npx tsc --noEmit && echo TSC_OK` in the **foreground** with `timeout 600000` (it takes several minutes). Never run it in the background or in a retry loop. `TSC_OK` = pass. Any other output = errors to fix.
+
 **Deploy = `git push origin main`** → Render auto-deploys. Never run `vercel` commands.
 
 ## Environment Variables (Render dashboard — grassroots-web service)

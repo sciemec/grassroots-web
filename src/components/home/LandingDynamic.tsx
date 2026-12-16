@@ -41,3 +41,8 @@ export const DynamicKitUpAthletes = dynamic(
   () => import("@/components/home/KitUpAthletes"),
   { ssr: false }
 );
+
+export const DynamicStatsToast = dynamic(
+  () => import("@/components/home/StatsToast"),
+  { ssr: false }
+);

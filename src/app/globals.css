@@ -76,6 +76,18 @@ html, body {
   50%       { opacity: 1;   transform: scale(1.1); }
 }
 
+/* Stats toast — slide up on enter */
+@keyframes grs-slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.grs-stats-toast {
+  animation: grs-slide-up 0.3s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .grs-stats-toast { animation: none; }
+}
+
 /* Festive season — hero star sparkle */
 @keyframes festive-twinkle {
   0%, 100% { opacity: 0.35; transform: scale(1) rotate(0deg); }
