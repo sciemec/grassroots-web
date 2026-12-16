@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   IconUser,
@@ -285,6 +285,7 @@ export default function PlayerHubPage() {
   const { campaign } = useSeasonal();
   const [profilePct, setProfilePct] = useState<number | null>(null);
   const [gcUnlock, setGcUnlock] = useState<GiftCardUnlock | null>(null);
+  const gcFetchedRef = useRef(false);
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [showProfileBanner, setShowProfileBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
@@ -345,10 +346,13 @@ export default function PlayerHubPage() {
 
   useEffect(() => {
     if (!token) return;
+    if (user?.role !== "player" && user?.role !== "athlete") return;
+    if (gcFetchedRef.current) return;
+    gcFetchedRef.current = true;
     api.get("/gift-cards/unlock-status")
       .then((r) => setGcUnlock(r.data))
       .catch(() => {});
-  }, [token]);
+  }, [token, user?.role]);
 
   // ── Icon palette shortcuts ──────────────────────────────────────────────────
   const G  = "#1a5c2a"; // section 1 — green icon box
