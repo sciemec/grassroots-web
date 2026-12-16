@@ -28,8 +28,13 @@ export default function HomeBannerStrip() {
   const endDate = campaign?.kitup_end ?? campaign?.end_date ?? "2027-01-10";
   const days = useDaysLeft(endDate);
 
-  // Before load resolves, render nothing to avoid layout shift
-  if (!loaded) return null;
+  // Before load resolves, show a same-colour stub so the page background never peeks through.
+  if (!loaded) return (
+    <div
+      className="border-b border-[#c8962a]/30 py-2.5 px-4"
+      style={{ background: "linear-gradient(90deg, #0f3d1a 0%, #1a5c2a 60%, #0f3d1a 100%)" }}
+    />
+  );
 
   if (!isActive) return <LiveActivityWire />;
 
