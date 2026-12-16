@@ -15,8 +15,6 @@ export default function StatsToast() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (sessionStorage.getItem("grs_stats_shown")) return;
-
     const fetchTimer = setTimeout(() => {
       fetch(`${process.env.NEXT_PUBLIC_API_URL}/public/stats`)
         .then((r) => (r.ok ? r.json() : null))
@@ -24,7 +22,6 @@ export default function StatsToast() {
           if (data && data.total_registered > 0) {
             setStats(data);
             setVisible(true);
-            sessionStorage.setItem("grs_stats_shown", "1");
           }
         })
         .catch(() => {});
