@@ -33,6 +33,11 @@ type SocialPost = {
   arena_body: string | null;
   arena_video_url: string | null;
   arena_image_url: string | null;
+  // lfc fields
+  lfc_first_name: string | null;
+  lfc_position: string | null;
+  lfc_sport: string | null;
+  lfc_province: string | null;
 };
 
 type PaginatedResponse = {
@@ -285,6 +290,11 @@ export default function FacebookQueuePage() {
                         MANUAL REVIEW
                       </span>
                     )}
+                    {post.type === 'looking_for_club' && (
+                      <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                        Looking for Club
+                      </span>
+                    )}
                     {post.case_has_changes && (
                       <span className="text-xs font-semibold text-yellow-800 bg-yellow-100 border border-yellow-300 px-2 py-0.5 rounded-full">
                         ⚠ Changes pending
@@ -293,8 +303,15 @@ export default function FacebookQueuePage() {
                   </div>
 
                   <p className="text-sm font-semibold text-gray-800 truncate">
-                    {post.case_title ?? post.arena_body?.slice(0, 80) ?? post.ref_id}
+                    {post.type === 'looking_for_club'
+                      ? (post.lfc_first_name ?? 'Player') + ' — Looking for Club'
+                      : (post.case_title ?? post.arena_body?.slice(0, 80) ?? post.ref_id)}
                   </p>
+                  {post.type === 'looking_for_club' && (post.lfc_position || post.lfc_sport || post.lfc_province) && (
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {[post.lfc_position, post.lfc_sport, post.lfc_province].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
 
                   {post.case_public_code && (
                     <p className="text-xs text-gray-400">{post.case_public_code}</p>

@@ -104,6 +104,7 @@ type FormData = z.infer<typeof schema>;
 interface Profile extends FormData {
   id?:                 string;
   scout_visible:       boolean;
+  looking_for_club:    boolean;
   verification_status: string;
   photo_url:           string | null;
   leadership_score:    number;
@@ -132,6 +133,10 @@ function PlayerProfilePage() {
   const [error, setError]               = useState("");
   const [loadError, setLoadError]       = useState("");
   const [togglingVisibility, setTogglingVisibility] = useState(false);
+  const [lfcOn, setLfcOn]                           = useState(false);
+  const [showLfcModal, setShowLfcModal]             = useState(false);
+  const [lfcLoading, setLfcLoading]                 = useState(false);
+  const [lfcError, setLfcError]                     = useState("");
   const [aiNarrative, setAiNarrative]           = useState("");
   const [generatingNarrative, setGeneratingNarrative] = useState(false);
   const [copied, setCopied]               = useState(false);
@@ -186,7 +191,8 @@ function PlayerProfilePage() {
     }
     api.get("/profile")
       .then((res) => {
-        setProfile({ ...res.data, scout_visible: res.data.profile?.scout_visible ?? false });
+        setProfile({ ...res.data, scout_visible: res.data.profile?.scout_visible ?? false, looking_for_club: res.data.looking_for_club ?? false });
+        setLfcOn(res.data.looking_for_club ?? false);
         setPhotoUrl(res.data.photo_url ?? null);
         if (res.data.sport) setSelectedSport(res.data.sport as SportKey);
         if (res.data.profile?.profile_complete_pct != null) setServerPct(res.data.profile.profile_complete_pct);
@@ -324,6 +330,38 @@ If no AI analysis data is provided, write a strong profile from position and spo
       setError("Failed to update scout visibility.");
     } finally {
       setTogglingVisibility(false);
+    }
+  };
+
+  // handleLfcToggle is called when the toggle switch is clicked.
+  // If turning ON it opens the consent modal — it does NOT call the API directly.
+  // confirmLfcOn is the ONLY function that calls the API for the ON action.
+  const handleLfcToggle = () => {
+    if (!lfcOn) {
+      setLfcError("");
+      setShowLfcModal(true); // show consent notice first
+    } else {
+      // Turning OFF — no consent needed, call API immediately
+      setLfcLoading(true);
+      api.post("/profile/looking-for-club", { on: false })
+        .then(() => setLfcOn(false))
+        .catch(() => setLfcError("Failed to disable. Please try again."))
+        .finally(() => setLfcLoading(false));
+    }
+  };
+
+  const confirmLfcOn = async () => {
+    setLfcLoading(true);
+    setLfcError("");
+    try {
+      await api.post("/profile/looking-for-club", { on: true, consent_ack: true });
+      setLfcOn(true);
+      setShowLfcModal(false);
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setLfcError(msg ?? "Failed to enable. Please try again.");
+    } finally {
+      setLfcLoading(false);
     }
   };
 
@@ -806,6 +844,67 @@ If no AI analysis data is provided, write a strong profile from position and spo
                 </div>
               </div>
             </div>
+
+            {/* Looking For Club toggle */}
+            <div className="mt-4 border-t border-white/10 pt-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <Users className={`h-4 w-4 ${lfcOn ? "text-green-500" : "text-muted-foreground"}`} />
+                  <div>
+                    <p className="text-sm font-medium">Looking For Club</p>
+                    <p className="text-xs text-muted-foreground">
+                      {lfcOn ? "Post active on GRS Facebook page" : "Broadcast your availability to clubs"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleLfcToggle}
+                  disabled={lfcLoading}
+                  className={`relative h-6 w-11 rounded-full transition-colors ${lfcOn ? "bg-green-500" : "bg-muted"}`}
+                >
+                  <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-transform ${lfcOn ? "translate-x-6" : "translate-x-1"}`} />
+                </button>
+              </div>
+              {lfcError && (
+                <p className="mt-1.5 text-xs text-red-400">{lfcError}</p>
+              )}
+            </div>
+
+            {/* LFC consent modal */}
+            {showLfcModal && (
+              <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-4">
+                <div className="w-full max-w-sm rounded-2xl bg-card border border-white/10 p-5 shadow-xl">
+                  <h3 className="text-base font-semibold mb-2">Post to GRS Facebook Page</h3>
+                  <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
+                    GrassRoots Sports will post on your behalf that you are looking for a club. The post will include your first name, position, province, and a link to <strong>grassrootssports.live/players</strong>.
+                  </p>
+                  <ul className="text-xs text-muted-foreground mb-4 space-y-1 list-disc pl-4">
+                    <li>Only your first name, position and province are shared — no surname or contact details.</li>
+                    <li>One post per 30 days. You can disable this toggle at any time.</li>
+                    <li>The post will appear in the GRS Facebook Page feed.</li>
+                  </ul>
+                  {lfcError && (
+                    <p className="mb-3 text-xs text-red-400">{lfcError}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => { setShowLfcModal(false); setLfcError(""); }}
+                      disabled={lfcLoading}
+                      className="flex-1 rounded-xl border border-white/10 py-2 text-sm font-medium hover:bg-white/5 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={confirmLfcOn}
+                      disabled={lfcLoading}
+                      className="flex-1 rounded-xl bg-green-600 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                    >
+                      {lfcLoading ? "Enabling…" : "Confirm"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Scout visibility toggle */}
             <div className="mt-5 border-t border-white/10 pt-4">
