@@ -778,6 +778,14 @@ export default function PlayerHubPage() {
           title="Find a Team"
           subtitle="Browse open trials and clubs across Zimbabwe"
         />
+        <HubCard
+          href="/player/profile"
+          icon={IconUsers}
+          iconBg={G}
+          iconColor={GL}
+          title="Looking for a club?"
+          subtitle="Signal you&apos;re open — let verified coaches find you"
+        />
 
         {/* Section — Sponsorships */}
         <SectionLabel label="Sponsorships" />

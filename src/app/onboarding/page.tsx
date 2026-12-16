@@ -855,6 +855,14 @@ export default function OnboardingPage() {
               subtitle="Verified players are trusted by clubs"
               href="/player/verification"
             />
+            {pIntents.includes("club") && (
+              <NextStepCard
+                icon={Search}
+                title="Signal you&apos;re open to a club"
+                subtitle="Let verified coaches and scouts find you on GRS"
+                href="/player/profile"
+              />
+            )}
 
             <WaNote>
               We&apos;ll let you know when a club near you is looking for{" "}
