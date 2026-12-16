@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { X, Users } from "lucide-react";
 
 interface Stats {
+  total_registered: number;
+  new_this_week: number;
   players: number;
   coaches: number;
-  new_this_week: number;
 }
 
 export default function StatsToast() {
@@ -20,7 +21,7 @@ export default function StatsToast() {
       fetch(`${process.env.NEXT_PUBLIC_API_URL}/public/stats`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data: Stats | null) => {
-          if (data && (data.players > 0 || data.coaches > 0)) {
+          if (data && data.total_registered > 0) {
             setStats(data);
             setVisible(true);
             sessionStorage.setItem("grs_stats_shown", "1");
@@ -40,10 +41,7 @@ export default function StatsToast() {
 
   if (!visible || !stats) return null;
 
-  const parts: string[] = [];
-  if (stats.players > 0) parts.push(`${stats.players.toLocaleString()} players`);
-  if (stats.coaches > 0) parts.push(`${stats.coaches.toLocaleString()} coaches`);
-  const main = parts.join(" and ");
+  const main = `${stats.total_registered.toLocaleString()} people`;
   const weekSuffix = stats.new_this_week > 0
     ? ` · ${stats.new_this_week} joined this week`
     : "";
@@ -58,7 +56,7 @@ export default function StatsToast() {
       <Users size={15} className="shrink-0 mt-0.5" style={{ color: "#f0b429" }} />
       <p className="text-xs font-semibold leading-snug flex-1">
         <span style={{ color: "#f0b429" }}>{main}</span>
-        <span className="text-white/70"> on GrassRoots</span>
+        <span className="text-white/70"> registered on GrassRoots</span>
         {weekSuffix && <span className="text-white/60">{weekSuffix}</span>}
       </p>
       <button
