@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft, ShieldCheck, Upload, Clock, CheckCircle2,
-  XCircle, Camera, FileText, RefreshCw, Video, Phone,
+  XCircle, Camera, FileText, RefreshCw, Video, Copy, Check,
 } from "lucide-react";
 import { CameraPermissionHelp } from "@/components/ui/camera-permission-help";
 import { useAuthStore } from "@/lib/auth-store";
@@ -86,11 +86,15 @@ function PlayerVerificationPageInner() {
   const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  // Payment state
-  const [phone, setPhone] = useState("");
-  const [payError, setPayError] = useState("");
-  const [payStep, setPayStep] = useState<"idle" | "initiating" | "waiting" | "confirming">("idle");
-  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Manual EcoCash payment state
+  const [feeRef, setFeeRef] = useState<{ grs_reference: string; status: string; ecocash_txn_id: string | null } | null>(null);
+  const [feeAmount, setFeeAmount] = useState<number>(1);
+  const [feeInstructions, setFeeInstructions] = useState<string>("");
+  const [loadingFeeRef, setLoadingFeeRef] = useState(false);
+  const [txnId, setTxnId] = useState("");
+  const [feeStep, setFeeStep] = useState<"idle" | "submitting" | "submitted">("idle");
+  const [feeError, setFeeError] = useState("");
+  const [copied, setCopied] = useState(false);
 
   // Selfie camera state
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -119,74 +123,56 @@ function PlayerVerificationPageInner() {
       .finally(() => setLoading(false));
   }, [_hasHydrated, user, router]);
 
-  // If Paynow redirected back with ?fee_paid=1 — the user approved on phone.
-  // The webhook may not have fired yet, so just refresh status from the backend.
+  // Fetch the GRS reference code when the fee is not yet paid.
   useEffect(() => {
-    if (!_hasHydrated || !user) return;
-    if (searchParams?.get("fee_paid") === "1") {
-      api.get("/verification/status").then((res) => setVerif(res.data)).catch(() => {});
-    }
-  }, [searchParams, _hasHydrated, user]);
+    if (!_hasHydrated || !user || verif?.fee_paid) return;
+    if (verif?.status === undefined) return; // still loading verif
+    setLoadingFeeRef(true);
+    api.get("/verification/fee/request")
+      .then((res) => {
+        setFeeAmount(res.data.amount_usd ?? 1);
+        setFeeInstructions(res.data.instructions ?? "");
+        if (res.data.fee_paid) {
+          setVerif((v) => v ? { ...v, fee_paid: true } : v);
+        } else if (res.data.data) {
+          setFeeRef(res.data.data);
+          if (res.data.data.ecocash_txn_id) setFeeStep("submitted");
+        }
+      })
+      .catch(() => {/* non-fatal */})
+      .finally(() => setLoadingFeeRef(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [_hasHydrated, user, verif?.fee_paid, verif?.status]);
 
-  // Clear poll interval on unmount
+  // Stop camera on unmount
   useEffect(() => {
     return () => {
-      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
-  const initiateFeePayment = async () => {
-    setPayError("");
-    if (!phone || phone.replace(/\D/g, "").length < 9) {
-      setPayError("Please enter a valid EcoCash number (e.g. 0771 234 567).");
-      return;
-    }
-    setPayStep("initiating");
-    try {
-      const res = await fetch("/api/payments/verify-fee", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone }),
-      });
-      const data = await res.json() as { error?: string; poll_url?: string; paynow_ref?: string };
-      if (!res.ok || data.error) {
-        setPayError(data.error ?? "Payment initiation failed. Try again.");
-        setPayStep("idle");
-        return;
-      }
-      setPayStep("waiting");
-      // Poll every 4 seconds
-      pollIntervalRef.current = setInterval(async () => {
-        if (!data.poll_url) return;
-        try {
-          const pollRes = await fetch(`/api/payments/verify-fee/poll?poll_url=${encodeURIComponent(data.poll_url)}`);
-          const pollData = await pollRes.json() as { paid?: boolean; paynow_ref?: string };
-          if (pollData.paid) {
-            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-            setPayStep("confirming");
-            await confirmFeeWithBackend(pollData.paynow_ref ?? data.paynow_ref ?? "");
-          }
-        } catch { /* network error — keep polling */ }
-      }, 4000);
-    } catch {
-      setPayError("Could not reach payment server. Check your connection.");
-      setPayStep("idle");
-    }
+  const copyRef = async () => {
+    if (!feeRef?.grs_reference) return;
+    await navigator.clipboard.writeText(feeRef.grs_reference).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
-  const confirmFeeWithBackend = async (ref: string) => {
+  const submitTxnId = async () => {
+    setFeeError("");
+    if (!txnId || txnId.trim().length < 6) {
+      setFeeError("Please enter your EcoCash transaction ID (at least 6 characters).");
+      return;
+    }
+    setFeeStep("submitting");
     try {
-      await api.post("/verification/pay/confirm", { paynow_ref: ref });
-      setVerif((v) => v ? { ...v, fee_paid: true } : v);
-      setPayStep("idle");
-    } catch {
-      // If confirm fails, re-fetch status — may already be recorded via webhook
-      api.get("/verification/status").then((res) => {
-        setVerif(res.data);
-        if (res.data.fee_paid) setPayStep("idle");
-        else { setPayError("Payment received but confirmation failed. Refresh the page."); setPayStep("idle"); }
-      }).catch(() => { setPayError("Payment received but could not confirm. Refresh the page."); setPayStep("idle"); });
+      await api.post("/verification/fee/submit", { ecocash_txn_id: txnId.trim() });
+      setFeeStep("submitted");
+      setFeeRef((r) => r ? { ...r, ecocash_txn_id: txnId.trim() } : r);
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setFeeError(msg ?? "Could not submit transaction ID. Please try again.");
+      setFeeStep("idle");
     }
   };
 
@@ -415,7 +401,7 @@ function PlayerVerificationPageInner() {
                 <div className="rounded-xl border bg-card p-5">
                   <div className="mb-4 flex items-center gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/10">
-                      <span className="text-base font-bold text-amber-600">$2</span>
+                      <span className="text-base font-bold text-amber-600">${feeAmount}</span>
                     </div>
                     <div>
                       <h2 className="font-semibold">One-time verification fee</h2>
@@ -423,54 +409,82 @@ function PlayerVerificationPageInner() {
                     </div>
                   </div>
 
-                  {payStep === "waiting" || payStep === "confirming" ? (
-                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-4 text-center">
-                      <div className="mb-2 h-5 w-5 animate-spin rounded-full border-2 border-amber-500 border-t-transparent mx-auto" />
-                      <p className="text-sm font-semibold text-amber-700">
-                        {payStep === "confirming" ? "Confirming payment…" : "Waiting for EcoCash approval…"}
+                  {loadingFeeRef ? (
+                    <div className="flex items-center justify-center py-6">
+                      <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    </div>
+                  ) : feeStep === "submitted" ? (
+                    <div className="rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <CheckCircle2 className="h-4 w-4 text-green-600 flex-shrink-0" />
+                        <p className="text-sm font-semibold text-green-700">Transaction ID submitted</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        GRS is verifying your payment. This usually takes 1 business day.
+                        You will be able to upload your documents once confirmed.
                       </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Check your phone and approve the EcoCash USSD prompt for $2.00
-                      </p>
+                      {feeRef?.ecocash_txn_id && (
+                        <p className="mt-2 text-xs text-muted-foreground font-mono">
+                          Submitted ID: {feeRef.ecocash_txn_id}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <>
+                      {/* Step 1: GRS reference code */}
+                      {feeRef && (
+                        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3">
+                          <p className="text-xs font-semibold text-amber-700 mb-1">Your GRS reference code</p>
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 rounded-lg bg-background border px-3 py-2 text-lg font-mono font-bold tracking-widest text-center">
+                              {feeRef.grs_reference}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={copyRef}
+                              className="rounded-lg border p-2 hover:bg-muted transition-colors"
+                              title="Copy reference"
+                            >
+                              {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
+                            </button>
+                          </div>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {feeInstructions || `Send US$${feeAmount} via EcoCash using this code as your payment reference.`}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Step 2: submit transaction ID */}
                       <div className="mb-4">
                         <label className="mb-1.5 block text-sm font-medium">
-                          <Phone className="mb-0.5 mr-1.5 inline h-3.5 w-3.5" />
-                          EcoCash number
+                          EcoCash transaction ID
                         </label>
-                        <div className="flex gap-2">
-                          <span className="flex items-center rounded-l-xl border border-r-0 bg-muted px-3 text-sm text-muted-foreground">+263</span>
-                          <input
-                            type="tel"
-                            value={phone}
-                            onChange={(e) => { setPhone(e.target.value); setPayError(""); }}
-                            placeholder="77 123 4567"
-                            className="flex-1 rounded-r-xl border bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
-                          />
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">We&apos;ll send a $2 USSD push to this number.</p>
+                        <input
+                          type="text"
+                          value={txnId}
+                          onChange={(e) => { setTxnId(e.target.value); setFeeError(""); }}
+                          placeholder="e.g. FT26AB1234567"
+                          className="w-full rounded-xl border bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        />
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Found in your EcoCash SMS confirmation. At least 6 characters.
+                        </p>
                       </div>
 
-                      {payError && (
+                      {feeError && (
                         <div className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                          {payError}
+                          {feeError}
                         </div>
                       )}
 
                       <button
                         type="button"
-                        onClick={initiateFeePayment}
-                        disabled={payStep === "initiating"}
+                        onClick={submitTxnId}
+                        disabled={feeStep === "submitting" || !feeRef}
                         className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-50 transition-colors"
                       >
-                        {payStep === "initiating" ? "Initiating…" : "Pay $2 with EcoCash"}
+                        {feeStep === "submitting" ? "Submitting…" : "Submit transaction ID"}
                       </button>
-
-                      <p className="mt-3 text-center text-xs text-muted-foreground">
-                        InnBucks / OneMoney also accepted — enter your registered number above.
-                      </p>
                     </>
                   )}
                 </div>

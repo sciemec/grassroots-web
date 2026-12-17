@@ -23,7 +23,7 @@ interface ProGateProps {
   preview?: boolean;
 }
 
-const PAYWALL_ENABLED = process.env.NEXT_PUBLIC_PAYWALL_ENABLED !== 'false';
+const PAYWALL_ENABLED = process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== 'false';
 
 function isPro(subscription?: string): boolean {
   if (!PAYWALL_ENABLED) return true;

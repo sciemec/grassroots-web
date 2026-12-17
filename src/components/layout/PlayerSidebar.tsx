@@ -70,7 +70,9 @@ const NAV_ITEMS = [
   { href: '/arena',                    label: 'The Arena',          icon: <Globe size={18} /> },
   { href: '/player/gift-card',         label: 'Sponsorship Gift Card', icon: <Gift size={18} /> },
   { href: '/player/pitch',             label: 'Pitch',              icon: <Flag size={18} /> },
-  { href: '/player/subscription',      label: 'Subscription',       icon: <CreditCard size={18} /> },
+  ...(process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== 'false' ? [
+    { href: '/player/subscription', label: 'Subscription', icon: <CreditCard size={18} /> },
+  ] : []),
   { href: '/player/notifications',     label: 'Notifications',      icon: <Bell size={18} /> },
   { href: '/parent/invite',            label: 'Invite Parent',      icon: <Heart size={18} /> },
   { href: '/settings',                 label: 'Settings',           icon: <Settings size={18} /> },

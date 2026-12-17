@@ -71,11 +71,15 @@ function SubscriptionContent() {
   const [pollUrl, setPollUrl] = useState<string | null>(null);
   const [pollStatus, setPollStatus] = useState<"waiting" | "paid" | "failed" | null>(null);
 
+  const subsEnabled = process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== "false";
+
   useEffect(() => {
+    if (!subsEnabled) { setLoading(false); return; } // subscriptions off — no API call needed
     if (!user) { setLoading(false); return; } // guests see pricing without sub status
     api.get("/subscription/status").catch(() => null)
       .then((res) => { if (res) setSub(res.data); })
       .finally(() => setLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   // Poll Paynow every 3 seconds after initiating a mobile payment.
@@ -175,6 +179,28 @@ function SubscriptionContent() {
       setCancelling(false);
     }
   };
+
+  if (!subsEnabled) {
+    return (
+      <div className="flex h-screen bg-background">
+        <Sidebar />
+        <main className="flex-1 overflow-auto p-6">
+          <div className="mx-auto max-w-xl pt-20 text-center">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted mx-auto">
+              <CreditCard className="h-6 w-6 text-muted-foreground" />
+            </div>
+            <h1 className="text-xl font-bold">Subscription Plans</h1>
+            <p className="mt-2 text-muted-foreground text-sm">
+              All features are free during our beta. Subscription plans are coming soon.
+            </p>
+            <Link href="/player" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors">
+              Back to hub
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-background">

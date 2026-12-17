@@ -23,15 +23,20 @@ interface SubStatus {
  * Side-effect: syncs `user.is_pro` into the Zustand auth store so all
  * other parts of the app (sidebar, ProGate, etc.) stay up to date.
  */
+const SUBS_ENABLED = process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== "false";
+
 export function useSubscription() {
   const user       = useAuthStore((s) => s.user);
   const updateUser = useAuthStore((s) => s.updateUser);
 
-  // Seed from the cached store value — avoids a locked-UI flash on reload
-  const [isPro, setIsPro]     = useState<boolean>(user?.is_pro ?? false);
-  const [loading, setLoading] = useState<boolean>(true);
+  // When subscriptions are disabled all users have Pro access; seed accordingly.
+  const [isPro, setIsPro]     = useState<boolean>(!SUBS_ENABLED || (user?.is_pro ?? false));
+  const [loading, setLoading] = useState<boolean>(SUBS_ENABLED);
 
   useEffect(() => {
+    // Flag off — already seeded as isPro=true, skip the API call.
+    if (!SUBS_ENABLED) return;
+
     if (!user) {
       setIsPro(false);
       setLoading(false);

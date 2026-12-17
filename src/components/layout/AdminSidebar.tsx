@@ -19,7 +19,10 @@ const ADMIN_TOOLS = [
   { href: '/admin/users',          label: 'Users',           icon: <Users size={16} /> },
   { href: '/admin/verifications',  label: 'Verifications',   icon: <ShieldCheck size={16} /> },
   { href: '/admin/scout-requests', label: 'Scout Requests',  icon: <Search size={16} /> },
-  { href: '/admin/subscriptions',  label: 'Subscriptions',   icon: <CreditCard size={16} /> },
+  ...(process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== 'false' ? [
+    { href: '/admin/subscriptions', label: 'Subscriptions', icon: <CreditCard size={16} /> },
+  ] : []),
+  { href: '/admin/fee-payments',   label: 'Fee Payments',    icon: <CreditCard size={16} /> },
   { href: '/admin/stats',          label: 'Platform Stats',  icon: <BarChart3 size={16} /> },
   { href: '/admin/announcements',  label: 'Announcements',   icon: <Megaphone size={16} /> },
   { href: '/admin/fan-hub',        label: 'Fan Hub Mod',     icon: <Film size={16} /> },
