@@ -1753,13 +1753,19 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
                 </div>
               )}
 
+              {/* Explanation */}
+              <div className="text-xs text-gray-500 space-y-1.5 pb-2 border-b border-gray-100">
+                <p>💸 <span className="font-semibold text-gray-700">Support now</span> — pay the verified payee directly via EcoCash or bank.</p>
+                <p>🤝 <span className="font-semibold text-gray-700">Sponsor as a company or organisation</span> — formal partnership arranged by GRS.</p>
+              </div>
+
               {/* Primary: Support now */}
               {!c.support_paused ? (
                 <button
                   onClick={() => { setSupportRewardId(null); setSupportRewardAmtCents(null); setShowSupportModal(true); }}
                   className="w-full bg-[#1a5c2a] hover:bg-[#145222] text-white font-semibold text-sm py-3 rounded-xl transition-colors"
                 >
-                  Support now
+                  Support now (send money directly to the verified payee)
                 </button>
               ) : (
                 <button
@@ -1770,28 +1776,24 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
                 </button>
               )}
 
-              {/* Secondary: Become a sponsor (intro flow) */}
+              {/* Secondary: Sponsor as a company or organisation (intro flow) */}
               {(canRequestIntro || !user) && (
                 !user ? (
                   <Link
                     href={`/login?redirect=/sponsorships/${c.public_code ?? c.id}`}
                     className="block w-full text-center border border-[#1a5c2a] text-[#1a5c2a] hover:bg-[#f0fdf4] font-semibold text-sm py-2.5 rounded-xl transition-colors"
                   >
-                    Become a sponsor
+                    Sponsor as a company or organisation (introduction by GRS)
                   </Link>
                 ) : (
                   <button
                     onClick={() => setShowIntroModal(true)}
                     className="w-full border border-[#1a5c2a] text-[#1a5c2a] hover:bg-[#f0fdf4] font-semibold text-sm py-2.5 rounded-xl transition-colors"
                   >
-                    Become a sponsor
+                    Sponsor as a company or organisation (introduction by GRS)
                   </button>
                 )
               )}
-
-              <p className="text-xs text-gray-400 text-center">
-                Support now = direct payment to the athlete. Sponsor = formal partnership via GRS.
-              </p>
             </div>
           )}
 

@@ -126,7 +126,7 @@ export default function ProgressDisplay({ progress }: Props) {
           {unverified_cents > 0 && (
             <p className="text-xs text-gray-400 mt-0.5">
               <span className="inline-block w-2 h-2 rounded-full bg-[#a8d5b5] mr-1" />
-              Lighter segment = owner-reported, not yet verified by GRS
+              {fmt(unverified_cents)} submitted, pending GRS verification
             </p>
           )}
         </div>

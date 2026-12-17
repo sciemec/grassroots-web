@@ -72,6 +72,7 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
   const [submitLoading,    setSubmitLoading]      = useState(false);
   const [submitError,      setSubmitError]        = useState<string | null>(null);
   const [submitted,        setSubmitted]          = useState(false);
+  const [confirmationCode, setConfirmationCode]   = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // ── Step 1 → 2: reveal payee ──────────────────────────────────────────────
@@ -136,11 +137,12 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
         method: "POST",
         body: form,
       });
-      const json = await res.json() as { data?: { payee_notified?: boolean }; message?: string };
+      const json = await res.json() as { data?: { id?: string; confirmation_code?: string; payee_notified?: boolean }; message?: string };
       if (!res.ok) {
         setSubmitError(json.message ?? "Could not record your support. Please try again.");
         return;
       }
+      if (json.data?.confirmation_code) setConfirmationCode(json.data.confirmation_code);
       setSubmitted(true);
       trackEvent('Contact', { content_id: caseId, content_type: 'sponsorship_support' });
     } catch {
@@ -398,8 +400,7 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
           {step === 3 && !submitted && (
             <div className="space-y-4">
               <p className="text-xs text-gray-600">
-                Confirm your payment so the athlete can be notified.
-                You&apos;ll receive a WhatsApp message once the payee confirms receipt.
+                Confirm your payment so the payee can be notified.
               </p>
 
               {/* eCash reference */}
@@ -482,15 +483,44 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
 
           {/* ── Success ── */}
           {submitted && (
-            <div className="text-center py-6 space-y-3">
-              <CheckCircle size={48} className="mx-auto" style={{ color: GRS_GREEN }} />
-              <h3 className="font-bold text-gray-900 text-base">Thank you for your support!</h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                We&apos;ve notified the payee via WhatsApp to confirm receipt. Once confirmed, your contribution will be verified by GRS and displayed on the case page.
+            <div className="py-4 space-y-4">
+              <div className="text-center space-y-2">
+                <CheckCircle size={40} className="mx-auto" style={{ color: GRS_GREEN }} />
+                <h3 className="font-bold text-gray-900 text-base">Support submitted!</h3>
+              </div>
+
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-2 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Case</span>
+                  <span className="font-medium text-gray-900 text-right line-clamp-1">{caseTitle}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Amount</span>
+                  <span className="font-medium text-gray-900">{fmt(Math.round(parseFloat(amount) * 100))}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Date</span>
+                  <span className="font-medium text-gray-900">{new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
+                </div>
+                {confirmationCode && (
+                  <div className="flex justify-between gap-2 pt-1 border-t border-gray-200">
+                    <span className="text-gray-500">Reference</span>
+                    <span className="font-mono font-bold text-lg tracking-widest text-gray-900">{confirmationCode}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs text-amber-800">
+                📸 Take a screenshot of this page for your records.
+              </div>
+
+              <p className="text-xs text-gray-500 leading-relaxed text-center">
+                GRS will verify your contribution once the payee confirms receipt.
               </p>
+
               <button
                 onClick={onClose}
-                className="mt-2 px-6 py-2.5 rounded-xl font-semibold text-sm text-white"
+                className="w-full py-3 rounded-xl font-semibold text-sm text-white"
                 style={{ background: GRS_GREEN }}
               >
                 Done
