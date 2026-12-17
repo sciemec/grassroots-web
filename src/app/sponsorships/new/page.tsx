@@ -1232,7 +1232,20 @@ function NewSponsorshipWizardInner() {
     fl_acknowledged: { detail: "Complete the money-skills quiz.", href: "/player/fl" },
   };
   const unmetOwnerGates = (eligResult?.gates ?? []).filter((g) => OWNER_GATE_KEYS.has(g.gate) && !g.passed);
-  const ownerGatesReady = eligResult === null || unmetOwnerGates.length === 0;
+
+  // Local gate checks (not returned by eligibility endpoint)
+  const localUnmetGates: Array<{ gate: string; detail: string; href?: string }> = [];
+  if (!supportMethod) {
+    localUnmetGates.push({ gate: 'payee_method', detail: 'Choose how supporters will send help (step 3).', href: draftId ? `/sponsorships/new?case=${draftId}&step=3` : undefined });
+  } else if (supportMethod === 'send_money_directly' && (!payeeAccountName.trim() || !payeeAccountNumber.trim())) {
+    localUnmetGates.push({ gate: 'payee_account', detail: 'Enter account name and number for direct money transfer (step 3).', href: draftId ? `/sponsorships/new?case=${draftId}&step=3` : undefined });
+  }
+  if (isMinor && beneficiaryType === 'player' && (!guardianName.trim() || !guardianWhatsapp.trim())) {
+    localUnmetGates.push({ gate: 'guardian_details', detail: 'Enter guardian name and WhatsApp number (step 2).', href: draftId ? `/sponsorships/new?case=${draftId}&step=2` : undefined });
+  }
+
+  const allUnmetGates = [...unmetOwnerGates, ...localUnmetGates];
+  const ownerGatesReady = eligResult === null || allUnmetGates.length === 0;
 
   // ── "Submit for review" (step 6, draft cases only) ────────────────────────
 
@@ -2569,20 +2582,20 @@ function NewSponsorshipWizardInner() {
               </div>
 
               {/* Owner-submit gate blockers — shown when eligibility data is loaded and unmet gates exist */}
-              {unmetOwnerGates.length > 0 && (
+              {allUnmetGates.length > 0 && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 space-y-2">
                   <p className="text-xs font-semibold text-amber-900 uppercase tracking-wide">
                     Fix before submitting
                   </p>
                   <ul className="space-y-1.5">
-                    {unmetOwnerGates.map((g) => {
-                      const fix = OWNER_GATE_FIX[g.gate];
+                    {allUnmetGates.map((g) => {
+                      const fix = OWNER_GATE_FIX[g.gate] ?? g;
                       return (
                         <li key={g.gate} className="flex items-start gap-2 text-sm text-amber-800">
                           <span className="mt-0.5 font-bold text-red-500 flex-shrink-0">✕</span>
                           <span>
-                            {fix?.detail ?? g.detail}
-                            {fix?.href && (
+                            {fix.detail}
+                            {fix.href && (
                               <> <a href={fix.href} className="font-semibold underline hover:no-underline">Fix →</a></>
                             )}
                           </span>
@@ -2794,9 +2807,9 @@ function NewSponsorshipWizardInner() {
                     {submitting && <Loader2 size={16} className="animate-spin" />}
                     Submit for review →
                   </button>
-                  {!ownerGatesReady && unmetOwnerGates.length > 0 && (
+                  {!ownerGatesReady && allUnmetGates.length > 0 && (
                     <p className="text-xs text-red-600 text-center">
-                      Fix the {unmetOwnerGates.length} item{unmetOwnerGates.length !== 1 ? "s" : ""} above before submitting.
+                      Fix the {allUnmetGates.length} item{allUnmetGates.length !== 1 ? "s" : ""} above before submitting.
                     </p>
                   )}
                 </>
