@@ -9,7 +9,7 @@ const DISMISS_KEY        = "banner_dismissed";
 const MINOR_DISMISS_KEY  = "minor_banner_dismissed";
 const DISMISS_DAYS = 7;
 
-type UserExtra = { subscription_tier?: string; age_group?: string };
+type UserExtra = { subscription_tier?: string; age_group?: string; is_verified?: boolean };
 
 function isMinorAge(ageGroup: string | undefined | null): boolean {
   return ageGroup === "under_13" || ageGroup === "13_17";
@@ -28,12 +28,15 @@ export function ProUpgradeBanner() {
 
   useEffect(() => {
     if (!user || user.role !== "player") return;
-    const { subscription_tier, age_group } = user as typeof user & UserExtra;
+    const { subscription_tier, age_group, is_verified } = user as typeof user & UserExtra;
 
     if (isMinorAge(age_group)) {
       if (!wasDismissedRecently(MINOR_DISMISS_KEY)) setVisible(true);
       return;
     }
+
+    // Hide for already-verified players
+    if (is_verified) return;
 
     // Adult free-tier only
     if (subscription_tier && subscription_tier !== "free") return;
@@ -75,15 +78,15 @@ export function ProUpgradeBanner() {
   return (
     <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-amber-500 px-4 py-2.5">
       <p className="text-sm font-medium text-green-900">
-        <span className="mr-1">⚽</span>
-        Your profile is visible to scouts right now.{" "}
+        <span className="mr-1">🛡️</span>
+        Scouts can only find verified players.{" "}
         <Link
-          href="/player/subscription"
+          href="/player/verification"
           className="underline font-bold hover:no-underline"
         >
-          Upgrade to Pro
+          Get verified
         </Link>{" "}
-        to unlock your full Player Passport and make sure scouts can contact you directly.
+        to appear in scout and sponsor searches.
       </p>
       <button
         onClick={dismiss}

@@ -294,9 +294,9 @@ function PlayerVerificationPageInner() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background">
+      <div className="flex h-screen bg-white">
         <Sidebar />
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-auto bg-white p-6">
           <div className="mx-auto max-w-xl space-y-4">
             <div className="h-8 w-40 animate-pulse rounded-lg bg-muted" />
             <div className="h-32 animate-pulse rounded-xl bg-muted" />
@@ -314,14 +314,14 @@ function PlayerVerificationPageInner() {
   const canSubmit = !!file && !!selfieBlob && !submitting;
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-white">
       <Sidebar />
-      <main className="flex-1 overflow-auto p-6">
+      <main className="flex-1 overflow-auto bg-white p-6">
         <div className="mx-auto max-w-xl">
 
           {/* Header */}
           <div className="mb-8 flex items-center gap-3">
-            <Link href="/player/profile" className="rounded-lg p-1.5 hover:bg-muted transition-colors">
+            <Link href="/player" className="rounded-lg p-1.5 hover:bg-gray-100 transition-colors">
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div>
@@ -375,16 +375,14 @@ function PlayerVerificationPageInner() {
           )}
 
           {/* Why verify section */}
-          <div className="mb-6 rounded-xl border bg-card p-5">
-            <h2 className="mb-3 font-semibold">Why verify?</h2>
+          <div className="mb-6 rounded-xl border bg-white p-5">
+            <h2 className="mb-3 font-semibold text-gray-900">Why verify?</h2>
             <ul className="space-y-2">
               {[
-                { icon: ShieldCheck,  text: "Verified badge appears on your player profile" },
-                { icon: CheckCircle2, text: "Scouts prioritise verified players in searches" },
-                { icon: FileText,     text: "Required for official trial and transfer requests" },
-                { icon: Camera,       text: "AI document check with admin review — private and secure" },
+                { icon: ShieldCheck,  text: "Get a trusted account badge" },
+                { icon: CheckCircle2, text: "Get your account seen by scouts and sponsors" },
               ].map(({ icon: Icon, text }) => (
-                <li key={text} className="flex items-start gap-3 text-sm">
+                <li key={text} className="flex items-start gap-3 text-sm text-gray-700">
                   <Icon className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" />
                   {text}
                 </li>
