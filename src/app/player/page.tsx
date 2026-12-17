@@ -142,7 +142,7 @@ function GiftCardHubCard({ unlock }: { unlock: GiftCardUnlock | null }) {
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ color: "#fff", fontSize: 13, fontWeight: 500 }}>Sponsorship Gift Card</div>
-          <div style={{ color: "#777", fontSize: 10.5, marginTop: 2 }}>Ask your community for kit support</div>
+          <div style={{ color: "#777", fontSize: 10.5, marginTop: 2 }}>Unlock a card to ask for sponsorship.</div>
         </div>
         <IconChevronRight size={16} color="#555" />
       </Link>

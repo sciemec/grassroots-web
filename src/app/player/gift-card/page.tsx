@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import {
   CheckCircle2, Circle, ChevronRight, Loader2, Gift,
   Video, Target, ShieldCheck, AlertCircle, ExternalLink, Flame,
@@ -59,7 +58,6 @@ const STATUS_LABEL: Record<GiftCard["status"], { text: string; color: string }> 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PlayerGiftCardPage() {
-  const router      = useRouter();
   const user        = useAuthStore((s) => s.user);
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
 
@@ -81,7 +79,7 @@ export default function PlayerGiftCardPage() {
 
   useEffect(() => {
     if (!hasHydrated) return;
-    if (!user) { router.push("/login"); return; }
+    if (!user) return;
     load();
   }, [hasHydrated, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -140,7 +138,33 @@ export default function PlayerGiftCardPage() {
     }
   };
 
-  if (!hasHydrated || loading) {
+  if (!hasHydrated) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[#f4f2ee]">
+        <Loader2 className="animate-spin text-[#1a4329]" size={28} />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="flex flex-col h-screen items-center justify-center gap-5 bg-[#f4f2ee] px-6 text-center">
+        <Gift size={40} className="text-[#1a4329]" />
+        <div>
+          <p className="text-lg font-black text-gray-900">Sponsorship Gift Card</p>
+          <p className="text-sm text-gray-500 mt-1">Sign in to access your gift card.</p>
+        </div>
+        <a
+          href="/login"
+          className="px-6 py-3 bg-[#1a4329] text-white font-black rounded-xl text-sm"
+        >
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-[#f4f2ee]">
         <Loader2 className="animate-spin text-[#1a4329]" size={28} />

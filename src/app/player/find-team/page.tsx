@@ -318,9 +318,9 @@ function lfcModalText(tier: LfcAgeTier): string {
 function scoutToggleText(ageGroup: string): string {
   const isMinor = ageGroup === "under_13" || ageGroup === "13_17";
   if (isMinor) {
-    return "Coaches and scouts will see your first name, position, age group, sport and province only — no photo, no surname, no profile link. Your identity is protected.";
+    return "Coaches and scouts will see your first name, position, age group and province only. They contact you through GRS.";
   }
-  return "Your profile details appear in coach and scout talent searches. Coaches can send a contact request through GRS.";
+  return "Coaches and scouts can find your profile in searches. They contact you through GRS.";
 }
 
 // ── Page ───────────────────────────────────────────────────────────────────────
@@ -518,16 +518,16 @@ export default function FindTeamPage() {
 
         {/* Scout / talent search toggle */}
         <div style={{
-          background: available ? "#1a3a28" : "#141414",
-          border: `1px solid ${available ? "#2d6a42" : "#2a2a2a"}`,
+          background: available ? "#0d1f35" : "#141414",
+          border: `1px solid ${available ? "#1e3a5a" : "#2a2a2a"}`,
           borderRadius: 12, padding: "12px 14px",
           display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12,
         }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ color: available ? "#4ade80" : "#aaa", fontSize: 13, fontWeight: 600 }}>
+            <div style={{ color: available ? "#60a5fa" : "#aaa", fontSize: 13, fontWeight: 600 }}>
               Include me in talent searches
             </div>
-            <div style={{ color: available ? "#6db88a" : "#666", fontSize: 11.5, marginTop: 3, lineHeight: 1.5 }}>
+            <div style={{ color: available ? "#93c5fd" : "#666", fontSize: 11.5, marginTop: 3, lineHeight: 1.5 }}>
               {scoutToggleText(ageGroup)}
             </div>
           </div>
@@ -537,7 +537,7 @@ export default function FindTeamPage() {
             aria-label="Toggle talent search visibility"
             style={{
               flexShrink: 0, width: 44, height: 24, borderRadius: 12,
-              background: available ? "#1a5c2a" : "#333",
+              background: available ? "#1a4a8a" : "#333",
               border: "none", cursor: savingAvail ? "default" : "pointer",
               position: "relative", transition: "background 0.2s",
               opacity: savingAvail ? 0.6 : 1,
@@ -683,14 +683,10 @@ export default function FindTeamPage() {
                 Looking For Club
               </div>
               <div style={{ color: lfcOn ? "#6db88a" : "#666", fontSize: 11.5, marginTop: 3, lineHeight: 1.55 }}>
-                {lfcAgeTier === "under16" && (
-                  <>Only ID-verified coaches on GRS see your first name, position, age group and province. <strong style={{ color: "#777" }}>No Facebook post is made for players under 16.</strong> Enquiries go to your guardian or registered coach &mdash; not to you directly.</>
-                )}
-                {lfcAgeTier === "16_17" && (
-                  <>Only ID-verified coaches on GRS see your first name, position, age group and province. A Facebook post is only published after a GRS admin reviews and approves it &mdash; nothing happens automatically. Enquiries go to your registered coach &mdash; not to you directly.</>
-                )}
-                {lfcAgeTier === "adult" && (
-                  <>Only ID-verified coaches on GRS see your first name, position, age group and province. A GRS admin reviews and approves a Facebook post before it goes live. Enquiries go to your registered coach &mdash; not to you directly.</>
+                {lfcAgeTier === "under16" ? (
+                  <>Verified coaches see your first name, position, age group and province. <strong style={{ color: "#777" }}>No Facebook post.</strong> Enquiries go to your guardian or registered coach, not to you.</>
+                ) : (
+                  <>Verified coaches see your first name, position, age group and province. A Facebook post shows your first name only if you are 18 or over; for 16&ndash;17 it is anonymous and needs your parent&apos;s agreement. GRS approves every post. Enquiries go to your registered coach, not to you.</>
                 )}
               </div>
             </div>
