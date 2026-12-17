@@ -6,6 +6,7 @@ import { LiveFundraiser } from "@/components/match/live-fundraiser";
 import { Loader2, CheckCircle2, AlertCircle, Phone, X } from "lucide-react";
 
 const PRESET_AMOUNTS = ["1.00", "2.00", "5.00", "10.00"];
+const DONATIONS_ENABLED = process.env.NEXT_PUBLIC_MATCH_DONATIONS_ENABLED === "true";
 
 export default function MatchDayPage() {
   const params  = useParams();
@@ -113,10 +114,18 @@ export default function MatchDayPage() {
         </div>
 
         {/* Live fundraiser widget */}
-        <LiveFundraiser eventId={eventId} onDonateClick={openDonate} />
+        <LiveFundraiser eventId={eventId} onDonateClick={DONATIONS_ENABLED ? openDonate : undefined} />
+
+        {/* Donations disabled notice */}
+        {!DONATIONS_ENABLED && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-4 py-3 text-sm text-green-300/60">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            Donations are not open for this match.
+          </div>
+        )}
 
         {/* Post-donation banner */}
-        {status === "paid" && !showDonate && (
+        {DONATIONS_ENABLED && status === "paid" && !showDonate && (
           <div className="mt-4 flex items-center gap-2 rounded-xl bg-green-500/10 border border-green-500/30 px-4 py-3 text-sm text-green-300">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             Payment received! Thank you for supporting the team 🏆
@@ -131,8 +140,8 @@ export default function MatchDayPage() {
         </p>
       </div>
 
-      {/* Donate modal */}
-      {showDonate && (
+      {/* Donate modal — only rendered when donations are enabled */}
+      {DONATIONS_ENABLED && showDonate && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm rounded-2xl border border-amber-500/30 bg-[#1a3d26] p-6 space-y-4 shadow-2xl">
             {/* Modal header */}

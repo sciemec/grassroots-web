@@ -3,6 +3,8 @@
 // Accepts: { donation_id, amount_cents, phone, campaign_title }
 // Returns: { poll_url } or { error }
 
+const MATCH_DONATIONS_ENABLED = process.env.MATCH_DONATIONS_ENABLED === "true";
+
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 
@@ -30,6 +32,9 @@ function parsePaynowResponse(body: string): Record<string, string> {
 }
 
 export async function POST(req: NextRequest) {
+  if (!MATCH_DONATIONS_ENABLED) {
+    return NextResponse.json({ error: "Match donations are not enabled on this platform." }, { status: 503 });
+  }
   if (!INTEGRATION_ID || !INTEGRATION_KEY) {
     return NextResponse.json({ error: "Paynow not configured" }, { status: 503 });
   }

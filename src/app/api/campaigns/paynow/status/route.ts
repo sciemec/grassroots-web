@@ -4,6 +4,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
+const MATCH_DONATIONS_ENABLED = process.env.MATCH_DONATIONS_ENABLED === "true";
+
 function parsePaynowResponse(body: string): Record<string, string> {
   return Object.fromEntries(
     body.split("&").map((pair) => pair.split("=").map(decodeURIComponent))
@@ -11,6 +13,9 @@ function parsePaynowResponse(body: string): Record<string, string> {
 }
 
 export async function POST(req: NextRequest) {
+  if (!MATCH_DONATIONS_ENABLED) {
+    return NextResponse.json({ error: "Match donations are not enabled on this platform." }, { status: 503 });
+  }
   const { poll_url } = await req.json();
   if (!poll_url) {
     return NextResponse.json({ error: "Missing poll_url" }, { status: 400 });
