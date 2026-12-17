@@ -184,6 +184,17 @@ export default function AdminCaseDetailPage() {
   const [guardianConsentWorking, setGuardianConsentWorking] = useState(false);
   const [guardianConsentErr,     setGuardianConsentErr]     = useState<string | null>(null);
 
+  // Verification fee panel
+  interface VerifFee { id: string; status: string; amount: number; currency: string; payment_reference: string | null; owner_reference: string | null; note: string | null; marked_at: string | null; created_at: string }
+  const [fee,            setFee]            = useState<VerifFee | null>(null);
+  const [feeLoaded,      setFeeLoaded]      = useState(false);
+  const [feeMarkPaidRef, setFeeMarkPaidRef] = useState("");
+  const [feeMarkPaidNote,setFeeMarkPaidNote]= useState("");
+  const [feeWaiveNote,   setFeeWaiveNote]   = useState("");
+  const [feeWorking,     setFeeWorking]     = useState(false);
+  const [feeMsg,         setFeeMsg]         = useState<string | null>(null);
+  const [feeErr,         setFeeErr]         = useState<string | null>(null);
+
   const clearProofPause = async () => {
     if (!token || clearPauseWorking) return;
     setClearPauseWorking(true);
@@ -380,6 +391,72 @@ export default function AdminCaseDetailPage() {
       setGuardianConsentErr("Network error — please try again.");
     } finally {
       setGuardianConsentWorking(false);
+    }
+  };
+
+  // Load verification fee
+  useEffect(() => {
+    if (!token || !id || feeLoaded) return;
+    setFeeLoaded(true);
+    fetch(`${base}/admin/sponsorships/${id}/verif-fee`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.ok ? r.json() : null)
+      .then((j) => { if (j?.data) setFee(j.data); })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, id, feeLoaded]);
+
+  const feeMarkPaid = async () => {
+    if (!token || !id || feeWorking || feeMarkPaidRef.trim().length < 6 || feeMarkPaidNote.trim().length < 4) return;
+    setFeeWorking(true);
+    setFeeMsg(null);
+    setFeeErr(null);
+    try {
+      const r = await fetch(`${base}/admin/sponsorships/${id}/verif-fee/mark-paid`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ payment_reference: feeMarkPaidRef.trim(), note: feeMarkPaidNote.trim() }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setFee((j as { data?: VerifFee }).data ?? fee);
+        setFeeMsg("Fee marked as paid.");
+        setFeeMarkPaidRef("");
+        setFeeMarkPaidNote("");
+      } else {
+        setFeeErr((j as { message?: string }).message ?? "Could not mark paid.");
+      }
+    } catch {
+      setFeeErr("Network error.");
+    } finally {
+      setFeeWorking(false);
+    }
+  };
+
+  const feeWaive = async () => {
+    if (!token || !id || feeWorking || feeWaiveNote.trim().length < 10) return;
+    setFeeWorking(true);
+    setFeeMsg(null);
+    setFeeErr(null);
+    try {
+      const r = await fetch(`${base}/admin/sponsorships/${id}/verif-fee/waive`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ note: feeWaiveNote.trim() }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setFee((j as { data?: VerifFee }).data ?? fee);
+        setFeeMsg("Fee waived.");
+        setFeeWaiveNote("");
+      } else {
+        setFeeErr((j as { message?: string }).message ?? "Could not waive fee.");
+      }
+    } catch {
+      setFeeErr("Network error.");
+    } finally {
+      setFeeWorking(false);
     }
   };
 
@@ -1030,6 +1107,138 @@ export default function AdminCaseDetailPage() {
           />
         </div>
       )}
+
+      {/* ── Verification fee panel ─────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 mb-5">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Verification Fee</p>
+          {fee ? (
+            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+              fee.status === "paid"   ? "bg-green-100 text-green-800" :
+              fee.status === "waived" ? "bg-blue-100 text-blue-800" :
+                                        "bg-amber-100 text-amber-800"
+            }`}>
+              {fee.status === "paid" ? "Paid" : fee.status === "waived" ? "Waived" : "Due"}
+            </span>
+          ) : (
+            <span className="text-xs text-gray-400">{feeLoaded ? "No fee row" : "Loading…"}</span>
+          )}
+        </div>
+
+        {fee && (
+          <div className="text-sm text-gray-700 space-y-1 mb-3">
+            <div className="flex gap-2 text-xs">
+              <span className="text-gray-500 w-32 flex-shrink-0">Amount</span>
+              <span>{fee.currency} {fee.amount.toFixed(2)}</span>
+            </div>
+            {fee.owner_reference && (
+              <div className="flex gap-2 text-xs">
+                <span className="text-gray-500 w-32 flex-shrink-0">Owner ref</span>
+                <span className="font-mono">{fee.owner_reference}</span>
+              </div>
+            )}
+            {fee.payment_reference && (
+              <div className="flex gap-2 text-xs">
+                <span className="text-gray-500 w-32 flex-shrink-0">Payment ref</span>
+                <span className="font-mono">{fee.payment_reference}</span>
+              </div>
+            )}
+            {fee.note && (
+              <div className="flex gap-2 text-xs">
+                <span className="text-gray-500 w-32 flex-shrink-0">Note</span>
+                <span className="italic">{fee.note}</span>
+              </div>
+            )}
+            {fee.marked_at && (
+              <div className="flex gap-2 text-xs">
+                <span className="text-gray-500 w-32 flex-shrink-0">Marked at</span>
+                <span>{new Date(fee.marked_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {feeMsg && <p className="text-xs text-green-700 font-medium mb-2">{feeMsg}</p>}
+        {feeErr && <p className="text-xs text-red-600 mb-2">{feeErr}</p>}
+
+        {/* Mark paid form — shown when fee is due or absent */}
+        {(!fee || fee.status === "due") && (
+          <details className="mb-2">
+            <summary className="text-xs font-semibold text-[#1a5c2a] cursor-pointer hover:underline">
+              Mark fee paid ▸
+            </summary>
+            <div className="mt-2 space-y-2">
+              <div>
+                <label className="text-xs font-medium text-gray-700 block mb-1">
+                  EcoCash reference <span className="text-red-500">*</span> (min 6 chars)
+                </label>
+                <input
+                  type="text"
+                  value={feeMarkPaidRef}
+                  onChange={(e) => setFeeMarkPaidRef(e.target.value)}
+                  maxLength={100}
+                  placeholder="e.g. ECD2912345678"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-gray-700 block mb-1">
+                  Note <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={feeMarkPaidNote}
+                  onChange={(e) => setFeeMarkPaidNote(e.target.value)}
+                  maxLength={1000}
+                  placeholder="Confirmed via EcoCash transaction…"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30"
+                />
+              </div>
+              <button
+                onClick={feeMarkPaid}
+                disabled={feeWorking || feeMarkPaidRef.trim().length < 6 || feeMarkPaidNote.trim().length < 4}
+                className="bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-green-700 disabled:opacity-50 transition-colors"
+              >
+                {feeWorking ? "Saving…" : "Mark Paid"}
+              </button>
+            </div>
+          </details>
+        )}
+
+        {/* Waive form — shown when fee is due or absent */}
+        {(!fee || fee.status === "due") && (
+          <details>
+            <summary className="text-xs font-semibold text-amber-700 cursor-pointer hover:underline">
+              Waive fee ▸
+            </summary>
+            <div className="mt-2 space-y-2">
+              <div>
+                <label className="text-xs font-medium text-gray-700 block mb-1">
+                  Reason <span className="text-red-500">*</span> (min 10 chars)
+                </label>
+                <input
+                  type="text"
+                  value={feeWaiveNote}
+                  onChange={(e) => setFeeWaiveNote(e.target.value)}
+                  maxLength={1000}
+                  placeholder="e.g. Rural athlete — internet access issues"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+                />
+                {feeWaiveNote.length > 0 && feeWaiveNote.trim().length < 10 && (
+                  <p className="text-xs text-red-600 mt-1">Reason must be at least 10 characters.</p>
+                )}
+              </div>
+              <button
+                onClick={feeWaive}
+                disabled={feeWorking || feeWaiveNote.trim().length < 10}
+                className="bg-amber-500 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-colors"
+              >
+                {feeWorking ? "Saving…" : "Waive Fee"}
+              </button>
+            </div>
+          </details>
+        )}
+      </div>
 
       {/* Financial literacy checklist — always shown for admin when data is available */}
       {c.owner_fl_passed != null && (

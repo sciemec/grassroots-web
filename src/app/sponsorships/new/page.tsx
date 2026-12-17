@@ -43,7 +43,6 @@ const SUPPORT_METHODS = [
   { value: "items_direct",        label: "Items delivered directly to the athlete" },
   { value: "pay_supplier",        label: "Pay a named shop or supplier on the athlete's behalf" },
   { value: "pay_institution",     label: "Pay the school or academy directly" },
-  { value: "add_later",           label: "Add payment details later — I'll fill these in before submitting for review" },
 ];
 
 const MONEY_PROVIDERS = ["EcoCash", "OneMoney", "InnBucks", "Bank transfer"];
@@ -264,10 +263,64 @@ function NewSponsorshipWizardInner() {
   const [coachDeclaration,      setCoachDeclaration]      = useState(false);
   const [teamGuardianConsent,   setTeamGuardianConsent]   = useState(false);
 
+  // Owner verified check (fetched on mount — step 1 gate)
+  const [ownerVerified, setOwnerVerified] = useState<boolean | null>(null);
+
+  // Step 6 — eligibility gate results (from EligibilityChecklist onResult)
+  interface EligGate { gate: string; passed: boolean; detail: string }
+  const [eligResult, setEligResult] = useState<{ gates: EligGate[] } | null>(null);
+
+  // Step 6 — gates returned by 422 on submit-for-vouch
+  const [submitGates, setSubmitGates] = useState<Array<{ gate: string; passed: boolean; detail: string; how_to_fix?: string }>>([]);
+
+  // Step 6 — verification fee panel (shown after submit)
+  interface FeeData { id: string; status: string; amount: number; currency: string; owner_reference: string | null; note: string | null }
+  const [feeData, setFeeData] = useState<FeeData | null>(null);
+  const [feeInstructions, setFeeInstructions] = useState("");
+  const [feeRef, setFeeRef] = useState("");
+  const [feeSubmitting, setFeeSubmitting] = useState(false);
+  const [feeError, setFeeError] = useState<string | null>(null);
+  const [feeMsg, setFeeMsg] = useState<string | null>(null);
+
+  // Tried-to-continue flag — reveals inline field hints after clicking Next
+  const [triedContinue, setTriedContinue] = useState(false);
+
   useEffect(() => {
     if (!hydrated) return;
     if (!user) router.replace("/login");
   }, [hydrated, user, router]);
+
+  // Check owner verification status (step 1 gate — do not block on network error)
+  useEffect(() => {
+    if (!hydrated || !token) return;
+    const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+    fetch(`${apiBase}/profile`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.ok ? r.json() : null)
+      .then((j) => {
+        if (!j) return;
+        const u = j.data ?? j;
+        setOwnerVerified(!!(u.whatsapp_verified_at || u.verified_at));
+      })
+      .catch(() => { /* silent — do not block wizard on error */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, token]);
+
+  // Fetch fee data when entering step 6 (shows panel after submission)
+  useEffect(() => {
+    if (step !== 6 || !draftId || !token) return;
+    const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+    fetch(`${apiBase}/sponsorships/${draftId}/verif-fee`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.ok ? r.json() : null)
+      .then((j) => {
+        if (!j) return;
+        if (j.data) setFeeData(j.data);
+        if (j.instructions) setFeeInstructions(j.instructions);
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, draftId, token]);
 
   // Pre-select "team" when arriving from Coach Hub with ?type=team and no draft to resume
   useEffect(() => {
@@ -618,6 +671,7 @@ function NewSponsorshipWizardInner() {
 
   const canContinue = () => {
     if (step === 1) {
+      if (ownerVerified === false) return false;
       if (title.trim().length <= 5 || !sport || !category) return false;
       if (forPlayer && !selectedSquadMemberId) return false;
       if (forTeam && (!beneficiaryName.trim() || !coachDeclaration)) return false;
@@ -660,6 +714,42 @@ function NewSponsorshipWizardInner() {
     }
     if (step === 4) return hasCover;
     return true; // steps 5 and 6 are optional / review
+  };
+
+  // One-line reason shown below the disabled Next button
+  const canContinueReason = (): string | null => {
+    if (step === 1) {
+      if (ownerVerified === false) return "Verify your account before continuing — see Settings.";
+      if (title.trim().length <= 5) return "Title must be at least 6 characters.";
+      if (!sport) return "Select a sport.";
+      if (!category) return "Select a category.";
+      if (forPlayer && !selectedSquadMemberId) return "Select a player from your squad.";
+      if (forTeam && !beneficiaryName.trim()) return "Enter your team name.";
+      if (forTeam && !coachDeclaration) return "Confirm the coach declaration.";
+      if (guardianChildren.length > 0 && !selectedChildId) return "Select an athlete.";
+      return null;
+    }
+    if (step === 2) {
+      if (!ageGroup) return "Select an age group.";
+      if (isMinor && beneficiaryType === 'player' && !guardianName.trim()) return "Enter the guardian's name.";
+      if (isMinor && beneficiaryType === 'player' && !guardianWhatsapp.trim()) return "Enter the guardian's WhatsApp number.";
+      return null;
+    }
+    if (step === 3) {
+      if (!storyWho.trim()) return "Answer question (a) — who is this athlete?";
+      if (!storyCurrent.trim()) return "Answer question (b) — current situation.";
+      if (!storyImpact.trim()) return "Answer question (c) — impact of support.";
+      if (story.trim().length <= 20) return "Write or draft your story (minimum 20 characters).";
+      if (!supportMethod) return "Choose how supporters will send help.";
+      if (needItems.length === 0) return "Add at least one need item.";
+      if (needItems.some((n) => n.unit_cost_cents <= 0)) return "Set a price for each need item.";
+      return null;
+    }
+    if (step === 4) {
+      if (!hasCover) return "Add and set a cover photo.";
+      return null;
+    }
+    return null;
   };
 
   // ── Step 1: Create draft ──────────────────────────────────────────────────
@@ -993,9 +1083,11 @@ function NewSponsorshipWizardInner() {
   const handleContinue = async () => {
     setTopError(null);
     if (!canContinue()) {
+      setTriedContinue(true);
       if (step === 4 && !hasCover) setTopError("Please add and set a cover photo before continuing.");
       return;
     }
+    setTriedContinue(false);
 
     if (step === 1) {
       if (draftId) {
@@ -1130,26 +1222,80 @@ function NewSponsorshipWizardInner() {
     setStep((s) => Math.max(1, s - 1));
   };
 
+  // ── Owner-gate constants (step 6 — which eligibility gates an owner can fix) ───
+
+  const OWNER_GATE_KEYS = new Set(['owner_verified', 'story_needs', 'cover_photo', 'fl_acknowledged']);
+  const OWNER_GATE_FIX: Record<string, { detail: string; href?: string }> = {
+    owner_verified:  { detail: "Verify your WhatsApp number in Settings.", href: "/settings" },
+    cover_photo:     { detail: "Add a cover photo (step 4).", href: draftId ? `/sponsorships/new?case=${draftId}&step=4` : undefined },
+    story_needs:     { detail: "Write your story and add at least one need item (step 3).", href: draftId ? `/sponsorships/new?case=${draftId}&step=3` : undefined },
+    fl_acknowledged: { detail: "Complete the money-skills quiz.", href: "/player/fl" },
+  };
+  const unmetOwnerGates = (eligResult?.gates ?? []).filter((g) => OWNER_GATE_KEYS.has(g.gate) && !g.passed);
+  const ownerGatesReady = eligResult === null || unmetOwnerGates.length === 0;
+
   // ── "Submit for review" (step 6, draft cases only) ────────────────────────
 
   const handleSubmit = async () => {
     if (!draftId) return;
     setSubmitting(true);
     setSubmitError(null);
+    setSubmitGates([]);
     try {
       await api.post(`/sponsorships/${draftId}/submit-for-vouch`);
       trackCustomEvent('SubmitCase');
-      // Coach-created cases: go back to the coach cases list
+      // Coach-created cases: redirect to coach list
       if (forPlayer || forTeam) {
         router.push('/coach/sponsorships');
-      } else {
-        router.push(`/account/cases/${draftId}`);
+        return;
       }
+      // Owner case: stay on wizard, show fee panel
+      setCaseStatus("pending_vouch");
+      const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+      fetch(`${apiBase}/sponsorships/${draftId}/verif-fee`, {
+        headers: { Authorization: `Bearer ${token ?? ""}` },
+      })
+        .then((r) => r.ok ? r.json() : null)
+        .then((j) => { if (j) { setFeeData(j.data ?? null); setFeeInstructions(j.instructions ?? ""); } })
+        .catch(() => {});
     } catch (err) {
-      const ax = err as AxiosError<{ message?: string }>;
-      setSubmitError(ax.response?.data?.message ?? "Submit failed. Please try again.");
+      const ax = err as AxiosError<{ message?: string; gates?: Array<{ gate: string; passed: boolean; detail: string; how_to_fix?: string }> }>;
+      if (ax.response?.status === 422 && Array.isArray(ax.response.data?.gates) && (ax.response.data.gates as unknown[]).length > 0) {
+        setSubmitGates(ax.response.data.gates as Array<{ gate: string; passed: boolean; detail: string; how_to_fix?: string }>);
+        setSubmitError(ax.response.data.message ?? "Some requirements are not met before submitting.");
+      } else {
+        setSubmitError(ax.response?.data?.message ?? "Submit failed. Please try again.");
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // ── Submit EcoCash reference (fee panel) ────────────────────────────────
+
+  const submitFeeRef = async () => {
+    if (!draftId || feeRef.trim().length < 4) return;
+    setFeeSubmitting(true);
+    setFeeError(null);
+    setFeeMsg(null);
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+      const r = await fetch(`${apiBase}/sponsorships/${draftId}/verif-fee/reference`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
+        body: JSON.stringify({ owner_reference: feeRef.trim() }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setFeeData((j as { data?: FeeData }).data ?? feeData);
+        setFeeMsg("Reference saved. GRS will confirm your payment.");
+      } else {
+        setFeeError((j as { message?: string }).message ?? "Could not save reference. Please try again.");
+      }
+    } catch {
+      setFeeError("Network error. Please try again.");
+    } finally {
+      setFeeSubmitting(false);
     }
   };
 
@@ -1375,6 +1521,13 @@ function NewSponsorshipWizardInner() {
                 <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 text-xs text-blue-800 mb-4">
                   <strong>How it works:</strong> Fill in the details → after submitting, ask a coach, teacher, or community leader to vouch for the case → GRS reviews it → it goes live for sponsors.
                 </div>
+                {ownerVerified === false && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 mb-4">
+                    <strong>Account not verified.</strong>{" "}
+                    You must verify your account before submitting a sponsorship case.{" "}
+                    <a href="/settings" className="underline font-semibold hover:no-underline">Verify in Settings →</a>
+                  </div>
+                )}
                 <h2 className="font-semibold text-gray-900 mb-4">Case Basics</h2>
               </div>
 
@@ -2406,8 +2559,39 @@ function NewSponsorshipWizardInner() {
               {/* Live eligibility checklist */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Eligibility — what&apos;s needed to go live</p>
-                {token && <EligibilityChecklist caseId={draftId} token={token} />}
+                {token && (
+                  <EligibilityChecklist
+                    caseId={draftId}
+                    token={token}
+                    onResult={(r) => setEligResult({ gates: r.gates })}
+                  />
+                )}
               </div>
+
+              {/* Owner-submit gate blockers — shown when eligibility data is loaded and unmet gates exist */}
+              {unmetOwnerGates.length > 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 space-y-2">
+                  <p className="text-xs font-semibold text-amber-900 uppercase tracking-wide">
+                    Fix before submitting
+                  </p>
+                  <ul className="space-y-1.5">
+                    {unmetOwnerGates.map((g) => {
+                      const fix = OWNER_GATE_FIX[g.gate];
+                      return (
+                        <li key={g.gate} className="flex items-start gap-2 text-sm text-amber-800">
+                          <span className="mt-0.5 font-bold text-red-500 flex-shrink-0">✕</span>
+                          <span>
+                            {fix?.detail ?? g.detail}
+                            {fix?.href && (
+                              <> <a href={fix.href} className="font-semibold underline hover:no-underline">Fix →</a></>
+                            )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
 
               {/* THUTO case strength check */}
               <div className="space-y-3">
@@ -2466,16 +2650,109 @@ function NewSponsorshipWizardInner() {
                       {submitError}
                     </div>
                   )}
+                  {/* 422 gates from submitForVouch */}
+                  {submitGates.filter((g) => !g.passed).length > 0 && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 space-y-2">
+                      <p className="text-xs font-semibold text-red-900 uppercase tracking-wide">Cannot submit — fix these first</p>
+                      <ul className="space-y-1.5">
+                        {submitGates.filter((g) => !g.passed).map((g) => (
+                          <li key={g.gate} className="flex items-start gap-2 text-sm text-red-800">
+                            <span className="mt-0.5 font-bold flex-shrink-0">✕</span>
+                            <span>
+                              {g.how_to_fix ?? g.detail}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   {(!title.trim() || !story.trim()) && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-                      {!title.trim() ? "Add a title (step 1)" : "Add your story (step 2)"} before submitting.
+                      {!title.trim() ? "Add a title (step 1)" : "Add your story (step 3)"} before submitting.
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm">
-                  <p className="font-semibold text-blue-900">Case submitted</p>
-                  <p className="mt-0.5 text-xs text-blue-700">Any changes you save here will be flagged to the GRS team for review.</p>
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm">
+                    <p className="font-semibold text-blue-900">Case submitted</p>
+                    <p className="mt-0.5 text-xs text-blue-700">Any changes you save here will be flagged to the GRS team for review.</p>
+                  </div>
+
+                  {/* ── Verification fee panel ── */}
+                  <div className="rounded-xl border border-gray-200 bg-white px-4 py-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-gray-900">Verification Fee</p>
+                      {feeData ? (
+                        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                          feeData.status === "paid"   ? "bg-green-100 text-green-800" :
+                          feeData.status === "waived" ? "bg-blue-100 text-blue-800" :
+                                                        "bg-amber-100 text-amber-800"
+                        }`}>
+                          {feeData.status === "paid" ? "Paid" : feeData.status === "waived" ? "Waived" : "Due"}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">Loading…</span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-gray-600 leading-relaxed">
+                      US$1 verification fee covers GRS checking your case. Paying does not guarantee a verified badge. The fee is not refunded after review, except where GRS cannot complete the review.
+                    </p>
+
+                    {feeInstructions && (
+                      <p className="text-xs bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-gray-700 leading-relaxed">
+                        {feeInstructions}
+                      </p>
+                    )}
+
+                    {feeData?.status === "due" && (
+                      <div className="space-y-2 pt-1">
+                        <label className="text-xs font-medium text-gray-700 block">
+                          Your EcoCash reference <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={feeRef}
+                          onChange={(e) => { setFeeRef(e.target.value); setFeeError(null); }}
+                          placeholder="e.g. ECD2912345678"
+                          maxLength={100}
+                          className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] text-[15px] h-[46px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white"
+                        />
+                        {feeError && <p className="text-xs text-red-600">{feeError}</p>}
+                        {feeMsg && <p className="text-xs text-green-700 font-medium">{feeMsg}</p>}
+                        <button
+                          type="button"
+                          onClick={submitFeeRef}
+                          disabled={feeSubmitting || feeRef.trim().length < 4}
+                          className="w-full bg-[#1a5c2a] text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-[#145222] disabled:opacity-50 transition-colors"
+                        >
+                          {feeSubmitting ? "Saving…" : "Submit EcoCash Reference"}
+                        </button>
+                      </div>
+                    )}
+
+                    {feeData?.status === "due" && feeData.owner_reference && (
+                      <p className="text-xs text-gray-500 italic">
+                        Reference on file: <span className="font-mono text-gray-700">{feeData.owner_reference}</span> — awaiting GRS confirmation.
+                      </p>
+                    )}
+
+                    {feeData?.status === "paid" && (
+                      <p className="text-xs text-green-700 font-medium">✓ Fee confirmed by GRS. Your case is in the review queue.</p>
+                    )}
+
+                    {feeData?.status === "waived" && (
+                      <p className="text-xs text-blue-700">Fee waived by GRS.{feeData.note ? ` Reason: ${feeData.note}` : ""}</p>
+                    )}
+
+                    <a
+                      href={`/account/cases/${draftId}`}
+                      className="inline-block text-xs text-[#1a5c2a] hover:underline"
+                    >
+                      View my case →
+                    </a>
+                  </div>
                 </div>
               )}
             </div>
@@ -2507,35 +2784,39 @@ function NewSponsorshipWizardInner() {
           {step === TOTAL_STEPS ? (
             <div className="space-y-2">
               {caseStatus === "draft" ? (
-                <button
-                  onClick={handleSubmit}
-                  disabled={submitting || !title.trim() || !story.trim()}
-                  className="w-full rounded-[12px] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-                  style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800 }}
-                >
-                  {submitting && <Loader2 size={16} className="animate-spin" />}
-                  Submit for review →
-                </button>
-              ) : (
-                <a
-                  href={`/account/cases/${draftId}`}
-                  className="w-full rounded-[12px] flex items-center justify-center transition-colors"
-                  style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800, textDecoration: "none", display: "flex" }}
-                >
-                  View my case →
-                </a>
-              )}
+                <>
+                  <button
+                    onClick={handleSubmit}
+                    disabled={submitting || !title.trim() || !story.trim() || !ownerGatesReady}
+                    className="w-full rounded-[12px] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800 }}
+                  >
+                    {submitting && <Loader2 size={16} className="animate-spin" />}
+                    Submit for review →
+                  </button>
+                  {!ownerGatesReady && unmetOwnerGates.length > 0 && (
+                    <p className="text-xs text-red-600 text-center">
+                      Fix the {unmetOwnerGates.length} item{unmetOwnerGates.length !== 1 ? "s" : ""} above before submitting.
+                    </p>
+                  )}
+                </>
+              ) : null}
             </div>
           ) : (
-            <button
-              onClick={handleContinue}
-              disabled={!canContinue() || creating || saving}
-              className="w-full rounded-[12px] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800 }}
-            >
-              {(creating || saving) && <Loader2 size={16} className="animate-spin" />}
-              {step === 1 ? "Create Draft & Continue" : "Save & Continue"}
-            </button>
+            <>
+              <button
+                onClick={handleContinue}
+                disabled={!canContinue() || creating || saving}
+                className="w-full rounded-[12px] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                style={{ background: "#c8962a", color: "#12401d", height: 54, border: "none", fontSize: 17, fontWeight: 800 }}
+              >
+                {(creating || saving) && <Loader2 size={16} className="animate-spin" />}
+                {step === 1 ? "Create Draft & Continue" : "Save & Continue"}
+              </button>
+              {!canContinue() && canContinueReason() && (
+                <p className="text-xs text-red-600 text-center">{canContinueReason()}</p>
+              )}
+            </>
           )}
         </div>
 
