@@ -392,7 +392,7 @@ function PlayerVerificationPageInner() {
             </ul>
           </div>
 
-          {/* Submission form — gated behind $2 fee */}
+          {/* Submission form — gated behind verification fee */}
           {(status === "not_submitted" || status === "rejected") && !submitted && (
             <div className="space-y-4">
 
