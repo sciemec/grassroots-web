@@ -180,6 +180,7 @@ for `hasConsentFor()` logic. Missing row = consented. Player-facing blocks: sile
 **Git safety:** NEVER `git add .` or `git add -A`. Stage by file name only.
 NEVER `git stash` or `git pull` in a shared working tree. Use `git pull --rebase` only
 after confirming no other window is editing and the tree is clean.
+NEVER use `ALLOW_PUSH=1` unless Nigel has said "push" in this chat for this exact repo and branch.
 
 **Secrets:** NEVER print passwords, API keys, tokens, or connection strings.
 Report file and line number only.
