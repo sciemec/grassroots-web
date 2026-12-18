@@ -480,6 +480,10 @@ export default function FindTeamPage() {
     }
   };
 
+  // Section B (Looking For Club toggle) is hidden pending redesign.
+  // All LFC state/logic is kept intact — set this to true to restore.
+  const SHOW_LFC_SECTION = false;
+
   if (!hasHydrated) return null;
 
   const pending  = requests.filter((r) => r.status === "pending");
@@ -673,6 +677,8 @@ export default function FindTeamPage() {
                              or registered coach — never to the player.
             ════════════════════════════════════════════════════════════ */}
 
+        {SHOW_LFC_SECTION && (<>
+
         <div style={{ marginTop: 28, marginBottom: 6 }}>
           <span style={{ color: "#22c55e", fontSize: 10, fontWeight: 700, letterSpacing: "1.2px", textTransform: "uppercase" }}>
             Section B — Signal Club Availability
@@ -741,6 +747,8 @@ export default function FindTeamPage() {
             <div style={{ marginTop: 10, color: "#f87171", fontSize: 12 }}>{lfcError}</div>
           )}
         </div>
+
+        </>)}
 
       </div>
 

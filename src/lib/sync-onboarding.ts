@@ -102,7 +102,16 @@ export interface SavedOnboarding {
   role?: "player" | "coach";
   pIntents?: string[];
   cIntents?: string[];
-  p2?: { position: string; currentTeam: string; travelArea: string; trials: string };
+  p2?: {
+    position: string;
+    currentTeam: string;
+    travelArea: string;
+    trials: string;
+    targetLevel?: string;
+    availableFrom?: string;
+    trainingDays?: string;
+    previousClubs?: string;
+  };
   c2?: { teamName: string; province: string; district: string; area: string; ageGroups: string[]; squadGender: string };
   c3?: { teamStory: string; whatWouldChange: string; shareOnFacebook: boolean; storyDraft: string };
   completed?: boolean;
@@ -175,9 +184,13 @@ export async function syncOnboardingAnswers(
     const goals = normaliseGoals(pIntents ?? [], VALID_PLAYER_GOALS);
     answers = {
       v: 1,
-      ...(goals.length    && { goals }),
-      ...(p2?.currentTeam && { current_team: p2.currentTeam }),
-      ...(p2?.trials      && { upcoming_trials: p2.trials }),
+      ...(goals.length        && { goals }),
+      ...(p2?.currentTeam     && { current_team: p2.currentTeam }),
+      ...(p2?.trials          && { upcoming_trials: p2.trials }),
+      ...(p2?.targetLevel     && { target_level: p2.targetLevel }),
+      ...(p2?.availableFrom   && { available_from: p2.availableFrom }),
+      ...(p2?.trainingDays    && { training_days: p2.trainingDays }),
+      ...(p2?.previousClubs   && { previous_clubs: p2.previousClubs }),
     };
   } else {
     const goals     = normaliseGoals(cIntents ?? [], VALID_COACH_GOALS);

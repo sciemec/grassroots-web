@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   Shield, Search, Shirt, TrendingUp, GraduationCap, BarChart2,
   UserPlus, Target, Play, Heart, ChevronLeft, ChevronRight,
-  Sparkles, Check, MessageCircle, Video, Loader2, User,
+  Sparkles, Check, MessageCircle, Video, Loader2, User, Share2,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -81,6 +81,29 @@ const CURRENT_TEAM_OPTS = [
   "Academy",
   "Church/community team",
   "No team yet",
+];
+
+const TARGET_LEVELS = [
+  { value: "community",    label: "Community" },
+  { value: "district",     label: "District" },
+  { value: "provincial",   label: "Provincial" },
+  { value: "national",     label: "National" },
+  { value: "professional", label: "Professional" },
+];
+
+const AVAILABLE_FROM_OPTS = [
+  { value: "now",               label: "Now" },
+  { value: "next_month",        label: "Next month" },
+  { value: "in_3_months",       label: "In 3 months" },
+  { value: "in_6_months",       label: "In 6 months" },
+  { value: "after_school_year", label: "After school year" },
+];
+
+const TRAINING_DAYS_OPTS = [
+  { value: "1_2",   label: "1–2 days" },
+  { value: "3_4",   label: "3–4 days" },
+  { value: "5_6",   label: "5–6 days" },
+  { value: "daily", label: "Every day" },
 ];
 const ZW_PROVINCES = [
   "Bulawayo", "Harare", "Manicaland", "Mashonaland Central",
@@ -481,6 +504,10 @@ export default function OnboardingPage() {
     currentTeam: "",
     travelArea: "",
     trials: "",
+    targetLevel: "",
+    availableFrom: "",
+    trainingDays: "",
+    previousClubs: "",
   });
   const [p3, setP3] = useState({
     whoAreYou: "",
@@ -566,6 +593,7 @@ export default function OnboardingPage() {
     const isDefaultState =
       pIntents.length === 0 && cIntents.length === 0 &&
       !p2.position && !p2.currentTeam && !p2.travelArea && !p2.trials &&
+      !p2.targetLevel && !p2.availableFrom && !p2.trainingDays && !p2.previousClubs &&
       !p3.whoAreYou && !p3.goodAt && !p3.goal &&
       c2.ageGroups.length === 0 && !c2.teamName && !c2.province &&
       !c2.district && !c2.area && !c2.squadGender &&
@@ -864,13 +892,20 @@ export default function OnboardingPage() {
               />
             )}
 
+            <NextStepCard
+              icon={Share2}
+              title="Get your GRS SPORT TIMES poster"
+              subtitle="Share your profile — get seen by clubs and scouts"
+              href="/player/poster"
+            />
+
             <WaNote>
               We&apos;ll let you know when a club near you is looking for{" "}
               {pPositionHint()}, or a trial is announced.
             </WaNote>
 
             <GoldBtn onClick={() => router.push("/player")}>
-              Go to my profile
+              Go to my hub
             </GoldBtn>
 
             <p className="text-xs text-gray-400 text-center pt-1">
@@ -1327,6 +1362,91 @@ export default function OnboardingPage() {
               }
             })}
 
+            {/* Always shown — availability questions */}
+            <SectionLabel>YOUR AVAILABILITY</SectionLabel>
+            <div className="space-y-2.5">
+              <Card>
+                <p className="font-bold text-sm text-gray-900 mb-1">
+                  Target level
+                </p>
+                <p className="text-xs text-gray-500 mb-2">
+                  The highest level you want to play at.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {TARGET_LEVELS.map(({ value, label }) => (
+                    <Chip
+                      key={value}
+                      label={label}
+                      selected={p2.targetLevel === value}
+                      onClick={() =>
+                        setP2((d) => ({
+                          ...d,
+                          targetLevel: d.targetLevel === value ? "" : value,
+                        }))
+                      }
+                    />
+                  ))}
+                </div>
+              </Card>
+              <Card>
+                <p className="font-bold text-sm text-gray-900 mb-1">
+                  When are you available?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {AVAILABLE_FROM_OPTS.map(({ value, label }) => (
+                    <Chip
+                      key={value}
+                      label={label}
+                      selected={p2.availableFrom === value}
+                      onClick={() =>
+                        setP2((d) => ({
+                          ...d,
+                          availableFrom: d.availableFrom === value ? "" : value,
+                        }))
+                      }
+                    />
+                  ))}
+                </div>
+              </Card>
+              <Card>
+                <p className="font-bold text-sm text-gray-900 mb-1">
+                  Training days per week
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {TRAINING_DAYS_OPTS.map(({ value, label }) => (
+                    <Chip
+                      key={value}
+                      label={label}
+                      selected={p2.trainingDays === value}
+                      onClick={() =>
+                        setP2((d) => ({
+                          ...d,
+                          trainingDays: d.trainingDays === value ? "" : value,
+                        }))
+                      }
+                    />
+                  ))}
+                </div>
+              </Card>
+              {!isMinorOrUnknown(user?.age_group) && (
+                <Card>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="font-bold text-sm text-gray-900">
+                      Previous clubs
+                    </p>
+                    <span className="text-xs text-gray-400">Optional</span>
+                  </div>
+                  <TextInput
+                    placeholder="e.g. FC Harare U17, Dynamos Youth"
+                    value={p2.previousClubs}
+                    onChange={(v) =>
+                      setP2((d) => ({ ...d, previousClubs: v }))
+                    }
+                  />
+                </Card>
+              )}
+            </div>
+
             {/* Always shown */}
             <div className="mt-4">
               <WarningNote>
@@ -1359,6 +1479,11 @@ export default function OnboardingPage() {
                 onChange={(v) => setP3((d) => ({ ...d, whoAreYou: v }))}
                 rows={3}
               />
+              {isMinorOrUnknown(user?.age_group) && (
+                <p className="text-xs mt-1.5" style={{ color: "#a07a2a" }}>
+                  This won&apos;t appear on your poster.
+                </p>
+              )}
             </Card>
 
             <Card>
@@ -1374,6 +1499,11 @@ export default function OnboardingPage() {
                 onChange={(v) => setP3((d) => ({ ...d, goodAt: v }))}
                 rows={3}
               />
+              {isMinorOrUnknown(user?.age_group) && (
+                <p className="text-xs mt-1.5" style={{ color: "#a07a2a" }}>
+                  This won&apos;t appear on your poster.
+                </p>
+              )}
             </Card>
 
             <Card>
@@ -1389,6 +1519,11 @@ export default function OnboardingPage() {
                 onChange={(v) => setP3((d) => ({ ...d, goal: v }))}
                 rows={3}
               />
+              {isMinorOrUnknown(user?.age_group) && (
+                <p className="text-xs mt-1.5" style={{ color: "#a07a2a" }}>
+                  This won&apos;t appear on your poster.
+                </p>
+              )}
             </Card>
 
             <GreenBtn onClick={generateStory} disabled={generatingStory}>

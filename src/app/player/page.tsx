@@ -29,7 +29,11 @@ import {
   IconSend,
   IconGiftCard,
   IconLockFilled,
+  IconNews,
 } from "@tabler/icons-react";
+
+// Hide the "Looking For Club?" hub card — the LFC toggle lives on /player/find-team
+const SHOW_LFC_CARD = false;
 import { useAuthStore } from "@/lib/auth-store";
 import { useSportFeatures } from "@/hooks/useSportFeatures";
 import api from "@/lib/api";
@@ -292,14 +296,6 @@ export default function PlayerHubPage() {
   const [showPhotoBanner, setShowPhotoBanner] = useState(false);
 
   useEffect(() => {
-    // Server flag takes priority — if the backend confirms completion, never show the banner.
-    if (user?.player_onboarding_completed) return;
-    const done = localStorage.getItem("grs_onboarding_done");
-    const dismissed = localStorage.getItem("grs_onboarding_dismissed");
-    if (!done && !dismissed) setShowOnboardingBanner(true);
-  }, [user?.player_onboarding_completed]);
-
-  useEffect(() => {
     if (!token) return;
     api
       .get("/profile")
@@ -309,6 +305,18 @@ export default function PlayerHubPage() {
 
         const pct: number = prof.profile_complete_pct ?? 0;
         setProfilePct(pct);
+
+        // Poster banner: show when player has not yet set intents in Get Started.
+        // Dismissed for 3 days when user clicks ×.
+        const intents = raw.onboarding_intents;
+        const hasIntents = Array.isArray(intents) && intents.length > 0;
+        if (!hasIntents) {
+          const dismissedUntil = parseInt(
+            localStorage.getItem("grs_poster_banner_dismissed_until") ?? "0",
+            10
+          );
+          if (Date.now() >= dismissedUntil) setShowOnboardingBanner(true);
+        }
 
         const missingPosition = !(prof.position_primary ?? prof.position);
         const missingProvince = !raw.province;
@@ -403,10 +411,10 @@ export default function PlayerHubPage() {
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: "#c8962a", fontSize: 13, fontWeight: 700 }}>
-                Set up your profile in 3 steps
+                Finish Get Started and get your poster
               </div>
               <div style={{ color: "#b89060", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
-                Tell us what you&apos;re looking for so we can connect you with clubs, scouts and support.
+                Tell us what you&apos;re looking for and get your GRS SPORT TIMES poster.
               </div>
               <Link
                 href="/onboarding"
@@ -427,7 +435,10 @@ export default function PlayerHubPage() {
             </div>
             <button
               onClick={() => {
-                localStorage.setItem("grs_onboarding_dismissed", "true");
+                localStorage.setItem(
+                  "grs_poster_banner_dismissed_until",
+                  String(Date.now() + 3 * 86_400_000)
+                );
                 setShowOnboardingBanner(false);
               }}
               style={{
@@ -771,6 +782,14 @@ export default function PlayerHubPage() {
           title="Highlight Vault"
           subtitle="Your video library"
         />
+        <HubCard
+          href="/player/poster"
+          icon={IconNews}
+          iconBg={DG}
+          iconColor={GL}
+          title="My Poster"
+          subtitle="Your GRS SPORT TIMES poster"
+        />
 
         {/* Section — Find a Team */}
         <SectionLabel label="Find a team" />
@@ -782,14 +801,16 @@ export default function PlayerHubPage() {
           title="Find a Team"
           subtitle="Browse open trials and clubs across Zimbabwe"
         />
-        <HubCard
-          href="/player/profile"
-          icon={IconUsers}
-          iconBg={G}
-          iconColor={GL}
-          title="Looking for a club?"
-          subtitle="Signal you&apos;re open — let verified coaches find you"
-        />
+        {SHOW_LFC_CARD && (
+          <HubCard
+            href="/player/find-team"
+            icon={IconUsers}
+            iconBg={G}
+            iconColor={GL}
+            title="Looking for a club?"
+            subtitle="Signal you&apos;re open — let verified coaches find you"
+          />
+        )}
 
         {/* Section — Sponsorships */}
         <SectionLabel label="Sponsorships" />

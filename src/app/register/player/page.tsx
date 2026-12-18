@@ -448,10 +448,10 @@ export default function RegisterPlayerPage() {
               </div>
               {computedAgeGroup !== 'under_13' && !localStorage.getItem('grs_fb_welcomed') && <FbFollowCard />}
               <button
-                onClick={() => router.push("/player/profile")}
+                onClick={() => router.push("/onboarding")}
                 className="w-full bg-[#1a5c2a] text-white py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2"
               >
-                Go to my profile <ArrowRight size={16} />
+                Get started <ArrowRight size={16} />
               </button>
             </div>
           )}
@@ -467,10 +467,10 @@ export default function RegisterPlayerPage() {
               <WaButton />
               {computedAgeGroup !== 'under_13' && !localStorage.getItem('grs_fb_welcomed') && <FbFollowCard />}
               <button
-                onClick={() => router.push("/player")}
+                onClick={() => router.push("/onboarding")}
                 className="w-full bg-[#1a5c2a] text-white py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2"
               >
-                Go to my hub <ArrowRight size={16} />
+                Get started <ArrowRight size={16} />
               </button>
             </div>
           )}
