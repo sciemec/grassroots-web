@@ -62,6 +62,7 @@ export default function PlayerGiftCardPage() {
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
 
   const [loading, setLoading]         = useState(true);
+  const [loadError, setLoadError]     = useState<string | null>(null);
   const [unlock, setUnlock]           = useState<UnlockStatus | null>(null);
   const [cards, setCards]             = useState<GiftCard[]>([]);
   const [creating, setCreating]       = useState(false);
@@ -85,13 +86,18 @@ export default function PlayerGiftCardPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [unlockRes, mineRes] = await Promise.all([
         api.get("/gift-cards/unlock-status").catch(() => null),
         api.get("/gift-cards/mine").catch(() => null),
       ]);
-      if (unlockRes) setUnlock(unlockRes.data);
-      if (mineRes)   setCards(mineRes.data.data ?? []);
+      if (!unlockRes) {
+        setLoadError("Couldn't load your card data. Please try again.");
+      } else {
+        setUnlock(unlockRes.data);
+      }
+      if (mineRes) setCards(mineRes.data.data ?? []);
     } finally {
       setLoading(false);
     }
@@ -160,6 +166,24 @@ export default function PlayerGiftCardPage() {
         >
           Sign in
         </a>
+      </div>
+    );
+  }
+
+  if (!loading && loadError) {
+    return (
+      <div className="min-h-screen bg-[#f4f2ee] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <AlertCircle size={36} className="text-red-400" />
+        <div>
+          <p className="text-sm font-bold text-gray-900">{loadError}</p>
+          <p className="text-xs text-gray-400 mt-1">Check your connection or try refreshing.</p>
+        </div>
+        <button
+          onClick={load}
+          className="px-6 py-3 bg-[#1a4329] text-white font-black rounded-xl text-sm"
+        >
+          Try again
+        </button>
       </div>
     );
   }
