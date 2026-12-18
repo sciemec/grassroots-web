@@ -71,7 +71,8 @@ function SubscriptionContent() {
   const [pollUrl, setPollUrl] = useState<string | null>(null);
   const [pollStatus, setPollStatus] = useState<"waiting" | "paid" | "failed" | null>(null);
 
-  const subsEnabled = process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== "false";
+  const subsEnabled   = process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== "false";
+  const paynowEnabled = process.env.NEXT_PUBLIC_PAYNOW_SUBSCRIPTIONS_ENABLED !== "false";
 
   useEffect(() => {
     if (!subsEnabled) { setLoading(false); return; } // subscriptions off — no API call needed
@@ -341,11 +342,17 @@ function SubscriptionContent() {
           </div>
         )}
 
+        {!paynowEnabled && (
+          <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-5 py-4 text-sm text-amber-700 dark:text-amber-400">
+            <strong>New subscriptions are temporarily paused.</strong> Existing subscriptions remain active until their expiry date.
+          </div>
+        )}
+
         {payError && (
           <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{payError}</div>
         )}
 
-        <button onClick={subscribe} disabled={paying || sub?.is_premium || pollStatus === "waiting"}
+        <button onClick={subscribe} disabled={paying || sub?.is_premium || pollStatus === "waiting" || !paynowEnabled}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors">
           {paying ? (
             <><Loader2 className="h-4 w-4 animate-spin" /> Processing payment…</>
