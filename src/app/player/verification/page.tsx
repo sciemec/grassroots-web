@@ -76,6 +76,7 @@ function PlayerVerificationPageInner() {
   const searchParams = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const _hasHydrated = useAuthStore((s) => s._hasHydrated);
+  const returnTo = searchParams?.get('return') ?? '/player/profile';
 
   const [verif, setVerif] = useState<VerificationData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -685,7 +686,7 @@ function PlayerVerificationPageInner() {
                   : "Our team will review it within 1–2 business days. You\u2019ll receive a notification once it\u2019s processed."}
               </p>
               <Link
-                href="/player/profile"
+                href={returnTo}
                 className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
               >
                 Back to profile
@@ -696,7 +697,7 @@ function PlayerVerificationPageInner() {
           {status === "approved" && (
             <div className="text-center">
               <Link
-                href="/player/profile"
+                href={returnTo}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
               >
                 Back to profile

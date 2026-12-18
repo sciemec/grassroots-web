@@ -353,6 +353,7 @@ export default function FindTeamPage() {
   const [lfcLoading,    setLfcLoading]    = useState(false);
   const [lfcError,      setLfcError]      = useState("");
   const [showLfcModal,  setShowLfcModal]  = useState(false);
+  const [lfcIdentityRequired, setLfcIdentityRequired] = useState(false);
 
   // Load profile once on mount
   useEffect(() => {
@@ -448,6 +449,7 @@ export default function FindTeamPage() {
   const handleLfcToggle = () => {
     if (!lfcOn) {
       setLfcError("");
+      setLfcIdentityRequired(false);
       setShowLfcModal(true);
     } else {
       setLfcLoading(true);
@@ -466,8 +468,13 @@ export default function FindTeamPage() {
       setLfcOn(true);
       setShowLfcModal(false);
     } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setLfcError(msg ?? "Failed to enable. Please try again.");
+      const resp = (e as { response?: { data?: { message?: string; code?: string } } })?.response?.data;
+      if (resp?.code === "IDENTITY_REQUIRED") {
+        setLfcIdentityRequired(true);
+        setShowLfcModal(false);
+      } else {
+        setLfcError(resp?.message ?? "Failed to enable. Please try again.");
+      }
     } finally {
       setLfcLoading(false);
     }
@@ -671,6 +678,24 @@ export default function FindTeamPage() {
             Section B — Signal Club Availability
           </span>
         </div>
+
+        {lfcIdentityRequired && (
+          <div style={{
+            background: "#fffbeb", border: "1px solid #f59e0b", borderRadius: 12,
+            padding: "12px 14px", marginBottom: 10,
+            display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8,
+          }}>
+            <span style={{ fontSize: 12.5, color: "#92400e", fontWeight: 600 }}>
+              🔒 Identity verification required to enable Looking For Club.
+            </span>
+            <Link
+              href="/player/verification?return=/player/find-team"
+              style={{ fontSize: 12, fontWeight: 700, color: "#1a5c2a", textDecoration: "underline", whiteSpace: "nowrap" }}
+            >
+              Verify now →
+            </Link>
+          </div>
+        )}
 
         <div style={{
           background: lfcOn ? "#0d2a1a" : "#141414",
