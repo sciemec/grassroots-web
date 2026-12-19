@@ -8,7 +8,7 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://bhora-ai.onrender.com/ap
 
 type SocialPost = {
   id: string;
-  type: 'case' | 'arena' | 'looking_for_club';
+  type: 'case' | 'arena' | 'looking_for_club' | 'player_poster';
   ref_id: string;
   status: 'pending' | 'approved' | 'posted' | 'failed' | 'skipped';
   caption: string;
@@ -55,6 +55,12 @@ const STATUS_COLOURS: Record<string, string> = {
   skipped:  'bg-gray-100 text-gray-600',
 };
 
+const VERIF_COLOURS: Record<string, string> = {
+  'GRS verified':       'bg-green-100 text-green-800 border border-green-200',
+  'WhatsApp confirmed': 'bg-amber-100 text-amber-800 border border-amber-200',
+  'Not verified':       'bg-gray-100  text-gray-600  border border-gray-200',
+};
+
 export default function FacebookQueuePage() {
   const token = useAuthStore((s) => s.token);
   const [posts, setPosts] = useState<SocialPost[]>([]);
@@ -69,6 +75,7 @@ export default function FacebookQueuePage() {
   const [savingCaption, setSavingCaption] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -225,6 +232,7 @@ export default function FacebookQueuePage() {
             <option value="case">Case</option>
             <option value="arena">Arena</option>
             <option value="looking_for_club">Looking For Club</option>
+            <option value="player_poster">Player Poster</option>
           </select>
           <select
             value={statusFilter}
@@ -253,7 +261,13 @@ export default function FacebookQueuePage() {
       )}
 
       <div className="space-y-4">
-        {posts.map((post) => (
+        {posts.map((post) => {
+          const isPoster          = post.type === 'player_poster';
+          const posterUrl         = isPoster && typeof post.meta_json.poster_url         === 'string' ? post.meta_json.poster_url         : null;
+          const ageTierRaw        = isPoster && typeof post.meta_json.age_tier           === 'string' ? post.meta_json.age_tier           : null;
+          const verificationLabel = isPoster && typeof post.meta_json.verification_label === 'string' ? post.meta_json.verification_label : null;
+          const ageTierDisplay    = ageTierRaw === '16_17' ? '16–17' : ageTierRaw === 'adult' ? 'Adult' : null;
+          return (
           <div key={post.id} className={`bg-white rounded-xl border shadow-sm overflow-hidden ${post.withdrawal_flagged_at ? 'border-amber-400' : 'border-gray-200'}`}>
             {post.withdrawal_flagged_at && (
               <div className="flex items-center gap-2 px-4 py-2 bg-amber-50 border-b border-amber-300 text-amber-800 text-xs font-semibold">
@@ -271,6 +285,21 @@ export default function FacebookQueuePage() {
                     alt=""
                     className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
                   />
+                )}
+                {posterUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewUrl(posterUrl)}
+                    className="flex-shrink-0 rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-green-500"
+                    title="Click to view full poster"
+                  >
+                    <img
+                      src={posterUrl}
+                      alt="Poster preview"
+                      className="w-14 rounded-lg object-cover"
+                      style={{ height: '4.5rem' }}
+                    />
+                  </button>
                 )}
 
                 <div className="flex-1 min-w-0">
@@ -300,11 +329,23 @@ export default function FacebookQueuePage() {
                         ⚠ Changes pending
                       </span>
                     )}
+                    {ageTierDisplay && (
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                        {ageTierDisplay}
+                      </span>
+                    )}
+                    {verificationLabel && (
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${VERIF_COLOURS[verificationLabel] ?? 'bg-gray-100 text-gray-600 border border-gray-200'}`}>
+                        {verificationLabel}
+                      </span>
+                    )}
                   </div>
 
                   <p className="text-sm font-semibold text-gray-800 truncate">
                     {post.type === 'looking_for_club'
                       ? (post.lfc_first_name ?? 'Player') + ' — Looking for Club'
+                      : isPoster
+                      ? 'GRS Sport Times Poster'
                       : (post.case_title ?? post.arena_body?.slice(0, 80) ?? post.ref_id)}
                   </p>
                   {post.type === 'looking_for_club' && (post.lfc_position || post.lfc_sport || post.lfc_province) && (
@@ -424,7 +465,8 @@ export default function FacebookQueuePage() {
               {post.posted_at && ` · Posted ${new Date(post.posted_at).toLocaleString()}`}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {posts.length === 0 && !loading && (
@@ -451,6 +493,27 @@ export default function FacebookQueuePage() {
           >
             Next
           </button>
+        </div>
+      )}
+      {/* Poster full-size preview modal */}
+      {previewUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80"
+          onClick={() => setPreviewUrl(null)}
+        >
+          <div className="relative max-h-screen max-w-sm w-full px-4" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => setPreviewUrl(null)}
+              className="absolute -top-8 right-4 text-white/70 hover:text-white text-sm font-medium"
+            >
+              Close ✕
+            </button>
+            <img
+              src={previewUrl}
+              alt="Full poster"
+              className="w-full rounded-xl shadow-2xl object-contain max-h-[90vh]"
+            />
+          </div>
         </div>
       )}
     </div>
