@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft, ShieldCheck, Upload, Clock, CheckCircle2,
-  XCircle, Camera, FileText, RefreshCw, Video, Copy, Check,
+  XCircle, Camera, RefreshCw, Video, Copy, Check, Image as ImageIcon,
 } from "lucide-react";
 import { CameraPermissionHelp } from "@/components/ui/camera-permission-help";
 import { useAuthStore } from "@/lib/auth-store";
@@ -30,8 +30,8 @@ const STATUS_CONFIG: Record<VerifStatus, { icon: typeof ShieldCheck; label: stri
   not_submitted: {
     icon: ShieldCheck,
     label: "Not submitted",
-    color: "text-muted-foreground",
-    bg: "bg-muted",
+    color: "text-gray-700",   // was text-muted-foreground (#c8edd0 mint — invisible on white bg)
+    bg: "bg-gray-100",        // was bg-muted (rgba(255,255,255,0.06) — near-invisible on white bg)
     desc: "Submit a selfie and valid ID document to become a verified player. Verification increases trust with scouts.",
   },
   pending: {
@@ -71,6 +71,37 @@ const DOCUMENT_TYPES = [
   { value: "school_id", label: "School ID Card" },
 ];
 
+/**
+ * Scale an image File down to at most maxPx on its longest side and
+ * re-encode as JPEG at the given quality. PDFs and non-image types are
+ * returned unchanged. Falls back to the original File on any error.
+ */
+async function compressImage(file: File, maxPx = 1600, quality = 0.8): Promise<File> {
+  if (file.type === "application/pdf" || !file.type.startsWith("image/")) return file;
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width: w, height: h } = img;
+      if (Math.max(w, h) > maxPx) {
+        if (w >= h) { h = Math.round(h * maxPx / w); w = maxPx; }
+        else        { w = Math.round(w * maxPx / h); h = maxPx; }
+      }
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      c.getContext("2d")?.drawImage(img, 0, 0, w, h);
+      c.toBlob((blob) => {
+        resolve(blob
+          ? new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: "image/jpeg" })
+          : file);
+      }, "image/jpeg", quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
 function PlayerVerificationPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -97,10 +128,11 @@ function PlayerVerificationPageInner() {
   const [feeError, setFeeError] = useState("");
   const [copied, setCopied] = useState(false);
 
-  // Selfie camera state
+  // Selfie state
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const selfieInputRef = useRef<HTMLInputElement>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [selfieBlob, setSelfieBlob] = useState<Blob | null>(null);
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
@@ -127,7 +159,7 @@ function PlayerVerificationPageInner() {
   // Fetch the GRS reference code when the fee is not yet paid.
   useEffect(() => {
     if (!_hasHydrated || !user || verif?.fee_paid) return;
-    if (verif?.status === undefined) return; // still loading verif
+    if (verif?.status === undefined) return;
     setLoadingFeeRef(true);
     api.get("/verification/fee/request")
       .then((res) => {
@@ -147,9 +179,7 @@ function PlayerVerificationPageInner() {
 
   // Stop camera on unmount
   useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-    };
+    return () => { streamRef.current?.getTracks().forEach((t) => t.stop()); };
   }, []);
 
   const copyRef = async () => {
@@ -177,11 +207,9 @@ function PlayerVerificationPageInner() {
     }
   };
 
-
   const startCamera = async () => {
     setCameraError("");
     try {
-      // Try with ideal constraints first, fall back to basic video if it fails
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -189,39 +217,20 @@ function PlayerVerificationPageInner() {
         });
       } catch (e) {
         const name = e instanceof DOMException ? e.name : "";
-        // Re-throw permission errors — don't silently retry
         if (name === "NotAllowedError" || name === "PermissionDeniedError") throw e;
-        // Constraint issue — retry with minimal constraints
         stream = await navigator.mediaDevices.getUserMedia({ video: true });
       }
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
+      if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play(); }
       setCameraActive(true);
     } catch (err) {
       const name = err instanceof DOMException ? err.name : "";
       const msg  = err instanceof Error ? err.message.toLowerCase() : "";
-      const isDenied =
-        name === "NotAllowedError" ||
-        name === "PermissionDeniedError" ||
-        msg.includes("permission") ||
-        msg.includes("notallowed") ||
-        msg.includes("denied");
-      const isNotFound =
-        name === "NotFoundError" ||
-        name === "DevicesNotFoundError" ||
-        msg.includes("notfound") ||
-        msg.includes("devices");
-
-      if (isDenied) {
-        setCameraError("permission denied");
-      } else if (isNotFound) {
-        setCameraError("No camera found on this device.");
-      } else {
-        setCameraError("Could not open camera. Try a different browser or check your camera settings.");
-      }
+      const isDenied  = name === "NotAllowedError" || name === "PermissionDeniedError" || msg.includes("permission") || msg.includes("notallowed") || msg.includes("denied");
+      const isNotFound = name === "NotFoundError" || name === "DevicesNotFoundError" || msg.includes("notfound") || msg.includes("devices");
+      if (isDenied)        setCameraError("permission denied");
+      else if (isNotFound) setCameraError("No camera found on this device.");
+      else                 setCameraError("Could not open camera. Try a different browser or check your camera settings.");
     }
   };
 
@@ -232,27 +241,55 @@ function PlayerVerificationPageInner() {
   };
 
   const capturePhoto = () => {
-    const video = videoRef.current;
+    const video  = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    // Scale down to at most 1600 px on the long side before encoding
+    const MAX_PX = 1600;
+    let w = video.videoWidth, h = video.videoHeight;
+    if (Math.max(w, h) > MAX_PX) {
+      if (w >= h) { h = Math.round(h * MAX_PX / w); w = MAX_PX; }
+      else        { w = Math.round(w * MAX_PX / h); h = MAX_PX; }
+    }
+    canvas.width = w; canvas.height = h;
+    canvas.getContext("2d")?.drawImage(video, 0, 0, w, h);
     canvas.toBlob((blob) => {
-      if (!blob) return;
+      if (!blob) {
+        // canvas.toBlob can return null in rare cases (empty canvas, OOM)
+        setCameraError("Could not capture the photo. Please try again.");
+        return;
+      }
       setSelfieBlob(blob);
       setSelfiePreview(canvas.toDataURL("image/jpeg"));
       stopCamera();
-    }, "image/jpeg", 0.9);
+    }, "image/jpeg", 0.8);
   };
 
   const retakeSelfie = () => {
     setSelfieBlob(null);
     setSelfiePreview(null);
-    startCamera();
+    // Do not auto-start camera — let the player choose camera or gallery again
   };
 
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  /** Pick a selfie from the device gallery instead of the camera. */
+  const handleSelfieFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    // Reset so the same file can be re-picked after a retake
+    e.target.value = "";
+    setCameraError("");
+    try {
+      const compressed = await compressImage(f);
+      setSelfieBlob(compressed);
+      const reader = new FileReader();
+      reader.onload = (ev) => setSelfiePreview(ev.target?.result as string);
+      reader.readAsDataURL(compressed);
+    } catch {
+      setCameraError("Could not load that photo. Please try another.");
+    }
+  };
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
     if (f.size > 10 * 1024 * 1024) {
@@ -260,9 +297,10 @@ function PlayerVerificationPageInner() {
       return;
     }
     setSubmitError("");
-    setFile(f);
+    const compressed = await compressImage(f);
+    setFile(compressed);
     if (preview) URL.revokeObjectURL(preview);
-    setPreview(URL.createObjectURL(f));
+    setPreview(URL.createObjectURL(compressed));
   };
 
   const clearFile = () => {
@@ -278,16 +316,23 @@ function PlayerVerificationPageInner() {
     setSubmitError("");
     const formData = new FormData();
     formData.append("document_type", docType);
-    formData.append("document", file);          // backend expects "document"
+    formData.append("document", file);
     formData.append("selfie_image", selfieBlob, "selfie.jpg");
     try {
-      const res = await api.post("/verification/submit", formData);
+      // Use a 120 s timeout — the global api instance has 15 s which is too short for image uploads.
+      const res = await api.post("/verification/submit", formData, { timeout: 120_000 });
       const returnedStatus = (res.data.status as VerifStatus) ?? "pending";
       setSubmitted(true);
       setVerif((v) => v ? { ...v, status: returnedStatus, document_type: docType, created_at: new Date().toISOString() } : v);
     } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setSubmitError(msg ?? "Failed to submit. Please try again.");
+      const err = e as { code?: string; message?: string; response?: { status?: number; data?: { message?: string } } };
+      if (err.code === "ECONNABORTED" || err.message?.toLowerCase().includes("timeout")) {
+        setSubmitError("The upload took too long. Check your connection and try again.");
+      } else if (err.response?.status === 413) {
+        setSubmitError("That photo is too large. Try a smaller one.");
+      } else {
+        setSubmitError(err.response?.data?.message ?? "Failed to submit. Please try again.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -326,7 +371,7 @@ function PlayerVerificationPageInner() {
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div>
-              <h1 className="text-2xl font-bold">Identity Verification</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Identity Verification</h1>
               <p className="text-sm text-muted-foreground">Get verified to increase scout trust</p>
             </div>
           </div>
@@ -337,7 +382,8 @@ function PlayerVerificationPageInner() {
               <StatusIcon className={`h-6 w-6 flex-shrink-0 ${cfg.color}`} />
               <div>
                 <p className={`font-semibold ${cfg.color}`}>{cfg.label}</p>
-                <p className="mt-0.5 text-sm text-muted-foreground">{cfg.desc}</p>
+                {/* text-gray-600 instead of text-muted-foreground so it reads on all light status card bgs */}
+                <p className="mt-0.5 text-sm text-gray-600">{cfg.desc}</p>
               </div>
             </div>
             {verif?.admin_notes && (
@@ -403,7 +449,7 @@ function PlayerVerificationPageInner() {
                       <span className="text-base font-bold text-amber-600">${feeAmount}</span>
                     </div>
                     <div>
-                      <h2 className="font-semibold">One-time verification fee</h2>
+                      <h2 className="font-semibold text-white">One-time verification fee</h2>
                       <p className="text-xs text-muted-foreground">Paid once, valid for life — covers admin review cost</p>
                     </div>
                   </div>
@@ -430,7 +476,6 @@ function PlayerVerificationPageInner() {
                     </div>
                   ) : (
                     <>
-                      {/* Step 1: GRS reference code */}
                       {feeRef && (
                         <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3">
                           <p className="text-xs font-semibold text-amber-700 mb-1">Your GRS reference code</p>
@@ -453,9 +498,8 @@ function PlayerVerificationPageInner() {
                         </div>
                       )}
 
-                      {/* Step 2: submit transaction ID */}
                       <div className="mb-4">
-                        <label className="mb-1.5 block text-sm font-medium">
+                        <label className="mb-1.5 block text-sm font-medium text-white">
                           EcoCash transaction ID
                         </label>
                         <input
@@ -494,13 +538,21 @@ function PlayerVerificationPageInner() {
 
               {/* Step 1 — Selfie */}
               <div className="rounded-xl border bg-card p-5">
+                {/* Hidden input for gallery selfie — triggered by "Choose a photo" button */}
+                <input
+                  ref={selfieInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleSelfieFile}
+                  className="sr-only"
+                />
+
                 <div className="mb-4 flex items-center gap-2">
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
-                  <h2 className="font-semibold">Take a selfie <span className="text-destructive">*</span></h2>
+                  <h2 className="font-semibold text-white">Take a selfie <span className="text-destructive">*</span></h2>
                   <span className="ml-auto text-xs text-muted-foreground">Required</span>
                 </div>
 
-                {/* Camera / selfie preview */}
                 {selfiePreview ? (
                   <div className="flex flex-col items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -545,26 +597,53 @@ function PlayerVerificationPageInner() {
                       We need a photo of your face to match against your ID document.
                     </p>
                     {cameraError && cameraError.includes("permission") ? (
-                      <CameraPermissionHelp onRetry={startCamera} />
+                      <>
+                        <CameraPermissionHelp onRetry={startCamera} />
+                        <button
+                          type="button"
+                          onClick={() => selfieInputRef.current?.click()}
+                          className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors"
+                        >
+                          <ImageIcon className="h-4 w-4" /> Choose a photo
+                        </button>
+                      </>
                     ) : cameraError ? (
                       <>
                         <p className="text-center text-sm text-destructive">{cameraError}</p>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={startCamera}
+                            className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors"
+                          >
+                            <Camera className="h-4 w-4" /> Try Again
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selfieInputRef.current?.click()}
+                            className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors"
+                          >
+                            <ImageIcon className="h-4 w-4" /> Choose a photo
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-wrap justify-center gap-2">
                         <button
                           type="button"
                           onClick={startCamera}
                           className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors"
                         >
-                          <Camera className="h-4 w-4" /> Try Again
+                          <Camera className="h-4 w-4" /> Open Camera
                         </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={startCamera}
-                        className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors"
-                      >
-                        <Camera className="h-4 w-4" /> Open Camera
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => selfieInputRef.current?.click()}
+                          className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors"
+                        >
+                          <ImageIcon className="h-4 w-4" /> Choose a photo
+                        </button>
+                      </div>
                     )}
                   </div>
                 )}
@@ -574,13 +653,13 @@ function PlayerVerificationPageInner() {
               <div className="rounded-xl border bg-card p-5">
                 <div className="mb-4 flex items-center gap-2">
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>
-                  <h2 className="font-semibold">
+                  <h2 className="font-semibold text-white">
                     {status === "rejected" ? "Re-submit document" : "Upload ID document"} <span className="text-destructive">*</span>
                   </h2>
                 </div>
 
                 <div className="mb-4">
-                  <label className="mb-1.5 block text-sm font-medium">Document type</label>
+                  <label className="mb-1.5 block text-sm font-medium text-white">Document type</label>
                   <div className="grid grid-cols-2 gap-2">
                     {DOCUMENT_TYPES.map(({ value, label }) => (
                       <button
@@ -588,7 +667,9 @@ function PlayerVerificationPageInner() {
                         type="button"
                         onClick={() => setDocType(value)}
                         className={`rounded-xl border p-3 text-left text-sm font-medium transition-all ${
-                          docType === value ? "border-primary bg-primary/5" : "border-muted hover:bg-muted"
+                          docType === value
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-muted text-white hover:bg-muted"
                         }`}
                       >
                         {label}
@@ -598,7 +679,7 @@ function PlayerVerificationPageInner() {
                 </div>
 
                 <div className="mb-4">
-                  <label className="mb-1.5 block text-sm font-medium">Document photo</label>
+                  <label className="mb-1.5 block text-sm font-medium text-white">Document photo</label>
                   <label className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 transition-colors hover:bg-muted/40 ${preview ? "border-primary/40" : "border-muted"}`}>
                     <input
                       type="file"
@@ -616,7 +697,7 @@ function PlayerVerificationPageInner() {
                       <>
                         <Upload className="h-8 w-8 text-muted-foreground" />
                         <div className="text-center">
-                          <p className="text-sm font-medium">Tap to upload a photo</p>
+                          <p className="text-sm font-medium text-white">Tap to upload a photo</p>
                           <p className="text-xs text-muted-foreground">JPG, PNG, PDF · Max 10MB · Must be clearly readable</p>
                         </div>
                       </>
