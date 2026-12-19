@@ -120,13 +120,12 @@ function HubCard({
   );
 }
 
-// ─── Gift Card hub card (locked / unlocked) ───────────────────────────────────
+// ─── Community Support Card hub card (locked / unlocked) ─────────────────────
 
 function GiftCardHubCard({ unlock }: { unlock: GiftCardUnlock | null }) {
   const locked = unlock ? !unlock.can_unlock : false; // null = loading, treat as unlocked to avoid flash
 
   if (!locked) {
-    // Unlocked state — same style as HubCard
     return (
       <Link
         href="/player/gift-card"
@@ -145,34 +144,22 @@ function GiftCardHubCard({ unlock }: { unlock: GiftCardUnlock | null }) {
           <IconGiftCard size={18} color="#fac775" />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ color: "#fff", fontSize: 13, fontWeight: 500 }}>Sponsorship Gift Card</div>
-          <div style={{ color: "#777", fontSize: 10.5, marginTop: 2 }}>Unlock a card to ask for sponsorship.</div>
+          <div style={{ color: "#fff", fontSize: 13, fontWeight: 500 }}>Community Support Card</div>
+          <div style={{ color: "#777", fontSize: 10.5, marginTop: 2 }}>Ask your community for kit and equipment support.</div>
         </div>
         <IconChevronRight size={16} color="#555" />
       </Link>
     );
   }
 
-  // Locked state — show progress, link to Arena
-  const total    = unlock!.arena_total;
-  const need     = unlock!.arena_required_total;
-  const recent   = unlock!.arena_recent;
-  const rNeed    = unlock!.arena_required_recent;
-  const rDays    = unlock!.arena_recent_days;
-  const totalOk  = total >= need;
-  const recentOk = recent >= rNeed;
-
-  let progressMsg = "";
-  if (!totalOk) {
-    const left = need - total;
-    progressMsg = `${total} of ${need} Arena posts. Post ${left} more to unlock.`;
-  } else if (!recentOk) {
-    progressMsg = `No recent Arena post in the last ${rDays} days. Post once to unlock.`;
-  }
+  // Locked — show what's missing, always link to /player/gift-card
+  const subtitle = !unlock!.verified
+    ? "Verify your identity with an admin to unlock"
+    : "Guardian consent required — ask your guardian to log in";
 
   return (
     <Link
-      href="/arena"
+      href="/player/gift-card"
       style={{
         display: "flex",
         alignItems: "center",
@@ -194,8 +181,8 @@ function GiftCardHubCard({ unlock }: { unlock: GiftCardUnlock | null }) {
         </div>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ color: "#aaa", fontSize: 13, fontWeight: 500 }}>Sponsorship Gift Card</div>
-        <div style={{ color: "#f59e0b", fontSize: 10.5, marginTop: 2 }}>{progressMsg || "Post on the Arena to unlock"}</div>
+        <div style={{ color: "#aaa", fontSize: 13, fontWeight: 500 }}>Community Support Card</div>
+        <div style={{ color: "#f59e0b", fontSize: 10.5, marginTop: 2 }}>{subtitle}</div>
       </div>
       <IconChevronRight size={16} color="#555" />
     </Link>
@@ -271,15 +258,10 @@ function DrillGroupCard() {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 interface GiftCardUnlock {
-  arena_ok: boolean;
-  arena_total: number;
-  arena_recent: number;
-  arena_required_total: number;
-  arena_required_recent: number;
-  arena_recent_days: number;
   verified: boolean;
-  videos_ok: boolean;
+  guardian_consent_ok: boolean;
   can_unlock: boolean;
+  is_minor: boolean;
 }
 
 export default function PlayerHubPage() {

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import {
-  Loader2, Gift, MapPin, User, Clock, AlertCircle, CheckCircle2, Play,
+  Loader2, Gift, MapPin, User, Clock, AlertCircle, CheckCircle2, Play, CreditCard,
 } from "lucide-react";
 import api from "@/lib/api";
 
@@ -26,10 +26,9 @@ interface PublicCard {
   province: string | null;
   photo_url: string | null;
   goal_text: string | null;
+  purpose_text: string | null;
   level_cents: number;
-  level_label: string | null;
-  level_includes: string[];
-  level_rewards: string[];
+  level_label: string;
   received_cents: number;
   target_cents: number;
   target_met: boolean;
@@ -38,8 +37,32 @@ interface PublicCard {
   closes_at: string | null;
   days_left: number;
   videos: Video[];
+  payee_type: string | null;
+  masked_payee_account: string | null;
+  payee_provider: string | null;
+  payee_name: string | null;
   disclaimer: string;
 }
+
+interface PledgePayee {
+  payee_type: string;
+  payee_name: string;
+  payee_provider: string;
+  payee_account_number: string;
+}
+
+interface PledgeResult {
+  pledge_id: string;
+  amount_cents: number;
+  payee: PledgePayee | null;
+  payee_hint: string;
+}
+
+const PAYEE_LABELS: Record<string, string> = {
+  guardian: "Parent / Guardian",
+  coach: "Coach",
+  supplier: "Supplier",
+};
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
@@ -47,9 +70,9 @@ export default function PublicGiftCardPage() {
   const params = useParams();
   const code = params?.code as string | undefined;
 
-  const [card, setCard]           = useState<PublicCard | null>(null);
-  const [loading, setLoading]     = useState(true);
-  const [notFound, setNotFound]   = useState(false);
+  const [card, setCard]             = useState<PublicCard | null>(null);
+  const [loading, setLoading]       = useState(true);
+  const [notFound, setNotFound]     = useState(false);
   const [showPledge, setShowPledge] = useState(false);
 
   useEffect(() => {
@@ -124,7 +147,7 @@ export default function PublicGiftCardPage() {
           <div className="mt-6">
             <div className="flex justify-between text-xs text-white/70 mb-1.5">
               <span>${(card.received_cents / 100).toFixed(0)} received</span>
-              <span>Goal: ${(card.target_cents / 100)} — {card.level_label ?? ""}</span>
+              <span>Goal: {card.level_label || `$${card.level_cents / 100}`}</span>
             </div>
             <div className="h-2.5 bg-white/20 rounded-full overflow-hidden">
               <div
@@ -133,7 +156,7 @@ export default function PublicGiftCardPage() {
               />
             </div>
             <div className="flex justify-between mt-2 text-xs text-white/60">
-              <span>{card.pledge_count} sponsor{card.pledge_count !== 1 ? "s" : ""}</span>
+              <span>{card.pledge_count} supporter{card.pledge_count !== 1 ? "s" : ""}</span>
               <span className="flex items-center gap-1">
                 <Clock size={11} /> {card.days_left} day{card.days_left !== 1 ? "s" : ""} left
               </span>
@@ -152,28 +175,41 @@ export default function PublicGiftCardPage() {
       {/* Body */}
       <div className="max-w-lg mx-auto px-5 py-6 space-y-5">
 
-        {/* Goal */}
-        {card.goal_text && (
+        {/* What the money is for */}
+        {card.purpose_text && (
           <section className="bg-white rounded-2xl border border-gray-200 shadow-sm px-5 py-4">
-            <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider mb-2">Goal</h2>
-            <p className="text-sm text-gray-800 leading-relaxed">{card.goal_text}</p>
+            <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider mb-2">
+              What the money is for
+            </h2>
+            <p className="text-sm text-gray-800 leading-relaxed">{card.purpose_text}</p>
           </section>
         )}
 
-        {/* What the kit includes */}
-        {card.level_includes.length > 0 && (
+        {/* Payment destination */}
+        {card.payee_type && (
           <section className="bg-white rounded-2xl border border-gray-200 shadow-sm px-5 py-4">
             <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider mb-3">
-              What this kit includes
+              Payment destination
             </h2>
-            <ul className="space-y-1.5">
-              {card.level_includes.map((item) => (
-                <li key={item} className="flex items-center gap-2 text-sm text-gray-700">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#1a4329] shrink-0" />
-                  {item}
-                </li>
-              ))}
-            </ul>
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-gray-100 rounded-lg shrink-0">
+                <CreditCard size={16} className="text-gray-500" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-gray-900">
+                  {PAYEE_LABELS[card.payee_type] ?? card.payee_type}
+                  {card.payee_provider && (
+                    <span className="font-normal text-gray-500"> · {card.payee_provider}</span>
+                  )}
+                </p>
+                {card.masked_payee_account && (
+                  <p className="text-xs font-mono text-gray-500 mt-0.5">{card.masked_payee_account}</p>
+                )}
+              </div>
+            </div>
+            <p className="text-xs text-gray-400 mt-3">
+              GRS never holds your money. You pay the verified payee directly.
+            </p>
           </section>
         )}
 
@@ -191,7 +227,7 @@ export default function PublicGiftCardPage() {
           </section>
         )}
 
-        {/* Sponsor button */}
+        {/* Support button */}
         {!card.target_met && card.days_left > 0 && (
           <section>
             {!showPledge ? (
@@ -199,7 +235,7 @@ export default function PublicGiftCardPage() {
                 onClick={() => setShowPledge(true)}
                 className="w-full py-4 bg-[#1a4329] text-white font-black rounded-2xl text-base shadow-md active:scale-[0.98] transition-transform"
               >
-                Sponsor {card.first_name}
+                I want to support {card.first_name}
               </button>
             ) : (
               <PledgeForm card={card} onDone={() => setShowPledge(false)} />
@@ -209,6 +245,8 @@ export default function PublicGiftCardPage() {
 
         {/* Disclaimer */}
         <p className="text-xs text-gray-400 italic text-center px-2">{card.disclaimer}</p>
+
+        {/* TODO (Part 2): follow button, share image, thank-you card, club/consent badges */}
       </div>
     </div>
   );
@@ -249,21 +287,23 @@ function PledgeForm({ card, onDone }: { card: PublicCard; onDone: () => void }) 
   const [name, setName]       = useState("");
   const [email, setEmail]     = useState("");
   const [message, setMessage] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [done, setDone]       = useState(false);
-  const [error, setError]     = useState<string | null>(null);
+  const [submitting, setSubmitting]   = useState(false);
+  const [done, setDone]               = useState(false);
+  const [error, setError]             = useState<string | null>(null);
+  const [pledgeResult, setPledgeResult] = useState<PledgeResult | null>(null);
 
   const submit = async () => {
     if (!name.trim()) { setError("Please enter your name."); return; }
     setSubmitting(true);
     setError(null);
     try {
-      await api.post(`/gift-cards/${card.public_code}/pledge`, {
+      const res = await api.post(`/gift-cards/${card.public_code}/pledge`, {
         sponsor_name:  name.trim(),
         sponsor_email: email.trim() || null,
         amount_cents:  card.target_cents,
         message:       message.trim() || null,
       });
+      setPledgeResult(res.data);
       setDone(true);
     } catch (err: unknown) {
       setError(
@@ -277,15 +317,43 @@ function PledgeForm({ card, onDone }: { card: PublicCard; onDone: () => void }) 
 
   if (done) {
     return (
-      <div className="bg-green-50 border border-green-200 rounded-2xl px-5 py-6 text-center">
-        <CheckCircle2 size={32} className="text-green-500 mx-auto mb-3" />
-        <h3 className="text-base font-black text-gray-900">Thank you!</h3>
-        <p className="text-sm text-gray-600 mt-1">
-          GRS will be in touch to arrange the sponsorship. Your pledge has been recorded.
-        </p>
+      <div className="bg-green-50 border border-green-200 rounded-2xl px-5 py-6">
+        <div className="text-center mb-4">
+          <CheckCircle2 size={32} className="text-green-500 mx-auto mb-3" />
+          <h3 className="text-base font-black text-gray-900">Thank you!</h3>
+          <p className="text-sm text-gray-600 mt-1">
+            {pledgeResult?.payee
+              ? "Here are the payment details to send the funds directly."
+              : "GRS will be in touch once the payee details have been verified."}
+          </p>
+        </div>
+
+        {pledgeResult?.payee && (
+          <div className="bg-white border border-green-200 rounded-xl px-4 py-4 space-y-2 mb-4">
+            <p className="text-xs font-black text-gray-500 uppercase tracking-wider mb-2">How to pay</p>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between gap-4">
+                <span className="text-gray-500 shrink-0">Payee</span>
+                <span className="font-bold text-gray-900 text-right">{pledgeResult.payee.payee_name}</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-gray-500 shrink-0">Provider</span>
+                <span className="font-bold text-gray-900 text-right">{pledgeResult.payee.payee_provider}</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-gray-500 shrink-0">Account</span>
+                <span className="font-bold font-mono text-gray-900 text-right">{pledgeResult.payee.payee_account_number}</span>
+              </div>
+            </div>
+            <p className="text-xs text-gray-400 pt-2 border-t border-gray-100 mt-2">
+              {pledgeResult.payee_hint}
+            </p>
+          </div>
+        )}
+
         <button
           onClick={onDone}
-          className="mt-4 text-sm font-bold text-[#1a4329] underline"
+          className="w-full text-sm font-bold text-[#1a4329] underline text-center block"
         >
           Back to card
         </button>
@@ -296,9 +364,9 @@ function PledgeForm({ card, onDone }: { card: PublicCard; onDone: () => void }) 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-sm px-5 py-5 space-y-4">
       <div>
-        <h3 className="text-sm font-black text-gray-900">Sponsor {card.first_name}</h3>
+        <h3 className="text-sm font-black text-gray-900">Support {card.first_name}</h3>
         <p className="text-xs text-gray-400 mt-0.5">
-          Amount: <strong>${(card.target_cents / 100)}</strong> — {card.level_label}
+          Amount: <strong>{card.level_label || `$${card.level_cents / 100}`}</strong>
         </p>
       </div>
 
@@ -313,12 +381,16 @@ function PledgeForm({ card, onDone }: { card: PublicCard; onDone: () => void }) 
             rows={3}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="A message for the player..."
+            placeholder="A message for the player…"
             className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1a4329]/30 resize-none bg-gray-50"
             maxLength={500}
           />
         </div>
       </div>
+
+      <p className="text-xs text-gray-400 italic">
+        GRS never holds your money. You pay the verified payee directly after confirming this pledge.
+      </p>
 
       {error && (
         <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5">
