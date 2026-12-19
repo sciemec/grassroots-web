@@ -313,8 +313,30 @@ export default function RegisteredPlayersPage() {
       if (photoInputRef.current) photoInputRef.current.value = "";
       setLastConfirmed({ name: addedName });
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })
-        ?.response?.data?.message ?? "Registration failed. Please try again.";
+      const data = (err as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })
+        ?.response?.data;
+
+      const FIELD_LABELS: Record<string, string> = {
+        whatsapp_number: "Guardian WhatsApp number",
+        first_name:      "First name",
+        surname:         "Surname",
+        date_of_birth:   "Date of birth",
+        phone:           "Phone",
+        number_owner:    "Number owner",
+      };
+
+      let msg: string;
+      if (data?.errors && Object.keys(data.errors).length > 0) {
+        msg = Object.entries(data.errors)
+          .map(([field, messages]) => {
+            const label = FIELD_LABELS[field] ?? field;
+            const first = messages[0] ?? "";
+            return first ? `${label}: ${first}` : label;
+          })
+          .join(" · ");
+      } else {
+        msg = data?.message ?? "Registration failed. Please try again.";
+      }
       setSubmitError(msg);
     } finally {
       setSubmitting(false);
@@ -643,7 +665,7 @@ export default function RegisteredPlayersPage() {
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-gray-500">Parent / Guardian WhatsApp Number</label>
                     <input value={form.whatsapp_number} onChange={(e) => setForm({ ...form, whatsapp_number: e.target.value })} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#1a5c2a] focus:outline-none" placeholder="+263712345678 (E.164 format)" />
-                    <p className="mt-0.5 text-[10px] text-gray-400">Used to send guardian consent requests. Must start with + and country code.</p>
+                    <p className="mt-0.5 text-[10px] text-gray-400">You can type it like 0773362496 or +263773362496.</p>
                   </div>
                   {form.whatsapp_number && (
                     <div>
