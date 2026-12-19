@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { CameraPermissionHelp } from "@/components/ui/camera-permission-help";
 import { useAuthStore } from "@/lib/auth-store";
-import { Sidebar } from "@/components/layout/sidebar";
 import { QRProfileCard } from "@/components/ui/qr-profile-card";
 import api from "@/lib/api";
 
@@ -325,13 +324,25 @@ function PlayerVerificationPageInner() {
       setSubmitted(true);
       setVerif((v) => v ? { ...v, status: returnedStatus, document_type: docType, created_at: new Date().toISOString() } : v);
     } catch (e: unknown) {
-      const err = e as { code?: string; message?: string; response?: { status?: number; data?: { message?: string } } };
+      const err = e as {
+        code?: string;
+        message?: string;
+        response?: { status?: number; data?: { message?: string; errors?: Record<string, string[]> } };
+      };
       if (err.code === "ECONNABORTED" || err.message?.toLowerCase().includes("timeout")) {
         setSubmitError("The upload took too long. Check your connection and try again.");
       } else if (err.response?.status === 413) {
         setSubmitError("That photo is too large. Try a smaller one.");
       } else {
-        setSubmitError(err.response?.data?.message ?? "Failed to submit. Please try again.");
+        const data = err.response?.data;
+        const fieldErrors = data?.errors;
+        if (fieldErrors) {
+          // Show each field's first message, joined — e.g. "The document field is required."
+          const msg = Object.values(fieldErrors).map((msgs) => msgs[0]).filter(Boolean).join(" ");
+          setSubmitError(msg || data?.message || "Failed to submit. Please try again.");
+        } else {
+          setSubmitError(data?.message ?? "Failed to submit. Please try again.");
+        }
       }
     } finally {
       setSubmitting(false);
@@ -340,15 +351,12 @@ function PlayerVerificationPageInner() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-white">
-        <Sidebar />
-        <main className="flex-1 overflow-auto bg-white p-6">
-          <div className="mx-auto max-w-xl space-y-4">
-            <div className="h-8 w-40 animate-pulse rounded-lg bg-muted" />
-            <div className="h-32 animate-pulse rounded-xl bg-muted" />
-            <div className="h-48 animate-pulse rounded-xl bg-muted" />
-          </div>
-        </main>
+      <div className="p-6">
+        <div className="mx-auto max-w-xl space-y-4">
+          <div className="h-8 w-40 animate-pulse rounded-lg bg-muted" />
+          <div className="h-32 animate-pulse rounded-xl bg-muted" />
+          <div className="h-48 animate-pulse rounded-xl bg-muted" />
+        </div>
       </div>
     );
   }
@@ -360,10 +368,8 @@ function PlayerVerificationPageInner() {
   const canSubmit = !!file && !!selfieBlob && !submitting;
 
   return (
-    <div className="flex h-screen bg-white">
-      <Sidebar />
-      <main className="flex-1 overflow-auto bg-white p-6">
-        <div className="mx-auto max-w-xl">
+    <div className="p-6 bg-white">
+      <div className="mx-auto max-w-xl">
 
           {/* Header */}
           <div className="mb-8 flex items-center gap-3">
@@ -786,7 +792,6 @@ function PlayerVerificationPageInner() {
             </div>
           )}
         </div>
-      </main>
     </div>
   );
 }
