@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Users, Briefcase, MessageSquare, Home, Plus, MapPin, ChevronDown, ChevronUp, Send } from "lucide-react";
+import { Users, Briefcase, MessageSquare, Home, Plus, MapPin, ChevronDown, ChevronUp, Send, Loader2, Download } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
@@ -30,6 +30,8 @@ interface TalentPosting {
   application_count: number;
   has_applied: boolean;
   created_at: string;
+  poster_url?: string | null;
+  is_shareable?: boolean;
 }
 
 function ArenaNav({ userName }: { userName: string }) {
@@ -69,17 +71,104 @@ function timeAgo(iso: string) {
   return new Date(iso).toLocaleDateString();
 }
 
-function PostingCard({ posting, token, onApply, onClose }: {
+function PostingCard({ posting, token, userId, onApply, onClose }: {
   posting: TalentPosting;
   token: string;
+  userId: string;
   onApply: (id: string) => void;
   onClose: (id: string) => void;
 }) {
+  const isOwner = !!(userId && posting.posted_by === userId);
+
   const [expanded,  setExpanded]  = useState(false);
   const [applying,  setApplying]  = useState(false);
   const [note,      setNote]      = useState("");
   const [showForm,  setShowForm]  = useState(false);
   const [submitted, setSubmitted] = useState(posting.has_applied);
+
+  // Poster state — only populated for the owner
+  const [posterUrl,      setPosterUrl]      = useState<string | null>(posting.poster_url ?? null);
+  const [isShareable,    setIsShareable]    = useState(posting.is_shareable ?? false);
+  const [posterLoading,  setPosterLoading]  = useState(false);
+  const [posterError,    setPosterError]    = useState<string | null>(null);
+  const [featureOnGrs,   setFeatureOnGrs]   = useState(false);
+  const [featureSending, setFeatureSending] = useState(false);
+  const [initChecked,    setInitChecked]    = useState(false);
+
+  // On first render for the owner, check whether a poster already exists
+  useEffect(() => {
+    if (!isOwner || !token || initChecked) return;
+    setInitChecked(true);
+    fetch(`${API}/arena/talent-wanted/${posting.id}/poster`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (r) => {
+        if (!r.ok) return;
+        const json = await r.json();
+        const d = json?.data ?? json;
+        if (d?.poster_url) {
+          setPosterUrl(d.poster_url);
+          setIsShareable(!!(d.is_shareable));
+          setFeatureOnGrs(!!(d.feature_on_grs_page));
+        }
+      })
+      .catch(() => {});
+  }, [isOwner, token, posting.id, initChecked]);
+
+  const callPost = async (featureGrs: boolean) => {
+    setPosterLoading(true);
+    setPosterError(null);
+    try {
+      const res = await fetch(`${API}/arena/talent-wanted/${posting.id}/poster`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ feature_on_grs_page: featureGrs }),
+      });
+      if (res.status === 422) {
+        const d = await res.json().catch(() => ({}));
+        setPosterError(d?.message ?? "Cannot generate poster right now.");
+        setPosterLoading(false);
+        return;
+      }
+      if (res.ok) {
+        const json = await res.json();
+        const d = json?.data ?? json;
+        setPosterUrl(d?.poster_url ?? null);
+        setIsShareable(!!(d?.is_shareable));
+      } else {
+        setPosterError("Something went wrong. Please try again.");
+      }
+    } catch {
+      setPosterError("Network error. Please try again.");
+    }
+    setPosterLoading(false);
+  };
+
+  const handleFeatureChange = async (checked: boolean) => {
+    setFeatureOnGrs(checked);
+    setFeatureSending(true);
+    await callPost(checked);
+    setFeatureSending(false);
+  };
+
+  const handleDownload = () => {
+    if (!posterUrl) return;
+    const a = document.createElement("a");
+    a.href = `/api/poster-image?url=${encodeURIComponent(posterUrl)}`;
+    a.download = "grs-talent-poster.png";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleWhatsApp = () => {
+    if (!posterUrl) return;
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(posterUrl)}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  };
 
   const apply = async () => {
     setApplying(true);
@@ -141,7 +230,7 @@ function PostingCard({ posting, token, onApply, onClose }: {
       )}
 
       {/* Apply */}
-      {posting.status === "open" && (
+      {posting.status === "open" && !isOwner && (
         <div>
           {submitted ? (
             <div className="flex items-center gap-2 text-xs font-medium" style={{ color: GRS_GREEN }}>
@@ -168,6 +257,80 @@ function PostingCard({ posting, token, onApply, onClose }: {
                 <button onClick={() => setShowForm(false)} className="px-4 py-2 rounded-full text-xs border border-gray-200 text-gray-600">Cancel</button>
               </div>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Poster section — owner only */}
+      {isOwner && (
+        <div className="pt-3 border-t border-gray-100 space-y-3">
+          {posterError && (
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+              {posterError}
+            </p>
+          )}
+
+          {posterUrl ? (
+            <>
+              {/* Preview */}
+              <div className="rounded-xl overflow-hidden border border-gray-200">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/api/poster-image?url=${encodeURIComponent(posterUrl)}`}
+                  alt="Talent wanted poster"
+                  style={{ width: "100%", display: "block" }}
+                />
+              </div>
+
+              {/* Download + WhatsApp */}
+              <div className="flex gap-2">
+                <button
+                  onClick={handleDownload}
+                  style={{ height: 44, flex: 1, borderRadius: 12, border: "1px solid #e5e7eb", background: "#fff", fontSize: 13, fontWeight: 600, color: "#374151", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer" }}
+                >
+                  <Download size={15} /> Download
+                </button>
+                {isShareable && (
+                  <button
+                    onClick={handleWhatsApp}
+                    style={{ height: 44, flex: 1, borderRadius: 12, border: "none", background: "#25a244", fontSize: 13, fontWeight: 600, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer" }}
+                  >
+                    Share on WhatsApp
+                  </button>
+                )}
+              </div>
+
+              {/* Feature on GRS Facebook page */}
+              <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={featureOnGrs}
+                  onChange={(e) => handleFeatureChange(e.target.checked)}
+                  disabled={featureSending || posterLoading}
+                  style={{ width: 16, height: 16, accentColor: GRS_GREEN, flexShrink: 0 }}
+                />
+                <span style={{ fontSize: 13, color: "#374151" }}>
+                  {featureSending ? "Saving…" : "Feature on the GRS Facebook page"}
+                </span>
+              </label>
+
+              {/* Regenerate */}
+              <button
+                onClick={() => callPost(featureOnGrs)}
+                disabled={posterLoading}
+                style={{ width: "100%", height: 44, borderRadius: 12, border: "1px solid #e5e7eb", background: "#fff", fontSize: 13, fontWeight: 600, color: "#6b7280", cursor: posterLoading ? "not-allowed" : "pointer", opacity: posterLoading ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+              >
+                {posterLoading ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : "Regenerate poster"}
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => callPost(false)}
+              disabled={posterLoading}
+              style={{ width: "100%", height: 44, borderRadius: 12, border: "none", background: GRS_GREEN, fontSize: 14, fontWeight: 700, color: "#fff", cursor: posterLoading ? "not-allowed" : "pointer", opacity: posterLoading ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+            >
+              {posterLoading ? <><Loader2 size={16} className="animate-spin" /> Generating…</> : "Make poster"}
+            </button>
           )}
         </div>
       )}
@@ -394,6 +557,7 @@ export default function RecruitmentPage() {
                 key={p.id}
                 posting={p}
                 token={token ?? ""}
+                userId={user.id}
                 onApply={(id) => setPostings((ps) => ps.map((x) => x.id === id ? { ...x, has_applied: true, application_count: x.application_count + 1 } : x))}
                 onClose={(id) => setPostings((ps) => ps.map((x) => x.id === id ? { ...x, status: "closed" } : x))}
               />
