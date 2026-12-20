@@ -20,6 +20,7 @@ interface Video {
 interface PublicCard {
   id: string;
   public_code: string;
+  display_code: string;
   first_name: string;
   age: number | null;
   position: string | null;
@@ -245,10 +246,24 @@ export default function PublicGiftCardPage() {
           </section>
         )}
 
+        {/* Verify CTA */}
+        <div className="bg-white rounded-2xl border border-gray-200 px-5 py-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-black text-gray-700">Card ID</p>
+            <p className="font-mono text-sm font-bold text-gray-900 tracking-widest mt-0.5">
+              {card.display_code ?? card.public_code}
+            </p>
+          </div>
+          <a
+            href={`/gift-cards/verify?code=${encodeURIComponent(card.display_code ?? card.public_code)}`}
+            className="shrink-0 px-4 py-2 border border-[#1a4329] text-[#1a4329] font-black text-xs rounded-xl hover:bg-[#1a4329] hover:text-white transition-colors"
+          >
+            Check this card ID
+          </a>
+        </div>
+
         {/* Disclaimer */}
         <p className="text-xs text-gray-400 italic text-center px-2">{card.disclaimer}</p>
-
-        {/* TODO (Part 2): follow button, share image, thank-you card, club/consent badges */}
       </div>
     </div>
   );

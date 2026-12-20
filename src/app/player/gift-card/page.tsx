@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   CheckCircle2, Circle, ChevronRight, Loader2, Gift,
-  ShieldCheck, AlertCircle, ExternalLink, Users, DollarSign, Copy, Check,
+  ShieldCheck, AlertCircle, ExternalLink, Users, DollarSign, Copy, Check, Share2,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -26,6 +26,8 @@ interface UnlockStatus {
 interface GiftCard {
   id: string;
   public_code: string;
+  display_code: string;
+  first_name: string;
   status: "draft" | "in_review" | "live" | "hidden" | "closed" | "funded";
   is_minor: boolean;
   goal_text: string | null;
@@ -73,6 +75,7 @@ export default function PlayerGiftCardPage() {
   const [unlock, setUnlock]           = useState<UnlockStatus | null>(null);
   const [cards, setCards]             = useState<GiftCard[]>([]);
   const [creating, setCreating]       = useState(false);
+  const [codeCopied, setCodeCopied]   = useState(false);
   const [submitting, setSubmitting]   = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -167,6 +170,12 @@ export default function PlayerGiftCardPage() {
   const clearDraftStorage = () => {
     localStorage.removeItem("gc_purpose");
     localStorage.removeItem("gc_amount");
+  };
+
+  const handleCopyCode = async (code: string) => {
+    await navigator.clipboard.writeText(code).catch(() => {});
+    setCodeCopied(true);
+    setTimeout(() => setCodeCopied(false), 2000);
   };
 
   const handleFeeRefCopy = async () => {
@@ -337,7 +346,14 @@ export default function PlayerGiftCardPage() {
                 sub={
                   unlock.verified
                     ? "Verified"
-                    : "Contact GRS to verify your profile before submitting"
+                    : (
+                        <span>
+                          <a href="/player/verification" className="font-bold text-[#1a4329] underline">
+                            Get verified ($1)
+                          </a>
+                          {" "}to unlock your Community Support Card
+                        </span>
+                      )
                 }
               />
               {unlock.is_minor && (
@@ -396,6 +412,14 @@ export default function PlayerGiftCardPage() {
                   </div>
                 </div>
               )}
+
+              {/* Card ID */}
+              <CardIdRow
+                displayCode={openCard.display_code ?? openCard.public_code}
+                publicCode={openCard.public_code}
+                copied={codeCopied}
+                onCopy={() => handleCopyCode(openCard.display_code ?? openCard.public_code)}
+              />
 
               {openCard.status === "live" && (
                 <>
@@ -534,10 +558,18 @@ export default function PlayerGiftCardPage() {
                     <option value="guardian">Parent / Guardian</option>
                     <option value="coach">Coach</option>
                     <option value="supplier">Supplier (shop / store)</option>
-                    {unlock.can_self_payee && (
-                      <option value="self">My own account (18+ verified players only)</option>
-                    )}
+                    <option value="self" disabled={!unlock.can_self_payee}>
+                      My own account (18+ verified players only)
+                    </option>
                   </select>
+                  {!unlock.can_self_payee && (
+                    <p className="text-xs text-gray-400 mt-1">
+                      &quot;My own account&quot; requires verification.{" "}
+                      <a href="/player/verification" className="text-[#1a4329] font-bold underline">
+                        Get verified to unlock
+                      </a>
+                    </p>
+                  )}
                 </div>
                 <FormField
                   label={payeeType === "self" ? "Your full name *" : "Full name *"}
@@ -632,7 +664,10 @@ export default function PlayerGiftCardPage() {
           </section>
         )}
 
-        {/* TODO (Part 2): anonymous "show my name" toggle, club badge, card ID + verify page, share image */}
+        {/* ── Thank-you card ── */}
+        {openCard && (openCard.status === "live" || openCard.status === "funded") && (
+          <ThankYouCardSection card={openCard} />
+        )}
       </div>
     </div>
   );
@@ -641,7 +676,7 @@ export default function PlayerGiftCardPage() {
 // ── Helper components ─────────────────────────────────────────────────────────
 
 function CheckRow({ ok, icon, title, sub }: {
-  ok: boolean; icon: React.ReactNode; title: string; sub: string;
+  ok: boolean; icon: React.ReactNode; title: string; sub: React.ReactNode;
 }) {
   return (
     <div className="px-5 py-3.5 flex items-center gap-3">
@@ -761,6 +796,264 @@ function GiftCardFeePanel({
         </>
       ) : null}
     </div>
+  );
+}
+
+// ── CardIdRow ─────────────────────────────────────────────────────────────────
+
+function CardIdRow({ displayCode, publicCode, copied, onCopy }: {
+  displayCode: string; publicCode: string; copied: boolean; onCopy: () => void;
+}) {
+  const shareText = `Check this GRS Community Support Card before you pay (ID: ${displayCode}): ${process.env.NEXT_PUBLIC_APP_URL ?? "https://grassrootssports.live"}/gift-cards/verify?code=${encodeURIComponent(displayCode)}`;
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+  return (
+    <div>
+      <p className="text-xs text-gray-400 uppercase tracking-wider font-bold mb-2">Card ID</p>
+      <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 space-y-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-base font-black text-gray-900 tracking-widest flex-1">
+            {displayCode}
+          </span>
+          <button
+            onClick={onCopy}
+            className="shrink-0 text-[#1a4329] hover:opacity-70 transition-opacity p-1"
+            title="Copy code"
+          >
+            {copied ? <Check size={15} /> : <Copy size={15} />}
+          </button>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 text-green-600 hover:text-green-700 transition-colors p-1"
+            title="Share via WhatsApp"
+          >
+            <Share2 size={15} />
+          </a>
+        </div>
+        <a href="/gift-cards/verify" className="text-xs text-[#1a4329] underline">
+          Supporters: check a card ID before you pay →
+        </a>
+      </div>
+    </div>
+  );
+}
+
+// ── ThankYouCardSection ───────────────────────────────────────────────────────
+
+interface Pledge { id: string; name: string; amount_cents: number; status: string; }
+
+function ThankYouCardSection({ card }: { card: GiftCard }) {
+  const canvasRef                       = useRef<HTMLCanvasElement>(null);
+  const [pledges, setPledges]           = useState<Pledge[]>([]);
+  const [loadingPledges, setLoadingPledges] = useState(true);
+  const [selectedPledgeId, setSelectedPledgeId] = useState<string>("__type__");
+  const [typedName, setTypedName]       = useState("");
+  const [anonymous, setAnonymous]       = useState(false);
+  const [previewUrl, setPreviewUrl]     = useState<string | null>(null);
+  const [sharing, setSharing]           = useState(false);
+
+  useEffect(() => {
+    api.get(`/gift-cards/${card.id}/pledges`)
+      .then((r) => {
+        const _r = r.data?.data;
+        setPledges(Array.isArray(_r) ? _r : []);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingPledges(false));
+  }, [card.id]);
+
+  const resolvedName = (): string => {
+    if (anonymous) return "A kind supporter";
+    if (selectedPledgeId === "__type__") return typedName.trim() || "";
+    const p = pledges.find((pl) => pl.id === selectedPledgeId);
+    return p?.name ?? "";
+  };
+
+  const generate = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const W = 800; const H = 420;
+    canvas.width  = W;
+    canvas.height = H;
+
+    // Background
+    ctx.fillStyle = "#1a4329";
+    ctx.fillRect(0, 0, W, H);
+
+    // Accent bar
+    ctx.fillStyle = "#ccff00";
+    ctx.fillRect(0, 0, 8, H);
+
+    // Brand
+    ctx.fillStyle = "#ccff00";
+    ctx.font = "bold 20px system-ui, -apple-system, sans-serif";
+    ctx.fillText("GrassRoots Sports", 32, 44);
+    ctx.fillStyle = "rgba(255,255,255,0.45)";
+    ctx.font = "13px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Community Support Card", 32, 66);
+
+    // Big heading
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 56px system-ui, -apple-system, sans-serif";
+    ctx.fillText("THANK YOU", 32, 158);
+
+    // Supporter line
+    const name = resolvedName() || "A kind supporter";
+    ctx.fillStyle = "#ccff00";
+    ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+    // Truncate long names to fit canvas
+    const maxWidth = W - 64;
+    let thanksLine = `${card.first_name} thanks you, ${name}!`;
+    ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+    while (ctx.measureText(thanksLine).width > maxWidth && thanksLine.length > 20) {
+      thanksLine = thanksLine.slice(0, -4) + "…!";
+    }
+    ctx.fillText(thanksLine, 32, 212);
+
+    // Amount
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.font = "17px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`${card.level_label || "$" + (card.level_cents / 100)} · Community Support Card`, 32, 258);
+
+    // Divider
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.fillRect(32, 282, W - 64, 1);
+
+    // Footer
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.font = "13px system-ui, -apple-system, sans-serif";
+    ctx.fillText("grassrootssports.live", 32, 310);
+    ctx.font = "11px system-ui, -apple-system, sans-serif";
+    ctx.fillText("GRS never holds money. Payments go directly to the verified payee.", 32, 334);
+
+    setPreviewUrl(canvas.toDataURL("image/png"));
+  };
+
+  const download = () => {
+    if (!previewUrl) return;
+    const a = document.createElement("a");
+    a.href = previewUrl;
+    a.download = "grs-thank-you-card.png";
+    a.click();
+  };
+
+  const shareWhatsApp = async () => {
+    if (!previewUrl) return;
+    setSharing(true);
+    try {
+      if (typeof navigator.share === "function") {
+        const res = await fetch(previewUrl);
+        const blob = await res.blob();
+        const file = new File([blob], "grs-thank-you.png", { type: "image/png" });
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: "GRS Thank You Card" });
+          setSharing(false);
+          return;
+        }
+      }
+    } catch { /* fall through to text share */ }
+    const name = resolvedName() || "A kind supporter";
+    const text = `🙏 Thank you, ${name}!\n\n${card.first_name} says thank you for supporting their ${card.level_label || "$" + (card.level_cents / 100)} Community Support Card.\n\n— via GrassRoots Sports\ngrassrootssports.live`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    setSharing(false);
+  };
+
+  const canGenerate = anonymous || selectedPledgeId !== "__type__" || typedName.trim().length > 0;
+
+  return (
+    <section className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="px-5 py-4 border-b border-gray-100">
+        <h2 className="text-sm font-black text-gray-900">Thank-You Card</h2>
+        <p className="text-xs text-gray-400 mt-0.5">Create a shareable image to thank your supporter</p>
+      </div>
+      <div className="px-5 py-5 space-y-4">
+
+        {/* Anonymous toggle */}
+        <label className="flex items-center gap-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={anonymous}
+            onChange={(e) => { setAnonymous(e.target.checked); setPreviewUrl(null); }}
+            className="rounded border-gray-300 text-[#1a4329] focus:ring-[#1a4329]"
+          />
+          <span className="text-sm text-gray-700">Anonymous supporter (&quot;A kind supporter&quot;)</span>
+        </label>
+
+        {!anonymous && (
+          <>
+            {/* Pick from pledges */}
+            {loadingPledges ? (
+              <div className="flex items-center gap-2 text-xs text-gray-400">
+                <Loader2 size={12} className="animate-spin" /> Loading supporters…
+              </div>
+            ) : pledges.length > 0 ? (
+              <div>
+                <label className="text-xs font-black text-gray-700 uppercase tracking-wider block mb-1.5">
+                  Pick a supporter
+                </label>
+                <select
+                  value={selectedPledgeId}
+                  onChange={(e) => { setSelectedPledgeId(e.target.value); setTypedName(""); setPreviewUrl(null); }}
+                  className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1a4329]/30 bg-gray-50"
+                >
+                  {pledges.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                  <option value="__type__">Type a name…</option>
+                </select>
+              </div>
+            ) : null}
+
+            {/* Type a name */}
+            {(selectedPledgeId === "__type__" || pledges.length === 0) && (
+              <FormField
+                label="Supporter name"
+                value={typedName}
+                onChange={(v) => { setTypedName(v); setPreviewUrl(null); }}
+                placeholder="e.g. John Doe"
+              />
+            )}
+          </>
+        )}
+
+        <button
+          onClick={generate}
+          disabled={!canGenerate}
+          className="w-full py-2.5 bg-[#1a4329] text-white font-black rounded-xl text-sm disabled:opacity-50"
+        >
+          Generate Card
+        </button>
+
+        {previewUrl && (
+          <div className="space-y-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={previewUrl} alt="Thank-you card preview" className="w-full rounded-xl border border-gray-200" />
+            <div className="flex gap-3">
+              <button
+                onClick={download}
+                className="flex-1 py-2.5 border border-gray-200 text-gray-700 font-bold rounded-xl text-sm"
+              >
+                Download
+              </button>
+              <button
+                onClick={shareWhatsApp}
+                disabled={sharing}
+                className="flex-1 py-2.5 bg-green-600 text-white font-black rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {sharing && <Loader2 size={14} className="animate-spin" />}
+                Share via WhatsApp
+              </button>
+            </div>
+          </div>
+        )}
+
+        <canvas ref={canvasRef} className="hidden" />
+      </div>
+    </section>
   );
 }
 
