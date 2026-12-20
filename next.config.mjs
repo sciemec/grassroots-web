@@ -26,6 +26,7 @@ const nextConfig = {
 
   webpack: (config, { dev, isServer }) => {
     config.resolve.symlinks = false;
+    config.resolveLoader.symlinks = false;
 
     if (config.infrastructureLogging) {
       config.infrastructureLogging.appendOnly = true;
