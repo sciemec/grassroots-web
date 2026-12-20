@@ -166,7 +166,7 @@ export default async function PublicPlayerProfile({ params }: { params: Promise<
           </div>
 
           {/* Passport photo — overlaps header */}
-          <div className="flex justify-center -mt-16 mb-4 px-5">
+          <div className="flex justify-center -mt-16 mb-4 px-5 relative z-10">
             {profile.selfie_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -287,7 +287,7 @@ export default async function PublicPlayerProfile({ params }: { params: Promise<
               <p className="text-[10px] font-semibold uppercase tracking-widest text-[#f0b429]/50 mb-2">
                 AI Match Analysis
               </p>
-              <div className="rounded-2xl border border-[#f0b429]/10 bg-[#f0b429]/5 p-4 space-y-3">
+              <div className="rounded-2xl border border-[#f0b429]/10 bg-[#f0b429]/5 p-4 space-y-3 overflow-hidden">
 
                 {/* Session count + latest score */}
                 <div className="flex items-center justify-between">
@@ -323,7 +323,7 @@ export default async function PublicPlayerProfile({ params }: { params: Promise<
                         <p className="text-[9px] text-[#f0b429]/30 uppercase tracking-wide">Progress (oldest → latest)</p>
                         <p className={`text-[9px] font-bold ${trendColor}`}>{trend}</p>
                       </div>
-                      <div className="flex items-end gap-1 h-8">
+                      <div className="flex items-end gap-1 h-24">
                         {[...hist].reverse().map((s, i) => (
                           <div
                             key={i}

@@ -140,6 +140,7 @@ function PlayerProfilePage() {
   const [selectedSport, setSelectedSport] = useState<SportKey>("football");
   const [photoUrl, setPhotoUrl]         = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [profileName, setProfileName]   = useState<string | null>(null);
   const [serverPct, setServerPct]       = useState<number | null>(null);
   const photoInputRef  = useRef<HTMLInputElement>(null);
 
@@ -194,6 +195,10 @@ function PlayerProfilePage() {
         if (res.data.sport) setSelectedSport(res.data.sport as SportKey);
         if (res.data.profile?.profile_complete_pct != null) setServerPct(res.data.profile.profile_complete_pct);
         if (res.data.profile?.ai_narrative) setAiNarrative(res.data.profile.ai_narrative);
+        const _first = (res.data.profile?.first_name ?? "").trim();
+        const _last  = (res.data.profile?.surname    ?? "").trim();
+        const _full  = [_first, _last].filter(Boolean).join(" ");
+        if (_full) setProfileName(_full);
         reset({
           sport:          res.data.sport ?? res.data.profile?.sport ?? "football",
           position:       res.data.profile?.position_primary ?? "",
@@ -772,7 +777,7 @@ If no AI analysis data is provided, write a strong profile from position and spo
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="text-lg font-bold truncate">{user?.name ?? "Your Profile"}</p>
+                <p className="text-lg font-bold truncate">{profileName ?? user?.name ?? "Your Profile"}</p>
                 <p className="text-xs text-muted-foreground truncate mb-2">{user?.email ?? ""}</p>
 
                 {/* Verification badge */}
