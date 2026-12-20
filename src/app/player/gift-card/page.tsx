@@ -15,6 +15,7 @@ interface UnlockStatus {
   guardian_consent_ok: boolean;
   can_unlock: boolean;
   is_minor: boolean;
+  can_self_payee: boolean;
   draft_id: string | null;
   draft_level: number | null;
   purpose_ok: boolean;
@@ -48,6 +49,7 @@ const PAYEE_LABELS: Record<string, string> = {
   guardian: "Parent / Guardian",
   coach: "Coach",
   supplier: "Supplier",
+  self: "My own account",
 };
 
 const STATUS_LABEL: Record<GiftCard["status"], { text: string; color: string }> = {
@@ -456,13 +458,20 @@ export default function PlayerGiftCardPage() {
                     <option value="guardian">Parent / Guardian</option>
                     <option value="coach">Coach</option>
                     <option value="supplier">Supplier (shop / store)</option>
+                    {unlock.can_self_payee && (
+                      <option value="self">My own account (18+ verified players only)</option>
+                    )}
                   </select>
                 </div>
                 <FormField
-                  label="Full name *"
+                  label={payeeType === "self" ? "Your full name *" : "Full name *"}
                   value={payeeName}
                   onChange={setPayeeName}
-                  placeholder="Name of the guardian, coach, or shop"
+                  placeholder={
+                    payeeType === "self"
+                      ? "Your name as it appears on your account"
+                      : "Name of the guardian, coach, or shop"
+                  }
                 />
                 <FormField
                   label="Bank or mobile money provider *"
@@ -476,11 +485,17 @@ export default function PlayerGiftCardPage() {
                   onChange={setPayeeAccount}
                   placeholder="Phone number or bank account number"
                 />
-                <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-800">
-                  Must be a parent/guardian, your coach, or the shop you will pay.{" "}
-                  <strong>Never the player&apos;s own account.</strong>{" "}
-                  GRS will verify the payee before your card goes live.
-                </div>
+                {payeeType === "self" ? (
+                  <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-xs text-gray-600">
+                    You are the payment recipient. GRS will verify your account details before your card goes live.
+                  </div>
+                ) : (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-800">
+                    Must be a parent/guardian, your coach, or the shop you will pay.{" "}
+                    <strong>Never the player&apos;s own account.</strong>{" "}
+                    GRS will verify the payee before your card goes live.
+                  </div>
+                )}
               </div>
 
               {submitError && <ErrorBox message={submitError} />}

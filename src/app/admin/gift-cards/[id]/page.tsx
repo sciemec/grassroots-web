@@ -62,6 +62,14 @@ interface AdminCard {
   selected_videos: Video[];
   pledges: Pledge[];
   engagement: { total_views: number; unique_visitors: number; button_taps: number };
+  // Payee
+  payee_type: string | null;
+  payee_type_label: string | null;
+  payee_name: string | null;
+  payee_provider: string | null;
+  payee_account_number: string | null;
+  payee_verified: boolean;
+  payee_verified_at: string | null;
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -87,6 +95,8 @@ export default function AdminGiftCardDetailPage() {
   const [showHideForm, setShowHideForm] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionOk, setActionOk]       = useState<string | null>(null);
+  const [verifying, setVerifying]     = useState(false);
+  const [verifyNote, setVerifyNote]   = useState<string | null>(null);
 
   useEffect(() => {
     if (!hasHydrated) return;
@@ -180,6 +190,27 @@ export default function AdminGiftCardDetailPage() {
     }
   };
 
+  const verifyPayee = async () => {
+    if (!card) return;
+    setVerifying(true);
+    setActionError(null);
+    setActionOk(null);
+    setVerifyNote(null);
+    try {
+      const res = await api.post(`/admin/gift-cards/${card.id}/verify-payee`);
+      setActionOk("Payee verified.");
+      if (res.data.verification_note) setVerifyNote(res.data.verification_note);
+      await load();
+    } catch (err: unknown) {
+      setActionError(
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+        ?? "Could not verify payee."
+      );
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   if (!hasHydrated || loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-[#f4f2ee]">
@@ -228,6 +259,12 @@ export default function AdminGiftCardDetailPage() {
           <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
             <CheckCircle2 size={14} className="text-green-500 shrink-0" />
             <p className="text-sm font-bold text-green-700">{actionOk}</p>
+          </div>
+        )}
+        {verifyNote && (
+          <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+            <AlertTriangle size={14} className="text-amber-500 mt-0.5 shrink-0" />
+            <p className="text-xs text-amber-700">{verifyNote}</p>
           </div>
         )}
         {actionError && (
@@ -339,6 +376,53 @@ export default function AdminGiftCardDetailPage() {
             <EngStat label="Button taps" value={card.engagement.button_taps} />
           </div>
         </section>
+
+        {/* ── Payee details ── */}
+        {(card.payee_type || card.payee_name) && (
+          <section className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+              <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider">Payee Details</h2>
+              {card.payee_verified ? (
+                <span className="flex items-center gap-1 text-xs font-bold text-green-600">
+                  <CheckCircle2 size={12} /> Verified
+                </span>
+              ) : (
+                <span className="text-xs font-bold text-amber-600">Not yet verified</span>
+              )}
+            </div>
+            <div className="px-5 py-4 grid grid-cols-2 gap-3">
+              {card.payee_type_label && <Field label="Type" value={card.payee_type_label} />}
+              {card.payee_name       && <Field label="Name" value={card.payee_name} />}
+              {card.payee_provider   && <Field label="Provider" value={card.payee_provider} />}
+              {card.payee_account_number && (
+                <Field label="Account" value={card.payee_account_number} />
+              )}
+              {card.payee_verified_at && (
+                <p className="col-span-2 text-xs text-gray-400">
+                  Verified {new Date(card.payee_verified_at).toLocaleDateString()}
+                </p>
+              )}
+            </div>
+            {!card.payee_verified && card.payee_account_number && (
+              <div className="px-5 pb-5 space-y-3">
+                {card.payee_type === "self" && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-800">
+                    <strong>Self-payment card.</strong> Before clicking Verify, confirm the name
+                    above matches the identity-verified name on file for this player.
+                  </div>
+                )}
+                <button
+                  onClick={verifyPayee}
+                  disabled={verifying}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 bg-[#1a4329] text-white font-black rounded-xl text-sm disabled:opacity-50"
+                >
+                  {verifying && <Loader2 size={14} className="animate-spin" />}
+                  Verify Payee
+                </button>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* ── Approval (in_review only) ── */}
         {isInReview && (

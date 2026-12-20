@@ -197,7 +197,9 @@ export default function PublicGiftCardPage() {
               </div>
               <div>
                 <p className="text-sm font-bold text-gray-900">
-                  {PAYEE_LABELS[card.payee_type] ?? card.payee_type}
+                  {card.payee_type === "self"
+                    ? `Pay ${card.first_name} directly`
+                    : (PAYEE_LABELS[card.payee_type] ?? card.payee_type)}
                   {card.payee_provider && (
                     <span className="font-normal text-gray-500"> · {card.payee_provider}</span>
                   )}
