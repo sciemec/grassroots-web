@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  Share2, Download, Copy, Check, Loader2, Smartphone, RefreshCw,
+  Share2, Download, Copy, Check, Loader2, Smartphone, RefreshCw, DollarSign,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { waLink } from "@/lib/wa-link";
@@ -18,6 +18,7 @@ interface PosterData {
   poster_url: string | null;
   caption: string | null;
   is_shareable: boolean;
+  poster_fee_paid: boolean;
   // API may return saved preference values for pre-filling checkboxes
   feature_on_grs_page?: boolean;
   social_share_consent?: boolean;
@@ -329,6 +330,105 @@ function GenerateScreen({
   );
 }
 
+// ── EcoCash publish-fee panel ──────────────────────────────────────────────────
+
+function EcoCashFeePanel({
+  amount, feeRef, feeStep, txnId, feeError, copied, loadingRef,
+  onCopy, onTxnChange, onSubmit,
+}: {
+  amount: number;
+  feeRef: { grs_reference: string; ecocash_txn_id: string | null } | null;
+  feeStep: "idle" | "submitting" | "submitted";
+  txnId: string;
+  feeError: string;
+  copied: boolean;
+  loadingRef: boolean;
+  onCopy: () => void;
+  onTxnChange: (v: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <div style={{ background: "#1a1a0a", border: "1px solid #c8962a44", borderRadius: 14, padding: "20px 16px", marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: "#c8962a22", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <DollarSign size={18} color="#c8962a" />
+        </div>
+        <div>
+          <div style={{ color: "#fff", fontSize: 14, fontWeight: 700 }}>Pay ${amount} to publish your poster</div>
+          <div style={{ color: "#c8962a", fontSize: 11, marginTop: 2 }}>$1 keeps GRS running and keeps every card genuine.</div>
+        </div>
+      </div>
+
+      {loadingRef ? (
+        <div style={{ display: "flex", justifyContent: "center", padding: "16px 0" }}>
+          <Loader2 size={20} color="#c8962a" className="animate-spin" />
+        </div>
+      ) : feeStep === "submitted" ? (
+        <div style={{ background: "#0d2a1a", border: "1px solid #1a4a2a", borderRadius: 10, padding: "12px 14px" }}>
+          <div style={{ color: "#4ade80", fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Transaction ID submitted ✓</div>
+          <div style={{ color: "#6db88a", fontSize: 12 }}>
+            GRS is verifying your payment — usually within 1 business day. You&apos;ll be able to share once confirmed.
+          </div>
+          {feeRef?.ecocash_txn_id && (
+            <div style={{ color: "#555", fontSize: 11, fontFamily: "monospace", marginTop: 6 }}>
+              Submitted ID: {feeRef.ecocash_txn_id}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {feeRef && (
+            <div style={{ background: "#1e1a0a", border: "1px solid #c8962a33", borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
+              <div style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", marginBottom: 6 }}>YOUR GRS REFERENCE CODE</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ flex: 1, background: "#0e0e0e", border: "1px solid #333", borderRadius: 8, padding: "8px 12px", fontSize: 18, fontWeight: 800, fontFamily: "monospace", letterSpacing: "2px", color: "#fff", textAlign: "center" }}>
+                  {feeRef.grs_reference}
+                </span>
+                <button onClick={onCopy} style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 8, padding: "8px", cursor: "pointer" }}>
+                  {copied ? <Check size={16} color="#4ade80" /> : <Copy size={16} color="#888" />}
+                </button>
+              </div>
+              <div style={{ color: "#777", fontSize: 11, marginTop: 6 }}>
+                Send US${amount} via EcoCash using this code as your payment reference.
+              </div>
+            </div>
+          )}
+
+          <div style={{ marginBottom: 10 }}>
+            <label style={{ color: "#aaa", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 6 }}>EcoCash transaction ID</label>
+            <input
+              type="text"
+              value={txnId}
+              onChange={(e) => onTxnChange(e.target.value)}
+              placeholder="e.g. FT26AB1234567"
+              style={{ width: "100%", background: "#1e1e1e", border: "1px solid #333", borderRadius: 8, color: "#fff", fontSize: 13, padding: "10px 12px", boxSizing: "border-box" }}
+            />
+            <div style={{ color: "#555", fontSize: 11, marginTop: 4 }}>Found in your EcoCash SMS confirmation. At least 6 characters.</div>
+          </div>
+
+          {feeError && <div style={{ color: "#f87171", fontSize: 12, marginBottom: 10 }}>{feeError}</div>}
+
+          <button
+            onClick={onSubmit}
+            disabled={feeStep === "submitting" || !feeRef}
+            style={{
+              width: "100%", padding: "12px", borderRadius: 10, border: "none",
+              background: "#c8962a", color: "#1a3a0a", fontSize: 14, fontWeight: 700,
+              cursor: (feeStep === "submitting" || !feeRef) ? "not-allowed" : "pointer",
+              opacity: (feeStep === "submitting" || !feeRef) ? 0.6 : 1,
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+            }}
+          >
+            {feeStep === "submitting"
+              ? <><Loader2 size={15} className="animate-spin" /> Submitting…</>
+              : "Submit transaction ID"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ── Poster display screen ──────────────────────────────────────────────────────
 
 function PosterScreen({
@@ -339,6 +439,9 @@ function PosterScreen({
   onShare, onSave, copied, onCopy,
   featSending, featSent, featError, onSendToGrs,
   updating, updateError, onUpdate,
+  // fee props
+  feeAmount, feeRef, feeStep, feeTxnId, feeError: feeErrMsg, feeRefCopied, loadingFeeRef,
+  onFeeRefCopy, onFeeTxnChange, onFeeSubmit,
 }: {
   poster: PosterData;
   isAdult: boolean;
@@ -355,7 +458,19 @@ function PosterScreen({
   updating: boolean;
   updateError: string | null;
   onUpdate: () => void;
+  feeAmount: number;
+  feeRef: { grs_reference: string; ecocash_txn_id: string | null } | null;
+  feeStep: "idle" | "submitting" | "submitted";
+  feeTxnId: string;
+  feeError: string;
+  feeRefCopied: boolean;
+  loadingFeeRef: boolean;
+  onFeeRefCopy: () => void;
+  onFeeTxnChange: (v: string) => void;
+  onFeeSubmit: () => void;
 }) {
+  const feePaid = poster.poster_fee_paid;
+
   return (
     <PageShell>
       <PageTitle />
@@ -372,66 +487,98 @@ function PosterScreen({
         </div>
       )}
 
-      {/* Share / save / copy */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 28 }}>
-        <ActionBtn onClick={onShare} variant="primary">
-          <Share2 size={16} /> Share
-        </ActionBtn>
-        <ActionBtn onClick={onSave} variant="ghost">
-          <Download size={16} /> Save poster
-        </ActionBtn>
-        {poster.caption && (
-          <ActionBtn onClick={onCopy} variant="ghost">
-            {copied ? <><Check size={16} /> Copied!</> : <><Copy size={16} /> Copy caption</>}
+      {/* Fee gate — shown when not yet paid */}
+      {!feePaid && (
+        <EcoCashFeePanel
+          amount={feeAmount}
+          feeRef={feeRef}
+          feeStep={feeStep}
+          txnId={feeTxnId}
+          feeError={feeErrMsg}
+          copied={feeRefCopied}
+          loadingRef={loadingFeeRef}
+          onCopy={onFeeRefCopy}
+          onTxnChange={onFeeTxnChange}
+          onSubmit={onFeeSubmit}
+        />
+      )}
+
+      {/* Share / save / copy — only when fee paid */}
+      {feePaid && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 28 }}>
+          <ActionBtn onClick={onShare} variant="primary">
+            <Share2 size={16} /> Share
           </ActionBtn>
-        )}
-      </div>
-
-      {/* ── Feature on GRS Facebook page ─────────────────────────────────── */}
-      <div style={{
-        background: "#151515", border: "1px solid #2a2a2a",
-        borderRadius: 14, padding: "16px",
-      }}>
-        <div style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", marginBottom: 12 }}>
-          Feature on the GRS Facebook page
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
-          <Checkbox
-            checked={featureOnGrs}
-            onChange={setFeatureOnGrs}
-            label="Also feature it on the GRS Facebook page"
-          />
-          {isAdult && (
-            <Checkbox
-              checked={socialConsent}
-              onChange={setSocialConsent}
-              label="My first name, age and photo may appear on GRS posters and the GRS Facebook page"
-            />
+          <ActionBtn onClick={onSave} variant="ghost">
+            <Download size={16} /> Save poster
+          </ActionBtn>
+          {poster.caption && (
+            <ActionBtn onClick={onCopy} variant="ghost">
+              {copied ? <><Check size={16} /> Copied!</> : <><Copy size={16} /> Copy caption</>}
+            </ActionBtn>
           )}
-          <div style={{ color: "#555", fontSize: 11 }}>
-            We check every poster before it goes up.
+        </div>
+      )}
+
+      {/* ── Feature on GRS Facebook page — only when fee paid ────────────── */}
+      {feePaid && (
+        <div style={{
+          background: "#151515", border: "1px solid #2a2a2a",
+          borderRadius: 14, padding: "16px",
+        }}>
+          <div style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", marginBottom: 12 }}>
+            Feature on the GRS Facebook page
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
+            <Checkbox
+              checked={featureOnGrs}
+              onChange={setFeatureOnGrs}
+              label="Also feature it on the GRS Facebook page"
+            />
+            {isAdult && (
+              <Checkbox
+                checked={socialConsent}
+                onChange={setSocialConsent}
+                label="My first name, age and photo may appear on GRS posters and the GRS Facebook page"
+              />
+            )}
+            <div style={{ color: "#555", fontSize: 11 }}>
+              We check every poster before it goes up.
+            </div>
+          </div>
+
+          {featSent && (
+            <div style={{
+              background: "#0d2a1a", border: "1px solid #1a4a2a",
+              borderRadius: 10, padding: "10px 12px",
+              color: "#4ade80", fontSize: 13, marginBottom: 12,
+            }}>
+              Sent. We check every poster before it goes up.
+            </div>
+          )}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <ActionBtn onClick={onSendToGrs} disabled={featSending} variant="green">
+              {featSending
+                ? <><Loader2 size={15} className="animate-spin" /> Sending…</>
+                : "Send to GRS for the Facebook page"}
+            </ActionBtn>
+            <InlineError msg={featError} />
+
+            <ActionBtn onClick={onUpdate} disabled={updating} variant="ghost">
+              {updating
+                ? <><RefreshCw size={15} className="animate-spin" /> Updating…</>
+                : "Update my poster"}
+            </ActionBtn>
+            <InlineError msg={updateError} />
           </div>
         </div>
+      )}
 
-        {featSent && (
-          <div style={{
-            background: "#0d2a1a", border: "1px solid #1a4a2a",
-            borderRadius: 10, padding: "10px 12px",
-            color: "#4ade80", fontSize: 13, marginBottom: 12,
-          }}>
-            Sent. We check every poster before it goes up.
-          </div>
-        )}
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <ActionBtn onClick={onSendToGrs} disabled={featSending} variant="green">
-            {featSending
-              ? <><Loader2 size={15} className="animate-spin" /> Sending…</>
-              : "Send to GRS for the Facebook page"}
-          </ActionBtn>
-          <InlineError msg={featError} />
-
+      {/* Update button when fee not yet paid (free to regenerate) */}
+      {!feePaid && (
+        <div style={{ marginTop: 12 }}>
           <ActionBtn onClick={onUpdate} disabled={updating} variant="ghost">
             {updating
               ? <><RefreshCw size={15} className="animate-spin" /> Updating…</>
@@ -439,7 +586,7 @@ function PosterScreen({
           </ActionBtn>
           <InlineError msg={updateError} />
         </div>
-      </div>
+      )}
     </PageShell>
   );
 }
@@ -480,6 +627,15 @@ export default function PosterPage() {
   // Share / copy
   const [copied, setCopied] = useState(false);
 
+  // Publish fee state
+  const [feeAmount,    setFeeAmount]    = useState(1);
+  const [feeRef,       setFeeRef]       = useState<{ grs_reference: string; ecocash_txn_id: string | null } | null>(null);
+  const [feeStep,      setFeeStep]      = useState<"idle" | "submitting" | "submitted">("idle");
+  const [feeTxnId,     setFeeTxnId]     = useState("");
+  const [feeErrMsg,    setFeeErrMsg]    = useState("");
+  const [feeRefCopied, setFeeRefCopied] = useState(false);
+  const [loadingFeeRef,setLoadingFeeRef]= useState(false);
+
   const isAdult = isAdultAge(user?.age_group);
 
   // Auth guard
@@ -495,6 +651,30 @@ export default function PosterPage() {
     fetchPoster();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasHydrated, token]);
+
+  // Fetch fee reference when poster exists and fee is not yet paid
+  useEffect(() => {
+    if (!hasHydrated || !token || token === "dev-token") return;
+    if (!poster || poster.poster_fee_paid) return;
+    setLoadingFeeRef(true);
+    fetch(`${API}/profile/poster/fee/request`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (r) => {
+        if (!r.ok) return;
+        const d = await r.json();
+        if (d.fee_paid) {
+          setPoster((p) => p ? { ...p, poster_fee_paid: true } : p);
+          return;
+        }
+        setFeeAmount(d.amount_usd ?? 1);
+        if (d.data) {
+          setFeeRef(d.data);
+          if (d.data.ecocash_txn_id) setFeeStep("submitted");
+        }
+      })
+      .catch(() => {/* non-fatal */})
+      .finally(() => setLoadingFeeRef(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasHydrated, token, poster?.poster_id, poster?.poster_fee_paid]);
 
   /** Sync checkbox state from poster API response if the values are present. */
   function syncCheckboxes(p: PosterData) {
@@ -655,6 +835,40 @@ export default function PosterPage() {
     });
   };
 
+  const handleFeeRefCopy = async () => {
+    if (!feeRef?.grs_reference) return;
+    await navigator.clipboard.writeText(feeRef.grs_reference).catch(() => {});
+    setFeeRefCopied(true);
+    setTimeout(() => setFeeRefCopied(false), 2000);
+  };
+
+  const handleFeeSubmit = async () => {
+    setFeeErrMsg("");
+    if (!feeTxnId || feeTxnId.trim().length < 6) {
+      setFeeErrMsg("Please enter your EcoCash transaction ID (at least 6 characters).");
+      return;
+    }
+    setFeeStep("submitting");
+    try {
+      const res = await fetch(`${API}/profile/poster/fee/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ecocash_txn_id: feeTxnId.trim() }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setFeeStep("submitted");
+        setFeeRef((r) => r ? { ...r, ecocash_txn_id: feeTxnId.trim() } : r);
+      } else {
+        setFeeErrMsg(d?.message ?? "Could not submit transaction ID. Please try again.");
+        setFeeStep("idle");
+      }
+    } catch {
+      setFeeErrMsg("Network error. Please try again.");
+      setFeeStep("idle");
+    }
+  };
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   if (!hasHydrated) return null;
@@ -718,6 +932,16 @@ export default function PosterPage() {
       updating={updating}
       updateError={updateError}
       onUpdate={handleUpdate}
+      feeAmount={feeAmount}
+      feeRef={feeRef}
+      feeStep={feeStep}
+      feeTxnId={feeTxnId}
+      feeError={feeErrMsg}
+      feeRefCopied={feeRefCopied}
+      loadingFeeRef={loadingFeeRef}
+      onFeeRefCopy={handleFeeRefCopy}
+      onFeeTxnChange={(v) => { setFeeTxnId(v); setFeeErrMsg(""); }}
+      onFeeSubmit={handleFeeSubmit}
     />
   );
 }

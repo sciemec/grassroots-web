@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import {
   CheckCircle2, Circle, ChevronRight, Loader2, Gift,
-  ShieldCheck, AlertCircle, ExternalLink, Users,
+  ShieldCheck, AlertCircle, ExternalLink, Users, DollarSign, Copy, Check,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -43,6 +43,7 @@ interface GiftCard {
   pledges_total: number;
   days_left: number | null;
   closes_at: string | null;
+  publish_fee_paid: boolean;
 }
 
 const PAYEE_LABELS: Record<string, string> = {
@@ -75,6 +76,15 @@ export default function PlayerGiftCardPage() {
   const [submitting, setSubmitting]   = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  // Publish fee state (per draft card)
+  const [feeAmount,    setFeeAmount]    = useState(1);
+  const [feeRef,       setFeeRef]       = useState<{ grs_reference: string; ecocash_txn_id: string | null } | null>(null);
+  const [feeStep,      setFeeStep]      = useState<"idle" | "submitting" | "submitted">("idle");
+  const [feeTxnId,     setFeeTxnId]     = useState("");
+  const [feeErrMsg,    setFeeErrMsg]    = useState("");
+  const [feeRefCopied, setFeeRefCopied] = useState(false);
+  const [loadingFeeRef,setLoadingFeeRef]= useState(false);
+
   // Draft form — persisted to localStorage so progress survives a refresh
   const [purposeText, setPurposeText] = useState(() =>
     typeof window !== "undefined" ? (localStorage.getItem("gc_purpose") ?? "") : ""
@@ -101,6 +111,28 @@ export default function PlayerGiftCardPage() {
     if (!user) return;
     load();
   }, [hasHydrated, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load fee reference when draft card exists and fee not yet paid
+  const draftCardId = cards.find((c) => c.status === "draft" && !c.publish_fee_paid)?.id;
+  useEffect(() => {
+    if (!hasHydrated || !user || !draftCardId) return;
+    setLoadingFeeRef(true);
+    api.get(`/gift-cards/${draftCardId}/fee/request`)
+      .then((res) => {
+        if (res.data.fee_paid) {
+          setCards((prev) => prev.map((c) => c.id === draftCardId ? { ...c, publish_fee_paid: true } : c));
+          return;
+        }
+        setFeeAmount(res.data.amount_usd ?? 1);
+        if (res.data.data) {
+          setFeeRef(res.data.data);
+          if (res.data.data.ecocash_txn_id) setFeeStep("submitted");
+        }
+      })
+      .catch(() => {/* non-fatal */})
+      .finally(() => setLoadingFeeRef(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasHydrated, user, draftCardId]);
 
   const load = async () => {
     setLoading(true);
@@ -135,6 +167,32 @@ export default function PlayerGiftCardPage() {
   const clearDraftStorage = () => {
     localStorage.removeItem("gc_purpose");
     localStorage.removeItem("gc_amount");
+  };
+
+  const handleFeeRefCopy = async () => {
+    if (!feeRef?.grs_reference) return;
+    await navigator.clipboard.writeText(feeRef.grs_reference).catch(() => {});
+    setFeeRefCopied(true);
+    setTimeout(() => setFeeRefCopied(false), 2000);
+  };
+
+  const handleFeeSubmit = async () => {
+    if (!draftCardId) return;
+    setFeeErrMsg("");
+    if (!feeTxnId || feeTxnId.trim().length < 6) {
+      setFeeErrMsg("Please enter your EcoCash transaction ID (at least 6 characters).");
+      return;
+    }
+    setFeeStep("submitting");
+    try {
+      await api.post(`/gift-cards/${draftCardId}/fee/submit`, { ecocash_txn_id: feeTxnId.trim() });
+      setFeeStep("submitted");
+      setFeeRef((r) => r ? { ...r, ecocash_txn_id: feeTxnId.trim() } : r);
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setFeeErrMsg(msg ?? "Could not submit transaction ID. Please try again.");
+      setFeeStep("idle");
+    }
   };
 
   const canSaveDraft =
@@ -376,15 +434,33 @@ export default function PlayerGiftCardPage() {
 
             {openCard.status === "draft" && (
               <div className="px-5 pb-5">
-                {submitError && <ErrorBox message={submitError} />}
-                <button
-                  onClick={() => submitCard(openCard.id)}
-                  disabled={submitting}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-[#1a4329] text-white font-black rounded-xl text-sm disabled:opacity-50"
-                >
-                  {submitting && <Loader2 size={14} className="animate-spin" />}
-                  Submit for Review
-                </button>
+                {/* Fee gate — must pay $1 before submitting for review */}
+                {!openCard.publish_fee_paid ? (
+                  <GiftCardFeePanel
+                    amount={feeAmount}
+                    feeRef={feeRef}
+                    feeStep={feeStep}
+                    txnId={feeTxnId}
+                    feeError={feeErrMsg}
+                    copied={feeRefCopied}
+                    loadingRef={loadingFeeRef}
+                    onCopy={handleFeeRefCopy}
+                    onTxnChange={(v) => { setFeeTxnId(v); setFeeErrMsg(""); }}
+                    onSubmit={handleFeeSubmit}
+                  />
+                ) : (
+                  <>
+                    {submitError && <ErrorBox message={submitError} />}
+                    <button
+                      onClick={() => submitCard(openCard.id)}
+                      disabled={submitting}
+                      className="w-full flex items-center justify-center gap-2 py-3 bg-[#1a4329] text-white font-black rounded-xl text-sm disabled:opacity-50"
+                    >
+                      {submitting && <Loader2 size={14} className="animate-spin" />}
+                      Submit for Review
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </section>
@@ -598,6 +674,92 @@ function ErrorBox({ message }: { message: string }) {
     <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
       <AlertCircle size={14} className="text-red-500 mt-0.5 shrink-0" />
       <p className="text-xs text-red-600">{message}</p>
+    </div>
+  );
+}
+
+function GiftCardFeePanel({
+  amount, feeRef, feeStep, txnId, feeError, copied, loadingRef,
+  onCopy, onTxnChange, onSubmit,
+}: {
+  amount: number;
+  feeRef: { grs_reference: string; ecocash_txn_id: string | null } | null;
+  feeStep: "idle" | "submitting" | "submitted";
+  txnId: string;
+  feeError: string;
+  copied: boolean;
+  loadingRef: boolean;
+  onCopy: () => void;
+  onTxnChange: (v: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-4">
+      <div className="flex items-start gap-3">
+        <div className="p-1.5 bg-amber-100 rounded-lg shrink-0">
+          <DollarSign size={16} className="text-amber-700" />
+        </div>
+        <div>
+          <p className="text-sm font-black text-gray-900">Pay ${amount} to submit your card</p>
+          <p className="text-xs text-gray-500 mt-0.5">$1 keeps GRS running and keeps every card genuine.</p>
+        </div>
+      </div>
+
+      {loadingRef ? (
+        <div className="flex items-center gap-2 text-xs text-gray-400">
+          <Loader2 size={12} className="animate-spin" /> Generating reference…
+        </div>
+      ) : feeRef ? (
+        <>
+          <div className="space-y-1">
+            <p className="text-xs font-black text-gray-700 uppercase tracking-wider">Step 1 — EcoCash payment</p>
+            <p className="text-xs text-gray-500">
+              Send ${amount} via EcoCash using this reference code:
+            </p>
+            <div className="flex items-center gap-2 bg-white border border-amber-200 rounded-lg px-3 py-2">
+              <span className="font-mono text-sm font-bold text-gray-900 flex-1">{feeRef.grs_reference}</span>
+              <button
+                onClick={onCopy}
+                className="shrink-0 text-amber-700 hover:text-amber-900 transition-colors"
+                title="Copy reference"
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+            </div>
+          </div>
+
+          {feeStep === "submitted" ? (
+            <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-3 text-xs text-green-700 font-medium">
+              Transaction ID submitted — GRS will confirm within 24 hours. Your card will be unlocked once confirmed.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs font-black text-gray-700 uppercase tracking-wider">Step 2 — Enter your EcoCash transaction ID</p>
+              <input
+                type="text"
+                value={txnId}
+                onChange={(e) => onTxnChange(e.target.value)}
+                placeholder="e.g. FT26AB123456"
+                className="w-full text-sm border border-amber-200 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400/40 bg-white"
+              />
+              {feeError && (
+                <div className="flex items-start gap-2">
+                  <AlertCircle size={12} className="text-red-500 mt-0.5 shrink-0" />
+                  <p className="text-xs text-red-600">{feeError}</p>
+                </div>
+              )}
+              <button
+                onClick={onSubmit}
+                disabled={feeStep === "submitting" || txnId.trim().length < 6}
+                className="w-full flex items-center justify-center gap-2 py-2.5 bg-amber-600 text-white font-black rounded-xl text-sm disabled:opacity-50 hover:bg-amber-700 transition-colors"
+              >
+                {feeStep === "submitting" && <Loader2 size={14} className="animate-spin" />}
+                Submit transaction ID
+              </button>
+            </div>
+          )}
+        </>
+      ) : null}
     </div>
   );
 }
