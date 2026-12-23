@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Flag, CheckCircle2, XCircle, ChevronDown, ChevronUp,
-  Loader2, AlertTriangle, MessageSquare, FileText,
+  Loader2, AlertTriangle, MessageSquare, FileText, RefreshCw,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
@@ -98,6 +98,22 @@ function Skeleton() {
       {Array.from({ length: 4 }).map((_, i) => (
         <div key={i} className="h-28 animate-pulse rounded-2xl bg-gray-200" />
       ))}
+    </div>
+  );
+}
+
+// ── Error state ───────────────────────────────────────────────────────────────
+
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div style={{ textAlign: "center", padding: "48px 20px", backgroundColor: "#fff", borderRadius: 16, border: "1px solid #fecaca" }}>
+      <AlertTriangle size={28} color="#ef4444" style={{ margin: "0 auto 10px" }} />
+      <p style={{ fontWeight: 700, fontSize: 14, color: "#111", marginBottom: 4 }}>Failed to load reports</p>
+      <p style={{ fontSize: 12, color: "#6b7280", marginBottom: 16 }}>{message}</p>
+      <button onClick={onRetry}
+        style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 18px", borderRadius: 8, fontSize: 12, fontWeight: 600, backgroundColor: "#1a5c2a", color: "#fff", border: "none", cursor: "pointer" }}>
+        <RefreshCw size={12} /> Retry
+      </button>
     </div>
   );
 }
@@ -230,17 +246,16 @@ function PostCard({
             <span style={{ fontSize: 11, color: "#9ca3af" }}>{timeAgo(item.flaggedAt)}</span>
           </div>
 
-          {/* Post body */}
           {item.body && (
             <p style={{ marginTop: 6, fontSize: 13, color: "#374151", background: "#fef2f2", borderRadius: 8, padding: "8px 12px", borderLeft: "3px solid #fca5a5" }}>
               {item.body}
             </p>
           )}
 
-          {/* Media thumbnail if present */}
           {item.videoUrl && (
             <div style={{ marginTop: 8, borderRadius: 8, overflow: "hidden", border: "1px solid #e5e7eb", maxWidth: 320 }}>
-              <video src={item.videoUrl} controls style={{ width: "100%", display: "block", maxHeight: 180, backgroundColor: "#000" }} />
+              {/* preload="none" prevents the browser loading all videos on render */}
+              <video src={item.videoUrl} controls preload="none" style={{ width: "100%", display: "block", maxHeight: 180, backgroundColor: "#000" }} />
             </div>
           )}
           {item.imageUrl && !item.videoUrl && (
@@ -286,24 +301,27 @@ export default function AdminReportsPage() {
   const queryClient = useQueryClient();
 
   const [sectionTab, setSectionTab] = useState<SectionTab>("comments");
+  const [statusTab,  setStatusTab]  = useState<StatusTab>("flagged");
+  const [actionId,   setActionId]   = useState<string | null>(null);
+  const [commentPage, setCommentPage] = useState(1);
+  const [postPage,    setPostPage]    = useState(1);
 
   useEffect(() => {
     if (!hasHydrated) return;
     if (!user) { router.replace("/login"); return; }
     if (user.role !== "admin") { router.replace("/dashboard"); }
   }, [hasHydrated, user, router]);
-  const [statusTab,  setStatusTab]  = useState<StatusTab>("flagged");
-  const [actionId,   setActionId]   = useState<string | null>(null);
 
   // ── Comment reports data ───────────────────────────────────────────────────
 
   const commentQuery = useQuery<PageResponse<FlaggedComment>>({
-    queryKey: ["admin-reports", statusTab],
+    queryKey: ["admin-reports", statusTab, commentPage],
     queryFn: async () => {
-      const res = await api.get("/admin/reports", { params: { status: statusTab, per_page: 20 } });
+      const res = await api.get("/admin/reports", { params: { status: statusTab, per_page: 20, page: commentPage } });
       return res.data;
     },
     enabled: !!user && user.role === "admin" && sectionTab === "comments",
+    retry: 1,
   });
 
   const resolveComment = useMutation({
@@ -321,12 +339,13 @@ export default function AdminReportsPage() {
   // ── Post reports data ──────────────────────────────────────────────────────
 
   const postQuery = useQuery<PageResponse<FlaggedPost>>({
-    queryKey: ["admin-post-reports", statusTab],
+    queryKey: ["admin-post-reports", statusTab, postPage],
     queryFn: async () => {
-      const res = await api.get("/admin/post-reports", { params: { status: statusTab, per_page: 20 } });
+      const res = await api.get("/admin/post-reports", { params: { status: statusTab, per_page: 20, page: postPage } });
       return res.data;
     },
     enabled: !!user && user.role === "admin" && sectionTab === "posts",
+    retry: 1,
   });
 
   const resolvePost = useMutation({
@@ -343,11 +362,17 @@ export default function AdminReportsPage() {
 
   // ── Derived ────────────────────────────────────────────────────────────────
 
-  const isComments   = sectionTab === "comments";
-  const activeQuery  = isComments ? commentQuery : postQuery;
-  const items        = activeQuery.data?.data ?? [];
-  const total        = activeQuery.data?.total ?? 0;
-  const isLoading    = activeQuery.isLoading;
+  const isComments    = sectionTab === "comments";
+  const activeQuery   = isComments ? commentQuery : postQuery;
+  const activePage    = isComments ? commentPage : postPage;
+  const setActivePage = isComments ? setCommentPage : setPostPage;
+  const items         = activeQuery.data?.data ?? [];
+  const total         = activeQuery.data?.total ?? 0;
+  const lastPage      = activeQuery.data?.last_page ?? 1;
+  const isLoading     = activeQuery.isLoading;
+  const isError       = activeQuery.isError;
+
+  const resetPages = () => { setCommentPage(1); setPostPage(1); };
 
   if (!hasHydrated || !user) return null;
 
@@ -382,7 +407,7 @@ export default function AdminReportsPage() {
             { key: "comments", label: "Comment Reports", icon: <MessageSquare size={13} /> },
             { key: "posts",    label: "Post Reports",    icon: <FileText size={13} /> },
           ] as const).map(({ key, label, icon }) => (
-            <button key={key} onClick={() => setSectionTab(key)}
+            <button key={key} onClick={() => { setSectionTab(key); resetPages(); }}
               style={{
                 display: "flex", alignItems: "center", gap: 6,
                 padding: "6px 14px", borderRadius: 8, fontSize: 12, fontWeight: 600,
@@ -399,7 +424,7 @@ export default function AdminReportsPage() {
         {/* Status filter chips */}
         <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
           {STATUS_TABS.map((tab) => (
-            <button key={tab} onClick={() => setStatusTab(tab)}
+            <button key={tab} onClick={() => { setStatusTab(tab); resetPages(); }}
               style={{
                 padding: "6px 16px", borderRadius: 99, fontSize: 12, fontWeight: 600,
                 border: "1px solid",
@@ -414,7 +439,12 @@ export default function AdminReportsPage() {
         </div>
 
         {/* Content */}
-        {isLoading ? (
+        {isError ? (
+          <ErrorState
+            message={(activeQuery.error as Error)?.message ?? "Unknown error"}
+            onRetry={() => activeQuery.refetch()}
+          />
+        ) : isLoading ? (
           <Skeleton />
         ) : items.length === 0 ? (
           <div style={{ textAlign: "center", padding: "60px 20px", backgroundColor: "#fff", borderRadius: 16, border: "1px dashed #d1d5db" }}>
@@ -461,13 +491,34 @@ export default function AdminReportsPage() {
         )}
 
         {/* Warning banner */}
-        {statusTab === "flagged" && items.length > 0 && (
+        {!isError && statusTab === "flagged" && items.length > 0 && (
           <div style={{ marginTop: 20, display: "flex", alignItems: "flex-start", gap: 10, backgroundColor: "#fffbeb", borderRadius: 12, padding: "12px 16px", border: "1px solid #fde68a" }}>
             <AlertTriangle size={14} color="#d97706" style={{ marginTop: 1, flexShrink: 0 }} />
             <p style={{ fontSize: 12, color: "#92400e" }}>
               <strong>Delete</strong> removes the {isComments ? "comment" : "post"} permanently and clears all reports.{" "}
               <strong>Dismiss</strong> clears the flag and keeps it visible — use this for false positives.
             </p>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {!isError && lastPage > 1 && (
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 24 }}>
+            <button
+              onClick={() => setActivePage((p) => Math.max(1, p - 1))}
+              disabled={activePage === 1}
+              style={{ padding: "7px 16px", borderRadius: 8, fontSize: 12, fontWeight: 600, border: "1px solid #e5e5e5", backgroundColor: "#fff", color: activePage === 1 ? "#d1d5db" : "#374151", cursor: activePage === 1 ? "default" : "pointer" }}>
+              Previous
+            </button>
+            <span style={{ fontSize: 12, color: "#6b7280" }}>
+              Page {activePage} of {lastPage}
+            </span>
+            <button
+              onClick={() => setActivePage((p) => Math.min(lastPage, p + 1))}
+              disabled={activePage === lastPage}
+              style={{ padding: "7px 16px", borderRadius: 8, fontSize: 12, fontWeight: 600, border: "1px solid #e5e5e5", backgroundColor: "#fff", color: activePage === lastPage ? "#d1d5db" : "#374151", cursor: activePage === lastPage ? "default" : "pointer" }}>
+              Next
+            </button>
           </div>
         )}
       </div>
