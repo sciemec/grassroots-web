@@ -113,13 +113,13 @@ export default function GrassrootsSportsLanding() {
       {/* Featured Kit Up athletes — visible during festive season, hidden if 0 cases */}
       <KitUpAthletes />
 
+      {/* Campaign strip — sponsorship cases + Kit Up banner */}
+      <CampaignStrip />
+
       {/* Public athlete video grid */}
       <div id="features">
         <PublicVideoGrid />
       </div>
-
-      {/* Campaign strip — live athlete crowdfunding preview */}
-      <CampaignStrip />
 
       {/* ── HOW IT WORKS ─────────────────────────────────────────── */}
       <section className="py-16 px-6 bg-white border-y border-gray-100">
