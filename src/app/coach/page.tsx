@@ -12,7 +12,7 @@ import {
   UserSearch, Globe, Bell, Layers,
   ChevronRight, ArrowRight, Play, Eye, School, GraduationCap, UserCheck, Clapperboard, ShoppingBag, Star, ClipboardList,
   ChevronDown, ChevronUp, Film, Zap, ListOrdered, Heart, Shield,
-  BadgeCheck, FolderOpen, ShieldCheck, FileImage,
+  BadgeCheck, FolderOpen, ShieldCheck, FileImage, Newspaper,
 } from "lucide-react";
 
 const GRS_GREEN = "#1a5c2a";
@@ -403,6 +403,7 @@ export default function CoachHubPage() {
           <HubCard href="/coach/match-videos"        icon={Clapperboard} iconBg="#f0fdf4" iconColor="#1a5c2a" label="Video Hub"        desc="Upload · library · share with parents & players"  badge="new" />
           <HubCard href="/coach/marketplace-profile" icon={ShoppingBag}  iconBg="#fef3c7" iconColor="#d97706" label="My Coach Profile" desc="Rates · credentials · assessment requests"        badge="new" />
           <HubCard href="/coach/claim-club"         icon={Shield}       iconBg="#dcfce7" iconColor="#1a5c2a" label="Claim My Club"       desc="Link your account to your club in the directory"  badge="new" />
+          <HubCard href="/coach/poster"              icon={Newspaper}    iconBg="#fef9c3" iconColor="#ca8a04" label="My Poster"            desc="GRS SPORT TIMES newspaper-style poster"           badge="new" />
         </div>
 
         {/* ── 5. School Programme ────────────────────────────────────── */}

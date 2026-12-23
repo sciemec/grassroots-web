@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import {
   Briefcase, Plus, ChevronRight, Users, Clock, MapPin, Zap,
   CheckCircle2, XCircle, Star, Trophy, ChevronDown, ChevronUp,
-  Send,
+  Send, Newspaper,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { safeArray } from "@/lib/safe-array";
@@ -23,7 +23,7 @@ interface Posting {
   province: string | null;
   stipend: boolean;
   description: string;
-  status: "open" | "closed";
+  status: "open" | "closed" | "pending_approval";
   closes_at: string | null;
   created_at: string;
   applications_count: number;
@@ -610,6 +610,27 @@ export default function CoachRecruitmentPage() {
                         </div>
                       ))}
                     </div>
+                  </div>
+
+                  {/* Make poster */}
+                  <div className="px-5 pb-4 pt-4 border-t border-gray-100">
+                    {activePosting.status === "open" ? (
+                      <Link
+                        href={`/coach/poster/talent/${activePosting.id}`}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white"
+                        style={{ backgroundColor: "#c8962a" }}
+                      >
+                        <Newspaper size={14} /> Make poster
+                      </Link>
+                    ) : activePosting.status === "pending_approval" ? (
+                      <p className="text-xs text-gray-400">
+                        Poster available once your post is approved by GRS.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-gray-400">
+                        This posting has closed — posters are not available for closed posts.
+                      </p>
+                    )}
                   </div>
 
                   {/* Applications list */}

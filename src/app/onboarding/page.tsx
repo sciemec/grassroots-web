@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   Shield, Search, Shirt, TrendingUp, GraduationCap, BarChart2,
   UserPlus, Target, Play, Heart, ChevronLeft, ChevronRight,
-  Sparkles, Check, MessageCircle, Video, Loader2, User, Share2,
+  Sparkles, Check, MessageCircle, Video, Loader2, User, Share2, Newspaper,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -941,6 +941,7 @@ export default function OnboardingPage() {
     if (!coachNextSteps.length) {
       coachNextSteps.push({ icon: UserPlus, title: "Register your squad", subtitle: "Free, dated record of every player", href: "/coach/registered-players" });
     }
+    coachNextSteps.push({ icon: Newspaper, title: "Make your poster", subtitle: "GRS SPORT TIMES newspaper-style coach poster", href: "/coach/poster" });
 
     return (
       <div className="min-h-screen" style={{ background: "#f4f2ee" }}>
