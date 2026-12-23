@@ -6,6 +6,7 @@ import {
   ShieldCheck, AlertCircle, ExternalLink, Users, DollarSign, Copy, Check, Share2,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
+import { safeArray } from "@/lib/safe-array";
 import api from "@/lib/api";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -247,9 +248,13 @@ export default function PlayerGiftCardPage() {
       await api.post(`/gift-cards/${cardId}/submit`);
       await load();
     } catch (err: unknown) {
-      const errors = (err as { response?: { data?: { errors?: string[] } } })
-        ?.response?.data?.errors;
-      setSubmitError(errors ? errors.join(" ") : "Could not submit card.");
+      const e = err as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } };
+      const validationErrors = e?.response?.data?.errors;
+      if (validationErrors) {
+        setSubmitError(Object.values(validationErrors).flat().join(" "));
+      } else {
+        setSubmitError(e?.response?.data?.message ?? "Could not submit card.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -304,9 +309,11 @@ export default function PlayerGiftCardPage() {
     );
   }
 
-  const openCard  = cards.find((c) => ["draft", "in_review", "live"].includes(c.status));
-  const draftCard = cards.find((c) => c.status === "draft");
-  const pastCards = cards.filter((c) => ["closed", "funded", "hidden"].includes(c.status));
+  const openCard    = cards.find((c) => ["draft", "in_review", "live"].includes(c.status));
+  const draftCard   = cards.find((c) => c.status === "draft");
+  const pastCards   = cards.filter((c) => ["closed", "funded", "hidden"].includes(c.status));
+  const fundedCard  = cards.find((c) => c.status === "funded") ?? null;
+  const thankYouCard = openCard?.status === "live" ? openCard : fundedCard;
 
   return (
     <div className="min-h-screen bg-[#f4f2ee] pb-24">
@@ -665,9 +672,7 @@ export default function PlayerGiftCardPage() {
         )}
 
         {/* ── Thank-you card ── */}
-        {openCard && (openCard.status === "live" || openCard.status === "funded") && (
-          <ThankYouCardSection card={openCard} />
-        )}
+        {thankYouCard && <ThankYouCardSection card={thankYouCard} />}
       </div>
     </div>
   );
@@ -736,7 +741,7 @@ function GiftCardFeePanel({
         </div>
         <div>
           <p className="text-sm font-black text-gray-900">Pay ${amount} to submit your card</p>
-          <p className="text-xs text-gray-500 mt-0.5">$1 keeps GRS running and keeps every card genuine.</p>
+          <p className="text-xs text-gray-500 mt-0.5">${amount} keeps GRS running and keeps every card genuine.</p>
         </div>
       </div>
 
@@ -853,6 +858,8 @@ function ThankYouCardSection({ card }: { card: GiftCard }) {
   const [previewUrl, setPreviewUrl]     = useState<string | null>(null);
   const [sharing, setSharing]           = useState(false);
 
+  const playerLabel = card.is_minor === false && card.first_name ? card.first_name : "our player";
+
   useEffect(() => {
     api.get(`/gift-cards/${card.id}/pledges`)
       .then((r) => {
@@ -907,7 +914,7 @@ function ThankYouCardSection({ card }: { card: GiftCard }) {
     ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
     // Truncate long names to fit canvas
     const maxWidth = W - 64;
-    let thanksLine = `${card.first_name} thanks you, ${name}!`;
+    let thanksLine = `${playerLabel} thanks you, ${name}!`;
     ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
     while (ctx.measureText(thanksLine).width > maxWidth && thanksLine.length > 20) {
       thanksLine = thanksLine.slice(0, -4) + "…!";
@@ -957,7 +964,7 @@ function ThankYouCardSection({ card }: { card: GiftCard }) {
       }
     } catch { /* fall through to text share */ }
     const name = resolvedName() || "A kind supporter";
-    const text = `🙏 Thank you, ${name}!\n\n${card.first_name} says thank you for supporting their ${card.level_label || "$" + (card.level_cents / 100)} Community Support Card.\n\n— via GrassRoots Sports\ngrassrootssports.live`;
+    const text = `🙏 Thank you, ${name}!\n\n${playerLabel} says thank you for supporting their ${card.level_label || "$" + (card.level_cents / 100)} Community Support Card.\n\n— via GrassRoots Sports\ngrassrootssports.live`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     setSharing(false);
   };
@@ -1090,7 +1097,7 @@ function VideoSelector({ cardId, selected, onSaved }: {
 
   useEffect(() => {
     api.get("/player/vault")
-      .then((r) => setVault(r.data?.data ?? r.data ?? []))
+      .then((r) => setVault(safeArray<VaultVideo>(r.data?.videos)))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
