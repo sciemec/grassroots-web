@@ -19,6 +19,7 @@ const ALLOWED_POSITIONS = ["Goalkeeper", "Defender", "Midfielder", "Winger", "St
 type Position = (typeof ALLOWED_POSITIONS)[number];
 
 interface CoachPosterData {
+  has_team_name?: boolean;
   poster_id: string;
   poster_url: string | null;
   caption: string | null;
@@ -186,26 +187,9 @@ export default function CoachPosterPage() {
     if (!user) router.replace("/login");
   }, [hasHydrated, user, router]);
 
-  // ── On-mount checks (org_name hint + restore positions) ───────────────────
+  // ── On-mount: restore last-used positions from localStorage ─────────────
   useEffect(() => {
     if (!hasHydrated || !user) return;
-
-    // Check localStorage for onboarding team name — show under-prepared immediately
-    // when it's clearly missing so the coach doesn't have to press Generate first.
-    try {
-      const raw = localStorage.getItem("grs_onboarding_v1");
-      if (raw) {
-        const saved = JSON.parse(raw) as Record<string, unknown>;
-        if (saved.role === "coach") {
-          const c2 = saved.c2 as Record<string, unknown> | undefined;
-          if (!c2?.teamName || !(c2.teamName as string).trim()) {
-            setUnderPrepared(true);
-          }
-        }
-      }
-    } catch {}
-
-    // Restore last-used positions from localStorage
     try {
       const raw = localStorage.getItem(posKey(user.id));
       if (raw) {
@@ -256,11 +240,17 @@ export default function CoachPosterPage() {
       if (res.ok) {
         const data = await res.json() as { data?: CoachPosterData } & CoachPosterData;
         const p: CoachPosterData = data?.data ?? data;
+        // has_team_name === false (explicit) means org_name is empty on the server.
+        // undefined means the field wasn't returned (old backend) — fall through to generate screen.
+        if (p.has_team_name === false) {
+          setUnderPrepared(true);
+        }
         if (p.poster_id) {
           setHasPoster(true);
           setPoster(p);
         }
       }
+      // On network/non-ok error: stay on generate screen and let the 422 handler decide.
     } catch {}
     setLoading(false);
   };
