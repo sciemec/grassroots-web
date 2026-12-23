@@ -14,6 +14,8 @@ import {
   DynamicHeroRegistrationCounter    as HeroRegistrationCounter,
 } from "@/components/home/LandingDynamic";
 
+const GRS_FACEBOOK_URL = "https://www.facebook.com/share/19sT3zcLug/";
+
 export const metadata: Metadata = {
   title: "Grassroots Sports — Zimbabwe's #1 Talent Discovery Platform",
   description:
@@ -120,6 +122,38 @@ export default function GrassrootsSportsLanding() {
       <div id="features">
         <PublicVideoGrid />
       </div>
+
+      {/* ── FOLLOW US ON FACEBOOK ─────────────────────────────────── */}
+      <section className="py-16 px-6 bg-white border-y border-gray-100">
+        <div className="max-w-2xl mx-auto text-center">
+          <p className="text-xs font-black uppercase tracking-widest mb-2" style={{ color: "#f0b429" }}>
+            Stay in the loop
+          </p>
+          <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-6">
+            Follow us on Facebook
+          </h2>
+          <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-sm flex justify-center">
+            <iframe
+              src={`https://www.facebook.com/plugins/page.php?href=${encodeURIComponent(GRS_FACEBOOK_URL)}&tabs=timeline&width=500&height=500&small_header=false&adapt_container_width=true&hide_cover=false&show_facepile=true`}
+              width="500"
+              height="500"
+              style={{ border: "none", overflow: "hidden", width: "100%", maxWidth: "500px" }}
+              allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+              loading="lazy"
+              title="GrassRoots Sports Facebook Page"
+            />
+          </div>
+          <a
+            href={GRS_FACEBOOK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold transition-colors hover:brightness-110"
+            style={{ background: "#1a5c2a", color: "#c8962a" }}
+          >
+            Open our Facebook page
+          </a>
+        </div>
+      </section>
 
       {/* ── HOW IT WORKS ─────────────────────────────────────────── */}
       <section className="py-16 px-6 bg-white border-y border-gray-100">
@@ -265,7 +299,7 @@ export default function GrassrootsSportsLanding() {
             <Link href="/privacy" className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors">Privacy Policy</Link>
             <Link href="/terms"   className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors">Terms of Service</Link>
             <a href="mailto:sciemeq@gmail.com" className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors">Contact</a>
-            <a href="https://www.facebook.com/share/19sT3zcLug/" target="_blank" rel="noopener noreferrer"
+            <a href={GRS_FACEBOOK_URL} target="_blank" rel="noopener noreferrer"
                className="text-[10px] text-gray-400 hover:text-blue-600 transition-colors">Follow us on Facebook</a>
           </div>
         </div>
