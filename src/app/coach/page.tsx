@@ -419,6 +419,7 @@ export default function CoachHubPage() {
           <HubCard href="/account/cases"             icon={FolderOpen} iconBg="#f0fdf4" iconColor="#1a5c2a" label="My Cases"          desc="Draft · live · continue editing your open cases"                     />
           <HubCard href="/coach/vouch-requests"      icon={BadgeCheck} iconBg="#fef3c7" iconColor="#d97706" label="Vouch Requests"    desc="Players who asked you to vouch for their case"  badge={vouchPending > 0 ? `${vouchPending} pending` : undefined} />
           <HubCard href="/coach/cards"               icon={FileImage}  iconBg="#fef9c3" iconColor="#ca8a04" label="Ask for Help"      desc="Make a sponsorship card to share on WhatsApp or print"          badge="new" />
+          <HubCard href="/coach/gift-cards"          icon={Users}      iconBg="#dbeafe" iconColor="#2563eb" label="Team Support Card" desc="Community Support Card for your team — kit, balls, transport"    badge="new" />
         </div>
 
         {/* ── More Tools ─────────────────────────────────────────────── */}
