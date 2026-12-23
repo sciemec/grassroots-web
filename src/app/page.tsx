@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, Zap, ChevronRight, Users, Brain, Video, QrCode, Shield, CheckCircle } from "lucide-react";
+import { Award, Zap, ChevronRight, Users, Brain, Video, QrCode, Shield } from "lucide-react";
 import { PublicNavbar } from "@/components/layout/public-navbar";
 import {
   DynamicPlayerStories    as PlayerStories,
@@ -229,98 +229,6 @@ export default function GrassrootsSportsLanding() {
               </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* ── PRICING ──────────────────────────────────────────────── */}
-      <section id="pricing" className="py-16 px-6 bg-white border-t border-gray-100">
-        <div className="max-w-4xl mx-auto">
-          <div className="text-center mb-10">
-            <p className="text-xs font-black uppercase tracking-widest mb-2" style={{ color: "#f0b429" }}>
-              Affordable for every Zimbabwean
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-black text-gray-900">Simple pricing</h2>
-            <p className="text-sm text-gray-500 mt-2">Start free. Upgrade when you&apos;re ready.</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            {[
-              {
-                name: "Free",
-                price: "$0",
-                period: "forever",
-                color: "#1c3d22",
-                features: ["Player profile & Talent Passport", "Training log", "THUTO AI chat", "1 sport", "Public discovery listing"],
-                cta: "Get started free",
-                href: "/register",
-                highlight: false,
-              },
-              {
-                name: "School",
-                price: "$10",
-                period: "per month",
-                color: "#f0b429",
-                features: ["Everything in Free", "Up to 3 sports", "20 video uploads/month", "Team roster management", "Coach dashboard"],
-                cta: "Start free trial",
-                href: "/register",
-                highlight: true,
-              },
-              {
-                name: "Pro-Local",
-                price: "$25",
-                period: "per month",
-                color: "#1c3d22",
-                features: ["Everything in School", "All 10 sports", "Unlimited video", "Live match dashboard", "Scout recruitment tools"],
-                cta: "Start free trial",
-                href: "/register",
-                highlight: false,
-              },
-            ].map(({ name, price, period, color, features, cta, href, highlight }) => (
-              <div
-                key={name}
-                className={`rounded-2xl border p-6 flex flex-col ${highlight ? "shadow-lg" : ""}`}
-                style={{
-                  borderColor: highlight ? "#f0b429" : "#e5e7eb",
-                  background:  highlight ? "#fffbeb" : "white",
-                }}
-              >
-                {highlight && (
-                  <span
-                    className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full self-start mb-3"
-                    style={{ background: "#f0b429", color: "#1c3d22" }}
-                  >
-                    Most popular
-                  </span>
-                )}
-                <p className="font-black text-gray-900 text-base">{name}</p>
-                <div className="mt-2 mb-4">
-                  <span className="text-3xl font-black" style={{ color }}>{price}</span>
-                  <span className="text-xs text-gray-400 ml-1">/{period}</span>
-                </div>
-                <ul className="space-y-2 mb-6 flex-1">
-                  {features.map((f) => (
-                    <li key={f} className="flex items-start gap-2 text-sm text-gray-600">
-                      <CheckCircle size={14} className="mt-0.5 shrink-0" style={{ color }} />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  href={href}
-                  className="block text-center rounded-xl py-2.5 text-sm font-bold transition-colors hover:brightness-110"
-                  style={
-                    highlight
-                      ? { background: "#f0b429", color: "#1c3d22" }
-                      : { background: "#1c3d22", color: "#f0b429" }
-                  }
-                >
-                  {cta}
-                </Link>
-              </div>
-            ))}
-          </div>
-          <p className="text-center text-xs text-gray-400 mt-6">
-            Prices in USD · EcoCash &amp; Stripe accepted · Cancel any time
-          </p>
         </div>
       </section>
 
