@@ -536,6 +536,7 @@ export default function OnboardingPage() {
   // ── Shared ──
   const [consentGiven, setConsentGiven] = useState(false);
   const [generatingStory, setGeneratingStory] = useState(false);
+  const [storyError, setStoryError] = useState("");
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState("");
 
@@ -633,9 +634,6 @@ export default function OnboardingPage() {
 
   // ── Navigation ────────────────────────────────────────────────────────────────
 
-  const handleSkip = () =>
-    router.push(role === "coach" ? "/coach" : "/player");
-
   const handleBack = () => setStep((s) => Math.max(1, s - 1));
 
   // ── Intent toggles ────────────────────────────────────────────────────────────
@@ -665,15 +663,19 @@ export default function OnboardingPage() {
 
   const generateStory = async () => {
     setGeneratingStory(true);
+    setStoryError("");
     try {
       const prompt =
         role === "player"
           ? `Write a 3–4 sentence football player profile story. The player says:\nWho I am: "${p3.whoAreYou || "(not filled)"}"\nWhat I'm good at: "${p3.goodAt || "(not filled)"}"\nMy goal: "${p3.goal || "(not filled)"}"\nWrite in first person, authentic and specific to what they said. No clichés.`
           : `Write a 3–4 sentence team story for a grassroots football team. The coach says:\nTeam name: "${c2.teamName || "(not filled)"}"\nAbout the team: "${c3.teamStory || "(not filled)"}"\nWhat would change with help: "${c3.whatWouldChange || "(not filled)"}"\nWrite in first person plural (We are…), warm and professional. No clichés.`;
 
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
       const res = await fetch("/api/ai-coach", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           message: prompt,
           system_prompt:
@@ -682,13 +684,17 @@ export default function OnboardingPage() {
       });
       const data = await res.json();
       const draft: string = data?.response ?? data?.answer ?? "";
-      if (role === "player") {
-        setP3((prev) => ({ ...prev, storyDraft: draft }));
+      if (!draft) {
+        setStoryError("THUTO couldn\u2019t generate a draft right now \u2014 tap the button to retry.");
       } else {
-        setC3((prev) => ({ ...prev, storyDraft: draft }));
+        if (role === "player") {
+          setP3((prev) => ({ ...prev, storyDraft: draft }));
+        } else {
+          setC3((prev) => ({ ...prev, storyDraft: draft }));
+        }
       }
     } catch {
-      // silent — user can retry
+      setStoryError("THUTO couldn\u2019t generate a draft right now \u2014 tap the button to retry.");
     } finally {
       setGeneratingStory(false);
     }
@@ -813,7 +819,7 @@ export default function OnboardingPage() {
   const cSummary = (): string => {
     const labels: Record<CoachIntent, string> = {
       players:    "players for your squad",
-      kit:        "kit or equipment",
+      kit:        "a community support card",
       friendlies: "fixtures and matches",
       video:      "coaching help",
       courses:    "visibility for your team",
@@ -1021,13 +1027,6 @@ export default function OnboardingPage() {
               <span>{step} of 3</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleSkip}
-            className="text-sm font-semibold text-white"
-          >
-            Skip for now
-          </button>
         </div>
 
         {/* Progress bar */}
@@ -1136,7 +1135,7 @@ export default function OnboardingPage() {
             />
             <OptionCard
               icon={Shirt}
-              title="Kit or equipment"
+              title="Community support card"
               subtitle="Boots, kit or a ball through sponsorship"
               selected={pIntents.includes("kit")}
               onClick={() => togglePIntent("kit")}
@@ -1290,7 +1289,7 @@ export default function OnboardingPage() {
                 case "kit":
                   return (
                     <div key="kit">
-                      <SectionLabel>KIT OR EQUIPMENT</SectionLabel>
+                      <SectionLabel>COMMUNITY SUPPORT CARD</SectionLabel>
                       <Card>
                         <p className="font-bold text-sm text-gray-900 mb-1">
                           Start a sponsorship case
@@ -1539,6 +1538,12 @@ export default function OnboardingPage() {
               )}
             </GreenBtn>
 
+            {storyError && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
+                {storyError}
+              </p>
+            )}
+
             <DraftCard
               label="YOUR PROFILE STORY \u00B7 DRAFT"
               value={p3.storyDraft}
@@ -1582,7 +1587,7 @@ export default function OnboardingPage() {
             />
             <OptionCard
               icon={Shirt}
-              title="Kit or equipment"
+              title="Community support card"
               subtitle="Start a team sponsorship case"
               selected={cIntents.includes("kit")}
               onClick={() => toggleCIntent("kit")}
@@ -1775,6 +1780,12 @@ export default function OnboardingPage() {
                 </>
               )}
             </GreenBtn>
+
+            {storyError && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
+                {storyError}
+              </p>
+            )}
 
             <DraftCard
               label="TEAM STORY \u00B7 DRAFT"
