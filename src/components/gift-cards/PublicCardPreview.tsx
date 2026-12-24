@@ -1,28 +1,6 @@
 "use client";
 
-// ── GRS shield (inline SVG — no external asset needed for PNG capture) ─────────
-
-function GrsShield() {
-  return (
-    <svg width="34" height="38" viewBox="0 0 34 38" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path
-        d="M17 1L33 8.5V21Q33 31 17 37Q1 31 1 21V8.5Z"
-        fill="#c8962a"
-      />
-      <text
-        x="17"
-        y="23"
-        textAnchor="middle"
-        fontFamily="Arial,sans-serif"
-        fontWeight="800"
-        fontSize="9"
-        fill="#1a4329"
-      >
-        GRS
-      </text>
-    </svg>
-  );
-}
+import { GRS_MARK_B64 } from "@/lib/brand";
 
 // ── Date helper ───────────────────────────────────────────────────────────────
 
@@ -123,7 +101,8 @@ export function PublicCardPreview({
       {/* ── Header bar ── */}
       <div className="bg-[#1a4329] flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <GrsShield />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={GRS_MARK_B64} alt="GRS" width={34} height={38} style={{ objectFit: "contain", flexShrink: 0 }} />
           <span className="text-white font-semibold text-sm leading-none">
             Grassroots Sports{" "}
             <span className="font-black text-[#c8962a]">PRO</span>

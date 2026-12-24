@@ -227,9 +227,8 @@ export default function CasePrintPage() {
           <div>
             {/* GRS wordmark */}
             <div className="mb-1 flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded bg-[#1a5c2a]">
-                <span className="text-[9px] font-black text-white">GRS</span>
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/grs-mark.png" alt="GRS" width={28} height={31} style={{ objectFit: "contain" }} />
               <span className="text-sm font-bold text-[#1a5c2a]">GrassRoots Sports</span>
             </div>
             <p className="text-xs text-gray-500">Verified by GrassRoots Sports</p>

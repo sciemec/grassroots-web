@@ -8,6 +8,7 @@ import {
 import { useAuthStore } from "@/lib/auth-store";
 import { safeArray } from "@/lib/safe-array";
 import api from "@/lib/api";
+import { GRS_MARK_B64 } from "@/lib/brand";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -877,7 +878,7 @@ function ThankYouCardSection({ card }: { card: GiftCard }) {
     return p?.name ?? "";
   };
 
-  const generate = () => {
+  const generate = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -895,13 +896,19 @@ function ThankYouCardSection({ card }: { card: GiftCard }) {
     ctx.fillStyle = "#ccff00";
     ctx.fillRect(0, 0, 8, H);
 
-    // Brand
+    // Logo — load via base64 (reliable in canvas; no network request)
+    const logo = new Image();
+    logo.src = GRS_MARK_B64;
+    await logo.decode();
+    ctx.drawImage(logo, 16, 16, 28, 32);
+
+    // Brand — shifted right of logo
     ctx.fillStyle = "#ccff00";
     ctx.font = "bold 20px system-ui, -apple-system, sans-serif";
-    ctx.fillText("GrassRoots Sports", 32, 44);
+    ctx.fillText("GrassRoots Sports", 52, 44);
     ctx.fillStyle = "rgba(255,255,255,0.45)";
     ctx.font = "13px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Community Support Card", 32, 66);
+    ctx.fillText("Community Support Card", 52, 66);
 
     // Big heading
     ctx.fillStyle = "#ffffff";

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { toPng } from "html-to-image";
 import QRCode from "qrcode";
 import { useAuthStore } from "@/lib/auth-store";
+import { GRS_MARK_B64 } from "@/lib/brand";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 const WEB = process.env.NEXT_PUBLIC_SITE_URL ?? "https://grassrootssports.live";
@@ -113,9 +114,13 @@ const PlayerCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: strin
         <div style={{ backgroundColor: "#1a5c2a", padding: "20px 24px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
             <div style={{ flex: 1 }}>
-              <p style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>
-                GrassRoots Sports
-              </p>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={GRS_MARK_B64} alt="GRS" width={22} height={24} style={{ objectFit: "contain", flexShrink: 0 }} />
+                <p style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>
+                  GrassRoots Sports
+                </p>
+              </div>
               <h2 style={{ color: "#ffffff", fontSize: 26, fontWeight: 900, margin: "4px 0 0", lineHeight: 1.1 }}>
                 HELP {p.first_name.toUpperCase()}<br />PLAY
               </h2>
@@ -231,9 +236,13 @@ const TeamCard = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: string 
         boxShadow: "0 4px 24px rgba(0,0,0,0.12)",
       }}>
         <div style={{ backgroundColor: "#1a5c2a", padding: "20px 24px" }}>
-          <p style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: "0 0 4px" }}>
-            GrassRoots Sports
-          </p>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={GRS_MARK_B64} alt="GRS" width={22} height={24} style={{ objectFit: "contain", flexShrink: 0 }} />
+            <p style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>
+              GrassRoots Sports
+            </p>
+          </div>
           <h2 style={{ color: "#ffffff", fontSize: 26, fontWeight: 900, margin: 0, lineHeight: 1.1 }}>
             HELP KIT<br />OUR TEAM
           </h2>
@@ -339,9 +348,13 @@ const GiftCardFourUp = forwardRef<HTMLDivElement, { data: CardData; qrDataUrl: s
               <div style={{ padding: "10px 12px", flex: 1, display: "flex", flexDirection: "column" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <div>
-                    <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 8, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>
-                      GrassRoots Sports
-                    </p>
+                    <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={GRS_MARK_B64} alt="GRS" width={16} height={18} style={{ objectFit: "contain", flexShrink: 0 }} />
+                      <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 8, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>
+                        GrassRoots Sports
+                      </p>
+                    </div>
                     <p style={{ color: "#c8962a", fontSize: 15, fontWeight: 900, margin: "2px 0 0" }}>
                       {level.name.toUpperCase()}
                     </p>
