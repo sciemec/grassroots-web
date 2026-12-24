@@ -20,6 +20,7 @@ import {
   CreditCard,
   Loader2,
   ChevronDown,
+  RefreshCw,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -151,7 +152,7 @@ export default function AdminUserDetailPage() {
     if (user.role !== "admin") router.replace("/dashboard");
   }, [hasHydrated, user, router]);
 
-  const { data, isLoading, isError } = useQuery<AdminUser>({
+  const { data, isLoading, isError, error, refetch } = useQuery<AdminUser>({
     queryKey: ["admin-user", id],
     queryFn: () => api.get(`/admin/users/${id}`).then((r: { data: AdminUser }) => r.data),
     enabled: !!id && hasHydrated && user?.role === "admin",
@@ -182,6 +183,27 @@ export default function AdminUserDetailPage() {
   }
 
   if (isError || !data) {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+
+    let headline: string;
+    let detail: string | null = null;
+
+    if (!error) {
+      headline = "No data was returned for this user.";
+    } else if (status === 404) {
+      headline = "User not found.";
+      detail = "This account may have been deleted.";
+    } else if (status === 401) {
+      headline = "Your session has expired. Please sign in again.";
+    } else if (status === 403) {
+      headline = "You do not have permission to view this user.";
+    } else if (status) {
+      headline = "Something went wrong on the server. Please try again.";
+      detail = `Error ${status}`;
+    } else {
+      headline = "Could not reach the server. Check your connection.";
+    }
+
     return (
       <main className="gs-watermark min-h-screen p-6">
         <div className="mx-auto max-w-3xl">
@@ -190,7 +212,14 @@ export default function AdminUserDetailPage() {
           </Link>
           <div className="rounded-2xl border border-red-200 bg-white p-10 text-center">
             <AlertTriangle className="mx-auto mb-3 h-9 w-9 text-red-400" />
-            <p className="font-semibold text-red-700">User not found</p>
+            <p className="font-semibold text-red-700">{headline}</p>
+            {detail && <p className="mt-1 text-xs text-gray-400">{detail}</p>}
+            <button
+              onClick={() => refetch()}
+              className="mx-auto mt-4 flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Try again
+            </button>
           </div>
         </div>
       </main>
