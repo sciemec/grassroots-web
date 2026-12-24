@@ -486,40 +486,46 @@ export default function AdminGiftCardDetailPage() {
             {previewOpen && (
               <>
                 {/* Action bar */}
-                <div className="px-5 pb-4 border-t border-gray-100 pt-4 flex flex-wrap gap-2">
-                  <button
-                    onClick={copyLink}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors"
-                  >
-                    {copiedLink
-                      ? <Check size={12} className="text-green-500" />
-                      : <Link2 size={12} />}
-                    {copiedLink ? "Copied!" : "Copy link"}
-                  </button>
-
-                  {card.share_caption && (
+                <div className="px-5 pb-4 border-t border-gray-100 pt-4">
+                  <div className="flex flex-wrap gap-2">
                     <button
-                      onClick={copyCaption}
+                      onClick={copyLink}
                       className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors"
                     >
-                      {copiedCaption
+                      {copiedLink
                         ? <Check size={12} className="text-green-500" />
-                        : <Copy size={12} />}
-                      {copiedCaption ? "Copied!" : "Copy caption"}
+                        : <Link2 size={12} />}
+                      {copiedLink ? "Copied!" : "Copy link"}
                     </button>
-                  )}
 
-                  <button
-                    onClick={downloadPng}
-                    disabled={!isLive || downloading}
-                    title={!isLive ? "Download available once card is live" : undefined}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    {downloading
-                      ? <Loader2 size={12} className="animate-spin" />
-                      : <Download size={12} />}
-                    {isLive ? "Download PNG" : "PNG (live only)"}
-                  </button>
+                    {card.share_caption && (
+                      <button
+                        onClick={copyCaption}
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors"
+                      >
+                        {copiedCaption
+                          ? <Check size={12} className="text-green-500" />
+                          : <Copy size={12} />}
+                        {copiedCaption ? "Copied!" : "Copy caption"}
+                      </button>
+                    )}
+
+                    <button
+                      onClick={downloadPng}
+                      disabled={downloading}
+                      className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {downloading
+                        ? <Loader2 size={12} className="animate-spin" />
+                        : <Download size={12} />}
+                      Download PNG
+                    </button>
+                  </div>
+                  {!isLive && (
+                    <p className="text-xs text-amber-600 mt-2">
+                      Not live yet: the link on this image only works after you approve the card.
+                    </p>
+                  )}
                 </div>
 
                 {/* Preview — fixed 360 px wide so pixelRatio × 360 = 1080 */}
