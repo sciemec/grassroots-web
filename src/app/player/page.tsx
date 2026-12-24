@@ -276,6 +276,7 @@ export default function PlayerHubPage() {
   const [showProfileBanner, setShowProfileBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
   const [showPhotoBanner, setShowPhotoBanner] = useState(false);
+  const [showSupportNotice, setShowSupportNotice] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -340,7 +341,28 @@ export default function PlayerHubPage() {
     if (gcFetchedRef.current) return;
     gcFetchedRef.current = true;
     api.get("/gift-cards/unlock-status")
-      .then((r) => setGcUnlock(r.data))
+      .then((r) => {
+        setGcUnlock(r.data);
+        // Don't show notice if they already have a draft or in_review card
+        if (r.data?.draft_id) return;
+        try {
+          const dismissedUntil = parseInt(
+            localStorage.getItem("grs_support_notice_dismissed_until") ?? "0",
+            10
+          );
+          if (Date.now() < dismissedUntil) return;
+        } catch {}
+        // Check for a live card (draft_id only covers draft/in_review)
+        api.get("/gift-cards/mine")
+          .then((mineRes) => {
+            const cards: { status: string }[] = mineRes.data?.data ?? [];
+            const hasOpenOrLive = cards.some((c) =>
+              ["draft", "in_review", "live"].includes(c.status)
+            );
+            if (!hasOpenOrLive) setShowSupportNotice(true);
+          })
+          .catch(() => setShowSupportNotice(true));
+      })
       .catch(() => {});
   }, [token, user?.role]);
 
@@ -615,6 +637,71 @@ export default function PlayerHubPage() {
                 flexShrink: 0,
                 padding: "0 2px",
                 lineHeight: 1,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Community Support Card notice */}
+        {showSupportNotice && (
+          <div
+            style={{
+              background: "#2a1800",
+              border: "1px solid #c8962a",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginTop: 16,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#c8962a", fontSize: 13, fontWeight: 700 }}>
+                Ask your community for support
+              </div>
+              <div style={{ color: "#b89060", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
+                Need boots, transport or kit? Create a Community Support Card. Supporters pay your parent, coach or supplier directly. GRS never holds the money.
+              </div>
+              <Link
+                href="/player/gift-card"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#c8962a",
+                  color: "#1a3a0a",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "6px 14px",
+                  borderRadius: 8,
+                  textDecoration: "none",
+                }}
+              >
+                Create my card
+              </Link>
+            </div>
+            <button
+              onClick={() => {
+                try {
+                  localStorage.setItem(
+                    "grs_support_notice_dismissed_until",
+                    String(Date.now() + 7 * 86_400_000)
+                  );
+                } catch {}
+                setShowSupportNotice(false);
+              }}
+              style={{
+                color: "#777",
+                fontSize: 20,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                lineHeight: 1,
+                flexShrink: 0,
+                padding: 0,
               }}
               aria-label="Dismiss"
             >

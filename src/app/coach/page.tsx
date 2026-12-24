@@ -115,6 +115,7 @@ export default function CoachHubPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [showPhoneBanner, setShowPhoneBanner] = useState(false);
+  const [showSupportNotice, setShowSupportNotice] = useState(false);
   const [onboardingProgress, setOnboardingProgress] = useState(0);
   const [vouchPending,   setVouchPending]   = useState(0);
   const [missingConsents, setMissingConsents] = useState(0);
@@ -174,6 +175,25 @@ export default function CoachHubPage() {
       })
       .catch(() => {});
   }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    if (user?.role !== "coach") return;
+    api.get("/coach/gift-cards/unlock-status")
+      .then((r) => {
+        // open_card_id is non-null when coach has a draft/in_review/live card
+        if (r.data?.open_card_id) return;
+        try {
+          const dismissedUntil = parseInt(
+            localStorage.getItem("grs_support_notice_dismissed_until") ?? "0",
+            10
+          );
+          if (Date.now() < dismissedUntil) return;
+        } catch {}
+        setShowSupportNotice(true);
+      })
+      .catch(() => {});
+  }, [token, user?.role]);
 
   useEffect(() => {
     if (!token) return;
@@ -354,6 +374,71 @@ export default function CoachHubPage() {
                 flexShrink: 0,
                 padding: "0 2px",
                 lineHeight: 1,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Community Support Card notice */}
+        {showSupportNotice && (
+          <div
+            style={{
+              background: "#e6efe8",
+              border: "1px solid #1a5c2a",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginBottom: 16,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#1a5c2a", fontSize: 13, fontWeight: 700 }}>
+                Team Support Card
+              </div>
+              <div style={{ color: "#2f5a35", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
+                Need kit, transport or fees for your team? Create a Team Support Card and ask your community. Supporters pay you or your club directly. GRS never holds the money. You need a verified coach profile.
+              </div>
+              <Link
+                href="/coach/gift-cards"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#1a5c2a",
+                  color: "#fff",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "6px 14px",
+                  borderRadius: 8,
+                  textDecoration: "none",
+                }}
+              >
+                Create team card
+              </Link>
+            </div>
+            <button
+              onClick={() => {
+                try {
+                  localStorage.setItem(
+                    "grs_support_notice_dismissed_until",
+                    String(Date.now() + 7 * 86_400_000)
+                  );
+                } catch {}
+                setShowSupportNotice(false);
+              }}
+              style={{
+                color: "#6b7280",
+                fontSize: 20,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                lineHeight: 1,
+                flexShrink: 0,
+                padding: 0,
               }}
               aria-label="Dismiss"
             >
