@@ -1,8 +1,40 @@
 "use client";
 
-import { User, MapPin, Clock, CheckCircle2, CreditCard, Play } from "lucide-react";
+// ── GRS shield (inline SVG — no external asset needed for PNG capture) ─────────
 
-// ── Types (exported so admin page can extend AdminCard) ───────────────────────
+function GrsShield() {
+  return (
+    <svg width="34" height="38" viewBox="0 0 34 38" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path
+        d="M17 1L33 8.5V21Q33 31 17 37Q1 31 1 21V8.5Z"
+        fill="#c8962a"
+      />
+      <text
+        x="17"
+        y="23"
+        textAnchor="middle"
+        fontFamily="Arial,sans-serif"
+        fontWeight="800"
+        fontSize="9"
+        fill="#1a4329"
+      >
+        GRS
+      </text>
+    </svg>
+  );
+}
+
+// ── Date helper ───────────────────────────────────────────────────────────────
+
+function fmtDate(s: string): string {
+  return new Date(s).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface PreviewVideo {
   id: string;
@@ -12,6 +44,7 @@ export interface PreviewVideo {
 }
 
 export interface PublicPreview {
+  // ── Existing fields ──
   first_name: string;
   age: number | null;
   position: string | null;
@@ -33,231 +66,194 @@ export interface PublicPreview {
   display_code: string;
   public_code: string;
   disclaimer: string;
+  // ── New optional fields — backend to add to public_preview payload ──
+  club_name?: string | null;
+  is_minor?: boolean;
+  guardian_consent?: boolean;
+  coach_confirmed?: boolean;
+  payee_verified?: boolean;
+  published_at?: string | null;
+  closes_at?: string | null;
 }
-
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const PAYEE_LABELS: Record<string, string> = {
-  guardian: "Parent / Guardian",
-  coach: "Coach",
-  supplier: "Supplier",
-};
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function PublicCardPreview({
   preview: p,
-  showLink = false,
+  status,
+  showLink = false, // kept for compat — URL now always renders (replaces button)
 }: {
   preview: PublicPreview;
-  /** When true, renders the public URL at the bottom — include for image capture */
+  /** Card status from the admin card — used to gate the VERIFIED badge */
+  status?: string;
   showLink?: boolean;
 }) {
+  void showLink; // explicitly unused
+
   const pct =
     p.target_cents > 0
       ? Math.min(100, Math.round((p.received_cents / p.target_cents) * 100))
       : 0;
 
+  const showVerified = status === "live" && p.payee_verified === true;
+  const showGuardianBadge = !!(p.is_minor && p.guardian_consent);
+  const showCoachBadge = !!p.coach_confirmed;
+
+  // Card meta line — only include date parts when fields are present
+  const metaParts = [
+    `Card ID ${p.display_code ?? p.public_code}`,
+    p.published_at ? `Issued ${fmtDate(p.published_at)}` : null,
+    p.closes_at ? `Expires ${fmtDate(p.closes_at)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <div className="bg-[#f4f2ee] font-sans">
+    <div className="bg-[#f0ebe0] font-sans">
 
-      {/* ── Hero ── */}
-      <div className="bg-[#1a4329] text-white">
-        <div className="px-5 pt-8 pb-7">
-
-          {/* Page label */}
-          <p className="text-[10px] font-black text-white/50 uppercase tracking-widest mb-4">
-            Community Support Card
-          </p>
-
-          <div className="flex items-start gap-4">
-            {/* Photo — green placeholder always sits behind the img */}
-            <div className="relative w-20 h-20 rounded-2xl bg-[#2d6b47] border-2 border-white/20 overflow-hidden shrink-0 flex items-center justify-center">
-              <User size={28} className="text-white/30" />
-              {p.photo_url && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={p.photo_url}
-                  alt={p.first_name}
-                  data-preview-photo="true"
-                  className="absolute inset-0 w-full h-full object-cover"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).style.display = "none";
-                  }}
-                />
-              )}
-            </div>
-
-            <div className="flex-1 min-w-0 pt-1">
-              <h1 className="text-2xl font-black leading-tight">{p.first_name}</h1>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {p.age && (
-                  <span className="text-xs bg-white/15 px-2.5 py-1 rounded-full font-bold">
-                    Age {p.age}
-                  </span>
-                )}
-                {p.position && (
-                  <span className="text-xs bg-white/15 px-2.5 py-1 rounded-full font-bold">
-                    {p.position}
-                  </span>
-                )}
-                {p.province && (
-                  <span className="text-xs bg-white/15 px-2.5 py-1 rounded-full font-bold flex items-center gap-1">
-                    <MapPin size={10} /> {p.province}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Progress bar */}
-          <div className="mt-6">
-            <div className="flex justify-between text-xs text-white/70 mb-1.5">
-              <span>${(p.received_cents / 100).toFixed(0)} received</span>
-              <span>Goal: {p.level_label || `$${p.level_cents / 100}`}</span>
-            </div>
-            <div className="h-2.5 bg-white/20 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#ccff00] rounded-full"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <div className="flex justify-between mt-2 text-xs text-white/60">
-              <span>
-                {p.pledge_count} supporter{p.pledge_count !== 1 ? "s" : ""}
-              </span>
-              <span className="flex items-center gap-1">
-                <Clock size={11} /> {p.days_left} day{p.days_left !== 1 ? "s" : ""} left
-              </span>
-            </div>
-          </div>
-
-          {p.target_met && (
-            <div className="mt-4 flex items-center gap-2 bg-[#ccff00]/20 border border-[#ccff00]/30 rounded-xl px-4 py-2.5">
-              <CheckCircle2 size={16} className="text-[#ccff00] shrink-0" />
-              <p className="text-sm font-bold text-[#ccff00]">Target reached!</p>
-            </div>
-          )}
+      {/* ── Header bar ── */}
+      <div className="bg-[#1a4329] flex items-center justify-between px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <GrsShield />
+          <span className="text-white font-semibold text-sm leading-none">
+            Grassroots Sports{" "}
+            <span className="font-black text-[#c8962a]">PRO</span>
+          </span>
         </div>
+        {showVerified && (
+          <span className="text-[#c8962a] text-xs font-black tracking-widest">
+            ✓ VERIFIED
+          </span>
+        )}
+      </div>
+
+      {/* ── Photo hero ── */}
+      <div className="bg-[#1a4329] h-[180px] relative flex items-center justify-center overflow-hidden">
+        {!p.photo_url && (
+          <span className="text-white/40 text-sm select-none">Player photo</span>
+        )}
+        {p.photo_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={p.photo_url}
+            alt={p.first_name}
+            data-preview-photo="true"
+            className="absolute inset-0 w-full h-full object-cover object-top"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.display = "none";
+            }}
+          />
+        )}
       </div>
 
       {/* ── Body ── */}
-      <div className="px-5 py-5 space-y-4">
+      <div className="px-5 pt-5 pb-6">
 
-        {/* What the money is for */}
-        {p.purpose_text && (
-          <section className="bg-white rounded-2xl border border-gray-200 shadow-sm px-5 py-4">
-            <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider mb-2">
-              What the money is for
-            </h2>
-            <p className="text-sm text-gray-800 leading-relaxed">{p.purpose_text}</p>
-          </section>
-        )}
+        {/* Eyebrow */}
+        <p className="text-[11px] font-black uppercase tracking-widest text-[#c8962a]">
+          Community Support Card
+        </p>
 
-        {/* Payment destination */}
-        {p.payee_type && (
-          <section className="bg-white rounded-2xl border border-gray-200 shadow-sm px-5 py-4">
-            <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider mb-3">
-              Payment destination
-            </h2>
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-gray-100 rounded-lg shrink-0">
-                <CreditCard size={16} className="text-gray-500" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-gray-900">
-                  {p.payee_type === "self"
-                    ? `Pay ${p.first_name} directly`
-                    : (PAYEE_LABELS[p.payee_type] ?? p.payee_type)}
-                  {p.payee_provider && (
-                    <span className="font-normal text-gray-500">
-                      {" · "}{p.payee_provider}
-                    </span>
-                  )}
-                </p>
-                {p.masked_payee_account && (
-                  <p className="text-xs font-mono text-gray-500 mt-0.5">
-                    {p.masked_payee_account}
-                  </p>
-                )}
-              </div>
-            </div>
-            <p className="text-xs text-gray-400 mt-3">
-              GRS never holds your money. You pay the verified payee directly.
-            </p>
-          </section>
-        )}
+        {/* Headline */}
+        <h1 className="text-[28px] font-black leading-tight text-[#0f1a0a] mt-1">
+          Help {p.first_name} get match-ready
+        </h1>
 
-        {/* Videos */}
-        {p.videos.length > 0 && (
-          <section className="bg-white rounded-2xl border border-gray-200 shadow-sm px-5 py-4">
-            <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider mb-3">
-              Training Videos
-            </h2>
-            <div className="space-y-2">
-              {p.videos.map((v) => (
-                <div
-                  key={v.id}
-                  className="flex items-center gap-3 p-3 rounded-xl border border-gray-200"
-                >
-                  <div className="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden relative">
-                    <Play size={18} className="text-gray-400" />
-                    {v.thumbnail_url && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={v.thumbnail_url}
-                        alt=""
-                        className="absolute inset-0 w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).style.display = "none";
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-gray-900 truncate">
-                      {v.title ?? "Training clip"}
-                    </p>
-                    {v.duration_seconds != null && (
-                      <p className="text-xs text-gray-400">
-                        {Math.floor(v.duration_seconds / 60)}m {v.duration_seconds % 60}s
-                      </p>
-                    )}
-                  </div>
-                  <Play size={16} className="text-gray-300 shrink-0" />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        {/* Subtitle: "Tendai, 15 · Midfielder · Club" */}
+        <p className="text-sm text-gray-600 mt-1">
+          {p.first_name}
+          {p.age != null && `, ${p.age}`}
+          {p.position && ` · ${p.position}`}
+          {p.club_name && ` · ${p.club_name}`}
+        </p>
 
-        {/* Support button — greyed out; not interactive in preview */}
-        <div className="w-full py-4 bg-[#1a4329]/30 text-white/60 font-black rounded-2xl text-base text-center select-none">
-          I want to support {p.first_name}
-        </div>
-
-        {/* Card ID row */}
-        <div className="bg-white rounded-2xl border border-gray-200 px-5 py-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-black text-gray-700">Card ID</p>
-            <p className="font-mono text-sm font-bold text-gray-900 tracking-widest mt-0.5">
-              {p.display_code ?? p.public_code}
-            </p>
+        {/* Conditional consent / coach badges */}
+        {(showGuardianBadge || showCoachBadge) && (
+          <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1">
+            {showGuardianBadge && (
+              <span className="text-sm font-bold text-[#1a5c2a]">
+                ✓ Guardian consent on file
+              </span>
+            )}
+            {showCoachBadge && (
+              <span className="text-sm font-bold text-[#1a5c2a]">
+                ✓ Confirmed by their coach
+              </span>
+            )}
           </div>
-          <span className="shrink-0 px-4 py-2 border border-[#1a4329] text-[#1a4329] font-black text-xs rounded-xl opacity-40 select-none">
-            Check this card ID
-          </span>
+        )}
+
+        {/* Card meta */}
+        <p className="text-xs text-gray-400 mt-1">{metaParts}</p>
+
+        {/* ── Purpose box ── */}
+        {p.purpose_text && (
+          <div className="bg-white rounded-2xl border border-gray-200 px-5 py-4 mt-4">
+            <p className="text-[11px] font-black uppercase tracking-wider text-[#c8962a] mb-2">
+              What the money is for
+            </p>
+            <p className="text-base text-[#1a1a1a] leading-snug">{p.purpose_text}</p>
+          </div>
+        )}
+
+        {/* ── Progress ── */}
+        <div className="mt-4">
+          <div className="flex items-baseline justify-between">
+            <span className="text-base font-black text-[#0f1a0a]">
+              ${(p.received_cents / 100).toFixed(0)} raised of ${(p.target_cents / 100).toFixed(0)}
+            </span>
+            <span className="text-sm font-bold text-[#c8962a]">
+              {p.days_left} day{p.days_left !== 1 ? "s" : ""} left
+            </span>
+          </div>
+
+          {/* Bar */}
+          <div className="h-2.5 bg-[#ddd8cc] rounded-full mt-2 overflow-hidden">
+            <div
+              className="h-full bg-[#1a4329] rounded-full"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+
+          {/* Payee line */}
+          {p.payee_type && (
+            <p className="text-sm text-gray-600 mt-3 leading-snug">
+              {p.payee_type === "self"
+                ? `Pay ${p.first_name} directly: `
+                : `Pay the verified ${p.payee_type} directly: `}
+              <span className="font-bold text-[#0f1a0a]">
+                {p.payee_provider && `${p.payee_provider} `}
+                {p.masked_payee_account}
+              </span>
+              {p.payee_verified && (
+                <span className="text-[#1a5c2a]"> ✓</span>
+              )}
+            </p>
+          )}
+          {p.payee_verified && (
+            <p className="text-xs text-gray-400 mt-1">
+              Verified by GRS. Full details show after you tap below.
+            </p>
+          )}
         </div>
 
-        {/* Disclaimer */}
-        <p className="text-xs text-gray-400 italic text-center px-2">{p.disclaimer}</p>
-
-        {/* Public link — only rendered when showLink is true (image capture) */}
-        {showLink && (
-          <p className="text-[11px] font-bold text-[#1a4329] text-center tracking-wide pb-1">
-            grassrootssports.live/gift-cards/{p.public_code}
+        {/* ── Thank-you strip ── */}
+        <div className="bg-[#d4921a] rounded-2xl px-5 py-4 mt-4">
+          <p className="text-sm font-bold text-[#1a1200] leading-snug">
+            Every supporter gets a match-day thank-you picture from{" "}
+            {p.first_name} with their name on it.
           </p>
-        )}
+        </div>
+
+        {/* ── Support URL (replaces the interactive button) ── */}
+        <p className="text-sm font-bold text-[#1a4329] text-center mt-5">
+          Support at grassrootssports.live/gift-cards/{p.public_code}
+        </p>
+
+        {/* ── Disclaimer ── */}
+        <p className="text-xs text-gray-400 italic text-center mt-3 px-2 leading-relaxed">
+          {p.disclaimer}
+        </p>
       </div>
     </div>
   );

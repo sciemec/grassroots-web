@@ -528,6 +528,7 @@ export default function AdminGiftCardDetailPage() {
                     <div ref={previewRef}>
                       <PublicCardPreview
                         preview={card.public_preview}
+                        status={card.status}
                         showLink={isLive}
                       />
                     </div>
