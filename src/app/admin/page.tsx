@@ -9,7 +9,7 @@ import {
   Users, ShieldCheck, Search, CreditCard, BarChart3, Megaphone,
   Film, Bell, Database, MessageSquare, Building2, Radio, Activity,
   Smartphone, Sparkles, Trophy, Globe, UserCircle, Target,
-  Settings, Lock, Flag, TrendingUp, Heart, Clock, Handshake, Link2, BadgeCheck, CheckCircle2,
+  Settings, Lock, Flag, TrendingUp, Heart, Clock, Handshake, Link2, BadgeCheck, CheckCircle2, Gift,
 } from "lucide-react";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
@@ -173,6 +173,7 @@ export default function AdminDashboardPage() {
         <SectionLabel>Athlete Sponsorships</SectionLabel>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 24 }}>
           <HubCard href="/admin/sponsorships"           icon={Handshake} label="Sponsorship Cases"      desc="Review, approve & moderate athlete sponsorship cases" accent />
+          <HubCard href="/admin/gift-cards"             icon={Gift}      label="Gift Cards"             desc="Community Support Cards: review, verify payee, approve" />
           <KitCatalogueCard />
           <HubCard href="/admin/reward-tiers"           icon={Trophy}    label="Reward Tiers"           desc="Bronze–Diamond tiers and thank-you templates" />
           <HubCard href="/admin/introductions"          icon={Link2}     label="Introduction Requests"  desc="Manage sponsor–athlete connection requests" />
