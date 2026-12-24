@@ -1,13 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft, Loader2, Gift, ShieldAlert, CheckCircle2, EyeOff,
   Play, AlertTriangle, Phone, Mail,
+  Eye, ChevronDown, ChevronUp, Download, Copy, Check, Link2,
 } from "lucide-react";
+import { toPng } from "html-to-image";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
+import { PublicCardPreview, PublicPreview } from "@/components/gift-cards/PublicCardPreview";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -70,6 +73,9 @@ interface AdminCard {
   payee_account_number: string | null;
   payee_verified: boolean;
   payee_verified_at: string | null;
+  // Public preview payload + share caption (added by backend)
+  public_preview: PublicPreview | null;
+  share_caption: string | null;
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -88,6 +94,13 @@ export default function AdminGiftCardDetailPage() {
   // Minor guard tick
   const [parentConfirmed, setParentConfirmed] = useState(false);
 
+  // Preview
+  const [previewOpen, setPreviewOpen]     = useState(true);
+  const [downloading, setDownloading]     = useState(false);
+  const [copiedLink, setCopiedLink]       = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
+  const previewRef = useRef<HTMLDivElement>(null);
+
   // Actions
   const [approving, setApproving]     = useState(false);
   const [hiding, setHiding]           = useState(false);
@@ -103,6 +116,80 @@ export default function AdminGiftCardDetailPage() {
     if (!user || user.role !== "admin") { router.push("/login"); return; }
     if (id) load();
   }, [hasHydrated, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const downloadPng = async () => {
+    if (!previewRef.current || !card?.public_preview) return;
+    setDownloading(true);
+
+    const node = previewRef.current;
+    const photoUrl = card.public_preview.photo_url;
+
+    // Find the photo img (marked with data-preview-photo) and try to swap its
+    // src to a data URL so html-to-image can inline it without CORS issues.
+    const photoImg = photoUrl
+      ? node.querySelector<HTMLImageElement>("img[data-preview-photo]")
+      : null;
+    let didPatch = false;
+
+    if (photoImg && photoUrl) {
+      try {
+        const res = await fetch(photoUrl);
+        const blob = await res.blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        photoImg.src = dataUrl;
+        didPatch = true;
+      } catch {
+        // No CORS on the image host — hide the img so the green placeholder
+        // shows in the PNG instead of a broken/blank image.
+        photoImg.style.display = "none";
+      }
+    }
+
+    try {
+      const w = node.offsetWidth || 360;
+      const dataUrl = await toPng(node, {
+        pixelRatio: 1080 / w,
+        cacheBust: true,
+      });
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `${card.public_code}.png`;
+      a.click();
+    } catch {
+      // silent — preview is still visible on screen
+    } finally {
+      // Restore the img to its original state
+      if (photoImg) {
+        if (didPatch) {
+          photoImg.src = photoUrl!;
+        } else {
+          photoImg.style.display = "";
+        }
+      }
+      setDownloading(false);
+    }
+  };
+
+  const copyLink = () => {
+    if (!card) return;
+    navigator.clipboard.writeText(
+      `https://grassrootssports.live/gift-cards/${card.public_code}`
+    );
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const copyCaption = () => {
+    if (!card?.share_caption) return;
+    navigator.clipboard.writeText(card.share_caption);
+    setCopiedCaption(true);
+    setTimeout(() => setCopiedCaption(false), 2000);
+  };
 
   const load = async () => {
     if (!id) return;
@@ -376,6 +463,80 @@ export default function AdminGiftCardDetailPage() {
             <EngStat label="Button taps" value={card.engagement.button_taps} />
           </div>
         </section>
+
+        {/* ── Public card preview ── */}
+        {card.public_preview && (
+          <section className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+            {/* Collapsible header */}
+            <button
+              onClick={() => setPreviewOpen((o) => !o)}
+              className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <Eye size={16} className="text-gray-500" />
+                <h2 className="text-xs font-black text-gray-900 uppercase tracking-wider">
+                  Public card preview
+                </h2>
+              </div>
+              {previewOpen
+                ? <ChevronUp size={16} className="text-gray-400" />
+                : <ChevronDown size={16} className="text-gray-400" />}
+            </button>
+
+            {previewOpen && (
+              <>
+                {/* Action bar */}
+                <div className="px-5 pb-4 border-t border-gray-100 pt-4 flex flex-wrap gap-2">
+                  <button
+                    onClick={copyLink}
+                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors"
+                  >
+                    {copiedLink
+                      ? <Check size={12} className="text-green-500" />
+                      : <Link2 size={12} />}
+                    {copiedLink ? "Copied!" : "Copy link"}
+                  </button>
+
+                  {card.share_caption && (
+                    <button
+                      onClick={copyCaption}
+                      className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors"
+                    >
+                      {copiedCaption
+                        ? <Check size={12} className="text-green-500" />
+                        : <Copy size={12} />}
+                      {copiedCaption ? "Copied!" : "Copy caption"}
+                    </button>
+                  )}
+
+                  <button
+                    onClick={downloadPng}
+                    disabled={!isLive || downloading}
+                    title={!isLive ? "Download available once card is live" : undefined}
+                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {downloading
+                      ? <Loader2 size={12} className="animate-spin" />
+                      : <Download size={12} />}
+                    {isLive ? "Download PNG" : "PNG (live only)"}
+                  </button>
+                </div>
+
+                {/* Preview — fixed 360 px wide so pixelRatio × 360 = 1080 */}
+                <div className="border-t border-gray-100 bg-[#f4f2ee] py-4">
+                  <div className="w-[360px] mx-auto">
+                    <div ref={previewRef}>
+                      <PublicCardPreview
+                        preview={card.public_preview}
+                        showLink={isLive}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
         {/* ── Payee details ── */}
         {(card.payee_type || card.payee_name) && (
