@@ -57,7 +57,7 @@ export interface PublicPreview {
   target_cents: number;
   target_met: boolean;
   pledge_count: number;
-  days_left: number;
+  days_left: number | null;
   videos: PreviewVideo[];
   payee_type: string | null;
   payee_provider: string | null;
@@ -75,6 +75,15 @@ export interface PublicPreview {
   published_at?: string | null;
   closes_at?: string | null;
 }
+
+// ── Payee label map ───────────────────────────────────────────────────────────
+
+const PAYEE_LABELS: Record<string, string> = {
+  guardian: "Parent / Guardian",
+  coach:    "Coach",
+  club:     "Club account",
+  supplier: "Supplier",
+};
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -202,9 +211,11 @@ export function PublicCardPreview({
             <span className="text-base font-black text-[#0f1a0a]">
               ${(p.received_cents / 100).toFixed(0)} raised of ${(p.target_cents / 100).toFixed(0)}
             </span>
-            <span className="text-sm font-bold text-[#c8962a]">
-              {p.days_left} day{p.days_left !== 1 ? "s" : ""} left
-            </span>
+            {p.days_left != null && (
+              <span className="text-sm font-bold text-[#c8962a]">
+                {p.days_left} day{p.days_left !== 1 ? "s" : ""} left
+              </span>
+            )}
           </div>
 
           {/* Bar */}
@@ -220,7 +231,7 @@ export function PublicCardPreview({
             <p className="text-sm text-gray-600 mt-3 leading-snug">
               {p.payee_type === "self"
                 ? `Pay ${p.first_name} directly: `
-                : `Pay the verified ${p.payee_type} directly: `}
+                : `Pay the verified ${PAYEE_LABELS[p.payee_type] ?? p.payee_type} directly: `}
               <span className="font-bold text-[#0f1a0a]">
                 {p.payee_provider && `${p.payee_provider} `}
                 {p.masked_payee_account}
