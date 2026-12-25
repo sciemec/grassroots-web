@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Loader2, LayoutGrid, Shuffle, Download, Copy, Check, AlertCircle,
+  Loader2, LayoutGrid, Shuffle, Download, Copy, Check, AlertCircle, Star,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -20,6 +20,8 @@ interface TalentCardPlayer {
   province: string | null;
   gender: string | null;
   tier: string | null;
+  detail_count?: number;
+  starred?: boolean;
 }
 
 interface PageData {
@@ -66,6 +68,7 @@ export default function AdminTalentCardsPage() {
   const [position, setPosition] = useState("");
   const [gender, setGender]     = useState("");
   const [tier, setTier]         = useState("");
+  const [starredOnly, setStarredOnly] = useState(false);
   const [page, setPage]         = useState(1);
 
   // ── Tab ──────────────────────────────────────────────────────────────────
@@ -109,7 +112,8 @@ export default function AdminTalentCardsPage() {
       if (province) params.set("province", province);
       if (position) params.set("position", position);
       if (gender)   params.set("gender", gender);
-      if (tier)   params.set("tier", tier);
+      if (tier)        params.set("tier", tier);
+      if (starredOnly) params.set("starred", "1");
       const res = await api.get(`/admin/talent-cards?${params}`);
       setPageData(res.data as PageData);
     } catch {
@@ -117,10 +121,10 @@ export default function AdminTalentCardsPage() {
     } finally {
       setListLoading(false);
     }
-  }, [province, position, gender, tier, page]);
+  }, [province, position, gender, tier, starredOnly, page]);
 
   useEffect(() => { loadList(); }, [loadList]);
-  useEffect(() => { setPage(1); }, [province, position, gender, tier]);
+  useEffect(() => { setPage(1); }, [province, position, gender, tier, starredOnly]);
 
   // ── Load card (image + caption) ───────────────────────────────────────────
   const loadCard = useCallback(async (player: TalentCardPlayer) => {
@@ -166,7 +170,8 @@ export default function AdminTalentCardsPage() {
     setCardError(null);
     try {
       const params = new URLSearchParams();
-      if (province) params.set("province", province);
+      if (province)    params.set("province", province);
+      if (starredOnly) params.set("starred", "1");
       const res = await api.get(`/admin/talent-cards/random?${params}`);
       await loadCard(res.data as TalentCardPlayer);
     } catch {
@@ -312,6 +317,17 @@ export default function AdminTalentCardsPage() {
               <option key={t.value} value={t.value}>{t.label}</option>
             ))}
           </select>
+
+          <label className="flex items-center gap-2 h-9 px-3 rounded-lg border border-gray-200 bg-white text-sm cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={starredOnly}
+              onChange={(e) => setStarredOnly(e.target.checked)}
+              className="accent-[#1a4329]"
+            />
+            <Star size={13} className="text-amber-500" />
+            Starred only
+          </label>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -343,9 +359,14 @@ export default function AdminTalentCardsPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-gray-900 truncate">
-                            {p.first_name}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-bold text-gray-900 truncate">
+                              {p.first_name}
+                            </p>
+                            {p.starred && (
+                              <Star size={12} className="shrink-0 text-amber-500 fill-amber-400" />
+                            )}
+                          </div>
                           <p className="text-xs text-gray-400 mt-0.5 truncate">
                             {[p.position, p.province, p.gender].filter(Boolean).join(" · ")}
                           </p>
