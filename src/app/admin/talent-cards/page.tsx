@@ -9,6 +9,7 @@ import {
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
 import { safeArray } from "@/lib/safe-array";
+import CoachCardsPanel from "@/components/admin/CoachCardsPanel";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -66,6 +67,9 @@ export default function AdminTalentCardsPage() {
   const [gender, setGender]     = useState("");
   const [tier, setTier]         = useState("");
   const [page, setPage]         = useState(1);
+
+  // ── Tab ──────────────────────────────────────────────────────────────────
+  const [tab, setTab] = useState<"players" | "coaches">("players");
 
   // ── List ─────────────────────────────────────────────────────────────────
   const [pageData, setPageData]       = useState<PageData | null>(null);
@@ -211,27 +215,59 @@ export default function AdminTalentCardsPage() {
           </div>
           <div>
             <h1 className="text-lg font-black text-gray-900">Talent Cards</h1>
-            {pageData && (
+            {tab === "players" && pageData && (
               <p className="text-xs text-gray-400">
                 {pageData.total} player{pageData.total !== 1 ? "s" : ""}
               </p>
             )}
           </div>
-          <button
-            onClick={handleRandom}
-            disabled={isRendering}
-            className="ml-auto flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[#1a4329] text-white hover:bg-[#1a4329]/90 disabled:opacity-50 transition-colors"
-          >
-            {randomLoading
-              ? <Loader2 size={14} className="animate-spin" />
-              : <Shuffle size={14} />
-            }
-            Random player
-          </button>
+
+          {/* Tabs */}
+          <div className="flex gap-1 ml-2">
+            <button
+              onClick={() => setTab("players")}
+              className={`px-3 py-1.5 text-sm font-bold rounded-lg transition-colors ${
+                tab === "players"
+                  ? "bg-[#1a4329] text-white"
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              Players
+            </button>
+            <button
+              onClick={() => setTab("coaches")}
+              className={`px-3 py-1.5 text-sm font-bold rounded-lg transition-colors ${
+                tab === "coaches"
+                  ? "bg-[#1a4329] text-white"
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              Coaches
+            </button>
+          </div>
+
+          {tab === "players" && (
+            <button
+              onClick={handleRandom}
+              disabled={isRendering}
+              className="ml-auto flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[#1a4329] text-white hover:bg-[#1a4329]/90 disabled:opacity-50 transition-colors"
+            >
+              {randomLoading
+                ? <Loader2 size={14} className="animate-spin" />
+                : <Shuffle size={14} />
+              }
+              Random player
+            </button>
+          )}
         </div>
       </div>
 
       <div className="max-w-6xl mx-auto px-4 py-5 space-y-5">
+
+        {tab === "coaches" ? (
+          <CoachCardsPanel />
+        ) : (
+          <>
 
         {/* ── Filters ── */}
         <div className="flex flex-wrap gap-2">
@@ -413,6 +449,10 @@ export default function AdminTalentCardsPage() {
           </div>
 
         </div>
+
+          </>
+        )}
+
       </div>
     </div>
   );
