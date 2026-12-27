@@ -93,7 +93,12 @@ export function TeamInterestForm({ coachId, teamName, onCancel }: Props) {
       if (status === 404) {
         setError("This team isn't taking requests right now.");
       } else if (status === 429) {
-        setError(data?.message ?? "Too many requests. Please try again later.");
+        const msg = data?.message;
+        setError(
+          !msg || msg.trim().toLowerCase() === "too many attempts."
+            ? "Too many requests. Please try again in a minute."
+            : msg
+        );
       } else if (status === 422) {
         const firstFieldError = data?.errors
           ? Object.values(data.errors)[0]?.[0]
@@ -263,6 +268,11 @@ export function TeamInterestForm({ coachId, teamName, onCancel }: Props) {
         </p>
       )}
 
+      {/* Privacy notice */}
+      <p className="text-xs text-gray-400 leading-relaxed text-center">
+        Only this team&apos;s coach will see your name and contact details. They are deleted after 180 days.
+      </p>
+
       {/* Submit */}
       <button
         type="submit"
@@ -272,11 +282,6 @@ export function TeamInterestForm({ coachId, teamName, onCancel }: Props) {
       >
         {sending ? "Sending\u2026" : "Send"}
       </button>
-
-      {/* Privacy notice */}
-      <p className="text-xs text-gray-400 leading-relaxed text-center">
-        Only this team&apos;s coach will see your name and contact details. They are deleted after 180 days.
-      </p>
 
     </form>
   );
