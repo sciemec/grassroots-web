@@ -37,6 +37,7 @@ interface AdminUser {
   province?: string;
   created_at: string;
   is_active: boolean;
+  is_skill_reviewer?: boolean;
   verified_at: string | null;
   last_active_at: string | null;
   scout_approved_at?: string | null;
@@ -635,6 +636,12 @@ export default function AdminUsersPage() {
       qc.invalidateQueries({ queryKey: ["admin-role-counts"] });
       setRoleDropdownOpen(null);
     },
+  });
+
+  const skillReviewerMutation = useMutation({
+    mutationFn: ({ id, value }: { id: string; value: boolean }) =>
+      api.patch(`/admin/users/${id}`, { is_skill_reviewer: value }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-users"] }),
   });
 
   const approveMutation = useMutation({
@@ -1574,7 +1581,7 @@ export default function AdminUsersPage() {
 
                       {/* Actions */}
                       <td className="px-4 py-3">
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 flex-wrap">
                           <Link
                             href={`/admin/users/${u.id}`}
                             className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors"
@@ -1596,6 +1603,29 @@ export default function AdminUsersPage() {
                               )}
                             {!u.is_active ? "Activate" : "Suspend"}
                           </button>
+                          {u.role === "coach" && (
+                            <button
+                              onClick={() =>
+                                skillReviewerMutation.mutate({ id: u.id, value: !u.is_skill_reviewer })
+                              }
+                              disabled={
+                                skillReviewerMutation.isPending &&
+                                skillReviewerMutation.variables?.id === u.id
+                              }
+                              title={u.is_skill_reviewer ? "Revoke full skill-review access" : "Grant full skill-review access (sees all entries, not just squad)"}
+                              className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 transition-colors ${
+                                u.is_skill_reviewer
+                                  ? "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                  : "border-gray-200 bg-gray-50 text-gray-500 hover:bg-gray-100"
+                              }`}
+                            >
+                              {skillReviewerMutation.isPending &&
+                                skillReviewerMutation.variables?.id === u.id && (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                )}
+                              {u.is_skill_reviewer ? "★ Reviewer" : "☆ Reviewer"}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
