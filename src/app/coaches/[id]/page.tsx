@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { MapPin, ChevronLeft, Users, Shield, Flag } from "lucide-react";
 import { PublicNavbar } from "@/components/layout/public-navbar";
+import { TeamInterestForm } from "@/components/team-interest-form";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -23,6 +24,7 @@ interface CoachDetail {
   is_verified: boolean;
   is_tfz: boolean;
   active_team_case_id: string | null;
+  accepts_interest?: boolean;
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -79,9 +81,10 @@ export default function CoachPublicPage() {
   const [coach, setCoach]         = useState<CoachDetail | null>(null);
   const [loading, setLoading]     = useState(true);
   const [notFound, setNotFound]   = useState(false);
-  const [askDone, setAskDone]     = useState(false);
-  const [askLoading, setAskLoading] = useState(false);
-  const [reported, setReported]   = useState(false);
+  const [askDone, setAskDone]           = useState(false);
+  const [askLoading, setAskLoading]     = useState(false);
+  const [reported, setReported]         = useState(false);
+  const [showInterestForm, setShowInterestForm] = useState(false);
 
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/public/coaches/${id}`)
@@ -259,6 +262,27 @@ export default function CoachPublicPage() {
             >
               {askLoading ? "Sending…" : "Ask this coach to open a case"}
             </button>
+          )}
+
+          {coach.accepts_interest && (
+            <>
+              <div className="border-t border-gray-100 my-4" />
+              {showInterestForm ? (
+                <TeamInterestForm
+                  coachId={id}
+                  teamName={coach.org_name ?? "this team"}
+                  onCancel={() => setShowInterestForm(false)}
+                />
+              ) : (
+                <button
+                  onClick={() => setShowInterestForm(true)}
+                  className="w-full rounded-xl px-5 py-3 text-sm font-bold border-2 transition-colors"
+                  style={{ borderColor: GRS_GREEN, color: GRS_GREEN }}
+                >
+                  I&apos;d like to help
+                </button>
+              )}
+            </>
           )}
 
           <p className="text-xs text-gray-400 mt-3 leading-relaxed">
