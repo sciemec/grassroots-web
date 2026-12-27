@@ -14,7 +14,7 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://bhora-ai.onrender.com/ap
 
 type SocialPost = {
   id: string;
-  type: 'case' | 'arena' | 'looking_for_club' | 'player_poster' | 'seeking_players' | 'coach_poster';
+  type: 'case' | 'arena' | 'looking_for_club' | 'player_poster' | 'seeking_players' | 'coach_poster' | 'coach_team_needs';
   ref_id: string;
   status: 'pending' | 'approved' | 'posted' | 'failed' | 'skipped';
   caption: string;
@@ -122,7 +122,7 @@ function getPreviewImage(post: SocialPost): string | null {
   if (post.type === 'looking_for_club') return null;
   if (post.type === 'case') return post.case_cover ?? null;
   if (post.type === 'arena') return post.arena_image_url ?? null;
-  if (post.type === 'player_poster' || post.type === 'seeking_players' || post.type === 'coach_poster') {
+  if (post.type === 'player_poster' || post.type === 'seeking_players' || post.type === 'coach_poster' || post.type === 'coach_team_needs') {
     return typeof post.meta_json.poster_url === 'string' ? post.meta_json.poster_url : null;
   }
   return null;
@@ -332,6 +332,7 @@ export default function FacebookQueuePage() {
             <option value="player_poster">Player Poster</option>
             <option value="seeking_players">Seeking Players</option>
             <option value="coach_poster">Coach Poster</option>
+            <option value="coach_team_needs">Coach team needs</option>
           </select>
           <select
             value={statusFilter}
