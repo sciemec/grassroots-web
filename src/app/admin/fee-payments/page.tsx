@@ -96,6 +96,8 @@ export default function FeePaymentsPage() {
   const [actionRow,     setActionRow]     = useState<{ id: string; action: ActionType } | null>(null);
   const [note,          setNote]          = useState("");
   const [actionError,   setActionError]   = useState("");
+  const [editRow,       setEditRow]       = useState<{ id: string; txnId: string } | null>(null);
+  const [editError,     setEditError]     = useState("");
 
   const tab = TABS[activeTab];
 
@@ -118,8 +120,25 @@ export default function FeePaymentsPage() {
       setActionError("");
     },
     onError: (e: unknown) => {
+      const data = (e as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })?.response?.data;
+      const msg = data?.message ?? "Action failed. Please try again.";
+      const fieldErrors = data?.errors ? Object.values(data.errors).flat().join(" ") : "";
+      setActionError(fieldErrors ? `${msg} ${fieldErrors}` : msg);
+    },
+  });
+
+  const editMutation = useMutation({
+    mutationFn: async ({ id, txnId }: { id: string; txnId: string }) => {
+      await api.patch(`${tab.endpoint}/${id}`, { ecocash_txn_id: txnId });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [tab.queryKey] });
+      setEditRow(null);
+      setEditError("");
+    },
+    onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setActionError(msg ?? "Action failed. Please try again.");
+      setEditError(msg ?? "Update failed.");
     },
   });
 
@@ -236,8 +255,49 @@ export default function FeePaymentsPage() {
                   </td>
                   <td className="px-4 py-3 font-mono text-xs font-semibold">{row.grs_reference}</td>
                   <td className="px-4 py-3 font-mono text-xs">
-                    {row.ecocash_txn_id ?? (
-                      <span className="text-muted-foreground italic">not submitted</span>
+                    {editRow?.id === row.id ? (
+                      <div className="space-y-1">
+                        <div className="flex gap-1">
+                          <input
+                            type="text"
+                            value={editRow.txnId}
+                            onChange={(e) => setEditRow({ ...editRow, txnId: e.target.value })}
+                            className="w-44 rounded border bg-background px-2 py-0.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary/40"
+                            placeholder="Approval Code"
+                            autoFocus
+                          />
+                          <button
+                            onClick={() => editMutation.mutate({ id: editRow.id, txnId: editRow.txnId })}
+                            disabled={editMutation.isPending || editRow.txnId.trim().length < 6}
+                            className="rounded bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground disabled:opacity-50 hover:bg-primary/90"
+                          >
+                            {editMutation.isPending ? "…" : "Save"}
+                          </button>
+                          <button
+                            onClick={() => { setEditRow(null); setEditError(""); }}
+                            className="rounded border px-2 py-0.5 text-xs hover:bg-muted"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        {editError && <p className="text-xs text-destructive">{editError}</p>}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <span>
+                          {row.ecocash_txn_id ?? (
+                            <span className="text-muted-foreground italic">not submitted</span>
+                          )}
+                        </span>
+                        {row.status === "pending" && activeTab === "verification" && (
+                          <button
+                            onClick={() => { setEditRow({ id: row.id, txnId: row.ecocash_txn_id ?? "" }); setEditError(""); }}
+                            className="text-xs text-primary hover:underline shrink-0"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-3 font-semibold">${row.amount_usd}</td>
