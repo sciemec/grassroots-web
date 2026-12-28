@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PublicNavbar } from "@/components/layout/public-navbar";
 
-const EFFECTIVE_DATE = "September 23, 2026";
+const EFFECTIVE_DATE = "December 28, 2026";
 const CONTACT_EMAIL = "info@grassrootssports.live";
 
 export default function TermsPage() {
@@ -174,7 +174,30 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="mb-3 text-xl font-bold text-white">14. Contact Us</h2>
+            <h2 className="mb-3 text-xl font-bold text-white">14. Verification fee</h2>
+            <p>
+              Creating a GRS account is free. To enter the GRS Skill Challenge, a player must first complete
+              identity verification. Verification has a one-time fee of US$1, unless GRS announces a period
+              when it is waived. Pay only the official GRS EcoCash number shown inside your GRS account; GRS
+              does not ask for payment anywhere else. Paying the fee does not guarantee a verified status. GRS
+              reviews each identity document, and the fee is not refunded after review, except where GRS cannot
+              complete the review. Players under 18 need a parent or guardian&apos;s consent.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-3 text-xl font-bold text-white">15. Skill Challenge and Rankings</h2>
+            <p>
+              Skill Challenge entries are scored by GRS and ranked monthly in the GRS Rankings, from Amateur to
+              Elite. Each quarter, GRS may share top-ranked players&apos; profiles with coaches and scouts. Being
+              ranked or shown to a coach or scout does not guarantee a trial, selection or any opportunity. When
+              you submit a video, you confirm that it shows you and that you are allowed to share it. GRS may
+              remove entries that are not genuine.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-3 text-xl font-bold text-white">16. Contact Us</h2>
             <p>
               Questions about these Terms? Contact us at{" "}
               <a href={`mailto:${CONTACT_EMAIL}`} className="text-green-400 hover:underline">{CONTACT_EMAIL}</a>
