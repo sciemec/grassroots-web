@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ShieldCheck, Loader2, User, GraduationCap, AlertTriangle } from "lucide-react";
+import { ArrowLeft, ShieldCheck, Loader2, User, GraduationCap, AlertTriangle, X, ZoomIn } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -21,6 +21,9 @@ interface Verification {
   status: "pending" | "approved" | "rejected";
   reviewed_at: string | null;
   reviewer_notes: string | null;
+  age_group: string | null;
+  selfie_url: string | null;
+  document_url: string | null;
 }
 
 /* ── Coach credential verification ── */
@@ -64,7 +67,8 @@ function PlayerVerificationsPanel({ statusTab }: { statusTab: StatusTab }) {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
-  const [rejectOpen, setRejectOpen] = useState<Record<string, boolean>>({});
+  const [rejectOpen, setRejectOpen]   = useState<Record<string, boolean>>({});
+  const [lightbox, setLightbox]       = useState<string | null>(null);
 
   const { data, isLoading, isError } = useQuery<{ data: Verification[] }>({
     queryKey: ["admin-verifications", statusTab],
@@ -111,73 +115,142 @@ function PlayerVerificationsPanel({ statusTab }: { statusTab: StatusTab }) {
   );
 
   return (
-    <div className="space-y-3">
-      {verifications.map((v) => {
-        const approving = approveMutation.isPending && approveMutation.variables === v.id;
-        const rejecting = rejectMutation.isPending  && rejectMutation.variables?.id === v.id;
-        const busy      = approving || rejecting;
+    <>
+      {/* Lightbox */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <button
+            className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20 transition-colors"
+            onClick={() => setLightbox(null)}
+          >
+            <X className="h-5 w-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightbox}
+            alt="Verification document"
+            className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
 
-        return (
-          <div key={v.id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-3">
-                  <p className="font-semibold text-gray-900">{v.user_name}</p>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_COLORS[v.status]}`}>
-                    {v.status}
-                  </span>
+      <div className="space-y-3">
+        {verifications.map((v) => {
+          const approving = approveMutation.isPending && approveMutation.variables === v.id;
+          const rejecting = rejectMutation.isPending  && rejectMutation.variables?.id === v.id;
+          const busy      = approving || rejecting;
+
+          const ageLabel = v.age_group
+            ? v.age_group.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+            : null;
+
+          return (
+            <div key={v.id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <p className="font-semibold text-gray-900">{v.user_name}</p>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_COLORS[v.status]}`}>
+                      {v.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-gray-500 capitalize">
+                    {v.document_type?.replace(/_/g, " ")}
+                    {ageLabel && <span className="ml-2 text-gray-400">· {ageLabel}</span>}
+                  </p>
+                  <p className="mt-0.5 text-xs text-gray-400">
+                    Submitted {new Date(v.submitted_at).toLocaleDateString("en-ZW", { day: "numeric", month: "short", year: "numeric" })}
+                    {v.reviewed_at && ` · Reviewed ${new Date(v.reviewed_at).toLocaleDateString("en-ZW", { day: "numeric", month: "short" })}`}
+                  </p>
+                  {v.reviewer_notes && (
+                    <p className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500">Notes: {v.reviewer_notes}</p>
+                  )}
                 </div>
-                <p className="mt-1 text-sm text-gray-500 capitalize">{v.document_type}</p>
-                <p className="mt-0.5 text-xs text-gray-400">
-                  Submitted {new Date(v.submitted_at).toLocaleDateString("en-ZW", { day: "numeric", month: "short", year: "numeric" })}
-                  {v.reviewed_at && ` · Reviewed ${new Date(v.reviewed_at).toLocaleDateString("en-ZW", { day: "numeric", month: "short" })}`}
-                </p>
-                {v.reviewer_notes && (
-                  <p className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500">Notes: {v.reviewer_notes}</p>
+                {statusTab === "pending" && (
+                  <div className="flex flex-col gap-2 shrink-0">
+                    <button
+                      onClick={() => approveMutation.mutate(v.id)}
+                      disabled={busy}
+                      className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+                      style={{ backgroundColor: "#dcfce7", color: "#15803d" }}
+                    >
+                      {approving && <Loader2 className="h-3 w-3 animate-spin" />}
+                      Approve
+                    </button>
+                    <button
+                      onClick={() => setRejectOpen((prev) => ({ ...prev, [v.id]: !prev[v.id] }))}
+                      disabled={busy}
+                      className="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+                      style={{ backgroundColor: "#fee2e2", color: "#b91c1c" }}
+                    >Reject</button>
+                  </div>
                 )}
               </div>
-              {statusTab === "pending" && (
-                <div className="flex flex-col gap-2 shrink-0">
+
+              {/* Images — selfie + ID document side by side */}
+              {(v.selfie_url || v.document_url) && (
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  {[
+                    { url: v.selfie_url,   label: "Selfie" },
+                    { url: v.document_url, label: "ID Document" },
+                  ].map(({ url, label }) => (
+                    <div key={label} className="relative">
+                      <p className="mb-1 text-xs font-medium text-gray-500">{label}</p>
+                      {url ? (
+                        <button
+                          type="button"
+                          onClick={() => setLightbox(url)}
+                          className="group relative block w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-50"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={url}
+                            alt={label}
+                            className="h-40 w-full object-cover transition-opacity group-hover:opacity-80"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+                            <div className="rounded-full bg-black/50 p-2">
+                              <ZoomIn className="h-4 w-4 text-white" />
+                            </div>
+                          </div>
+                        </button>
+                      ) : (
+                        <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-gray-200 bg-gray-50">
+                          <p className="text-xs text-gray-400">Not uploaded</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {rejectOpen[v.id] && (
+                <div className="mt-4 flex gap-2">
+                  <input
+                    value={rejectNotes[v.id] ?? ""}
+                    onChange={(e) => setRejectNotes((prev) => ({ ...prev, [v.id]: e.target.value }))}
+                    placeholder="Rejection reason…"
+                    className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-green-700"
+                  />
                   <button
-                    onClick={() => approveMutation.mutate(v.id)}
-                    disabled={busy}
-                    className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
-                    style={{ backgroundColor: "#dcfce7", color: "#15803d" }}
+                    onClick={() => rejectMutation.mutate({ id: v.id, notes: rejectNotes[v.id] ?? "" })}
+                    disabled={rejecting}
+                    className="flex items-center gap-1 rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
                   >
-                    {approving && <Loader2 className="h-3 w-3 animate-spin" />}
-                    Approve
+                    {rejecting && <Loader2 className="h-3 w-3 animate-spin" />}
+                    Confirm
                   </button>
-                  <button
-                    onClick={() => setRejectOpen((prev) => ({ ...prev, [v.id]: !prev[v.id] }))}
-                    disabled={busy}
-                    className="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
-                    style={{ backgroundColor: "#fee2e2", color: "#b91c1c" }}
-                  >Reject</button>
                 </div>
               )}
             </div>
-            {rejectOpen[v.id] && (
-              <div className="mt-4 flex gap-2">
-                <input
-                  value={rejectNotes[v.id] ?? ""}
-                  onChange={(e) => setRejectNotes((prev) => ({ ...prev, [v.id]: e.target.value }))}
-                  placeholder="Rejection reason…"
-                  className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-green-700"
-                />
-                <button
-                  onClick={() => rejectMutation.mutate({ id: v.id, notes: rejectNotes[v.id] ?? "" })}
-                  disabled={rejecting}
-                  className="flex items-center gap-1 rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
-                >
-                  {rejecting && <Loader2 className="h-3 w-3 animate-spin" />}
-                  Confirm
-                </button>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
