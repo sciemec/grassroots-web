@@ -15,6 +15,8 @@ npm run lint         # must exit 0 before every push
 npx tsc --noEmit     # TypeScript check
 ```
 
+> **Windows EISDIR errors** from `next build` / `next lint` are a local environment issue only — not a code bug. Render (Linux) is the authoritative build check.
+
 > **TypeScript check convention:** Run `npx tsc --noEmit && echo TSC_OK` in the **foreground** with `timeout 600000` (it takes several minutes). Never run it in the background or in a retry loop. `TSC_OK` = pass. Any other output = errors to fix.
 
 **Deploy = `git push origin main`** → Render auto-deploys. Never run `vercel` commands.
@@ -92,6 +94,8 @@ api.post("/profile/photo", formData, { headers: { "Content-Type": "multipart/for
 // RIGHT — let Axios detect FormData:
 api.post("/profile/photo", formData);
 ```
+
+> **`api.ts` rule:** NEVER force `Content-Type` on any `FormData` request — caused identity verification upload 422. Applies to all multipart calls, not just photos.
 
 ## Protected Files — NO TOUCH without Nigel's explicit "yes, go ahead"
 
@@ -174,6 +178,14 @@ for `hasConsentFor()` logic. Missing row = consented. Player-facing blocks: sile
 /team-videos/[id]  Public coach match archive
 /worldcup          Tactical IQ Lab
 ```
+
+## Paid Actions — $1 EcoCash Flow (PERMANENT, Dec 2026)
+
+- **Gated UI:** player identity verification (fee at final step), "I need a team" poster (share/download/Send-to-GRS), Community Support Card (Submit for Review). Gate = show EcoCash payment step; block action until txn ID submitted.
+- **Copy (use verbatim):** "$1 keeps GRS running and keeps every card genuine."
+- **Self-payee (`'self'`) on Community Support Card:** UI shows option disabled + "Get verified" link when player is not 18+ with admin_manual identity status. Backend enforces; frontend is informational only.
+- **Payee name:** show full payee name to supporters **only after pledging** (EcoCash name check requirement).
+- **Live — do not remove:** card ID display, `/gift-cards/verify` public page, thank-you card (anonymous → "A kind supporter").
 
 ## Hard Rules (PERMANENT)
 
