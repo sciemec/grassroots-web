@@ -107,6 +107,15 @@ export default function SponsorshipsPage() {
   const [page, setPage]             = useState(1);
   const [lastPage, setLastPage]     = useState(1);
 
+  // Past cases state (lazy-loaded on first expand)
+  const [pastCases, setPastCases]       = useState<SponsorshipCase[]>([]);
+  const [showPast, setShowPast]         = useState(false);
+  const [pastLoading, setPastLoading]   = useState(false);
+  const [pastLoaded, setPastLoaded]     = useState(false);
+  const [pastError, setPastError]       = useState<string | null>(null);
+  const [pastPage, setPastPage]         = useState(1);
+  const [pastLastPage, setPastLastPage] = useState(1);
+
   // My introductions state
   const [myIntros, setMyIntros]               = useState<MyIntro[]>([]);
   const [myIntrosLoading, setMyIntrosLoading]   = useState(false);
@@ -153,6 +162,26 @@ export default function SponsorshipsPage() {
 
     return () => controller.abort();
   }, [sport, search, strongOnly, verifiedOnly, page, token, view, base, hasHydrated, browseRetryKey]);
+
+  // Fetch past (funded/closed) cases — triggered only on first expand of the Past cases section
+  useEffect(() => {
+    if (!showPast || pastLoaded) return;
+    const controller = new AbortController();
+    setPastLoading(true);
+    setPastError(null);
+
+    const params = new URLSearchParams({ tab: "past", page: String(pastPage) });
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
+    fetch(`${base}/sponsorships?${params.toString()}`, { headers, signal: controller.signal })
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<ApiResponse>; })
+      .then((json) => { setPastCases(json.data ?? []); setPastLastPage(json.meta?.last_page ?? 1); setPastLoaded(true); })
+      .catch((err) => { if (err.name !== "AbortError") setPastError("Could not load past cases."); })
+      .finally(() => setPastLoading(false));
+
+    return () => controller.abort();
+  }, [showPast, pastLoaded, pastPage, token, base]);
 
   // Fetch my introductions eagerly once token is available (powers both tab and CaseCard labels)
   useEffect(() => {
@@ -381,6 +410,71 @@ export default function SponsorshipsPage() {
               </>
             )}
           </main>
+
+          {/* Past cases */}
+          <div className="max-w-5xl mx-auto px-4 mt-4 mb-2">
+            <button
+              onClick={() => { setShowPast((v) => !v); }}
+              className="flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-[#1a5c2a] transition-colors"
+            >
+              <span className="text-xs">{showPast ? "▴" : "▾"}</span>
+              Past cases
+            </button>
+
+            {showPast && (
+              <div className="mt-4">
+                {pastLoading && !pastLoaded ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {Array.from({ length: 3 }).map((_, i) => <CaseSkeleton key={i} />)}
+                  </div>
+                ) : pastError ? (
+                  <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3">
+                    <span>{pastError}</span>
+                    <button
+                      onClick={() => { setPastLoaded(false); setPastError(null); }}
+                      className="text-xs font-semibold underline flex-shrink-0"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : pastCases.length === 0 ? (
+                  <p className="text-sm text-gray-400 py-4">No past cases yet.</p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {pastCases.map((c) => (
+                        <CaseCard
+                          key={c.id}
+                          c={c}
+                          currentUserId={user?.id}
+                          activeCaseIds={activeCaseIds}
+                        />
+                      ))}
+                    </div>
+                    {pastLastPage > 1 && (
+                      <div className="flex justify-center items-center gap-3 mt-6">
+                        <button
+                          onClick={() => { setPastLoaded(false); setPastPage((p) => Math.max(1, p - 1)); }}
+                          disabled={pastPage === 1}
+                          className="px-4 py-1.5 rounded-lg border text-sm font-medium disabled:opacity-40 hover:bg-gray-50 transition-colors"
+                        >
+                          Previous
+                        </button>
+                        <span className="text-sm text-gray-600">Page {pastPage} of {pastLastPage}</span>
+                        <button
+                          onClick={() => { setPastLoaded(false); setPastPage((p) => Math.min(pastLastPage, p + 1)); }}
+                          disabled={pastPage === pastLastPage}
+                          className="px-4 py-1.5 rounded-lg border text-sm font-medium disabled:opacity-40 hover:bg-gray-50 transition-colors"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* How it works */}
           <section className="bg-white border-t border-gray-200 py-12 px-4">

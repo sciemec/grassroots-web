@@ -1918,16 +1918,21 @@ function NewSponsorshipWizardInner() {
                     Your story <span className="text-red-500">*</span>
                     <span className="text-gray-400 font-normal ml-1">— edit THUTO&apos;s draft or write your own</span>
                   </label>
+                  <p className="text-xs text-gray-500 mb-1.5">Tell sponsors who you are, what you need and why.</p>
                   <textarea value={story} onChange={(e) => setStory(e.target.value)} maxLength={3000} rows={7}
                     placeholder="Your story will appear here after THUTO drafts it, or write it directly."
                     className="w-full border border-[#c9d2cb] rounded-[10px] px-[14px] py-3 text-[15px] min-h-[160px] focus:outline-none focus:ring-2 focus:ring-[#1a5c2a]/30 bg-white resize-none" />
-                  <div className="flex justify-between mt-0.5">
+                  <div className="flex justify-between items-center mt-0.5">
                     <FieldError msg={fieldErrors.story} />
                     <span className="text-xs text-gray-400">{story.length}/3000</span>
                   </div>
-                  {story.trim().length > 0 && story.trim().length <= 20 && (
-                    <p className="text-xs text-amber-700 mt-0.5">At least 20 characters ({story.trim().length}/20)</p>
-                  )}
+                  {story.trim().length > 0 && story.trim().length < 80 ? (
+                    <p className="text-xs text-amber-700 mt-0.5">
+                      At least 80 characters needed — {story.trim().length}/80
+                    </p>
+                  ) : story.trim().length >= 80 ? (
+                    <p className="text-xs text-green-700 mt-0.5">&#10003; Story length looks good</p>
+                  ) : null}
                 </div>
               </div>
 
