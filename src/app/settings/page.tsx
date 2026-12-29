@@ -220,7 +220,7 @@ export default function SettingsPage() {
               </div>
               <div>
                 <label className={labelCls}>Phone number</label>
-                <input {...profileForm.register("phone")} className={inputCls} placeholder="+263 7…" />
+                <input {...profileForm.register("phone")} className={inputCls} placeholder="e.g. 0771 234 567" />
               </div>
               <div>
                 <label className={labelCls}>
@@ -243,7 +243,7 @@ export default function SettingsPage() {
                 {saveProfile.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save profile
               </button>
-              {saveProfile.isError && <p className="text-sm text-destructive">Failed to save. Please try again.</p>}
+              {saveProfile.isError && <p className="text-sm text-destructive">{(saveProfile.error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Failed to save. Please try again."}</p>}
             </form>
           )}
 

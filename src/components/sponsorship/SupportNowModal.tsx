@@ -272,10 +272,10 @@ export default function SupportNowModal({ caseId, caseTitle, base, rewards = [],
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+263..."
+                  placeholder="e.g. 0771 234 567"
                   className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#1a5c2a]"
                 />
-                <p className="text-[11px] text-gray-400 mt-1">Used to send you a confirmation. Never shared publicly.</p>
+                <p className="text-[11px] text-gray-400 mt-1">e.g. 0771 234 567 · Used for confirmation only. Never shared publicly.</p>
               </div>
 
               {/* Optional message */}

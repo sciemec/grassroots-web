@@ -5,8 +5,8 @@
 
 import { CheckCircle2, Circle } from "lucide-react";
 
-function fmt(cents: number) {
-  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+function fmt(cents: number | null | undefined) {
+  return `$${(Number(cents ?? 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 
 interface NeedItem {
@@ -34,11 +34,11 @@ interface Props {
 
 export default function ProgressDisplay({ progress }: Props) {
   const {
-    target_cents,
-    verified_cents,
-    unverified_cents,
-    verified_pct,
-    unverified_pct,
+    target_cents = 0,
+    verified_cents = 0,
+    unverified_cents = 0,
+    verified_pct = 0,
+    unverified_pct = 0,
     disclaimer,
     needs,
   } = progress;

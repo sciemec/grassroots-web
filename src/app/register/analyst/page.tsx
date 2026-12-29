@@ -42,6 +42,7 @@ export default function RegisterAnalystPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -91,6 +92,7 @@ export default function RegisterAnalystPage() {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setError(null);
+    setFieldErrors({});
     setRetryCountdown(null);
     if (retryTimerRef.current) clearInterval(retryTimerRef.current);
 
@@ -131,24 +133,20 @@ export default function RegisterAnalystPage() {
         };
 
         if (data.errors && Object.keys(data.errors).length > 0) {
-          const fieldLabels: Record<string, string> = {
-            email:    "Email",
-            phone:    "Phone number",
-            password: "Password",
-            name:     "Name",
-          };
-          const msgs = Object.entries(data.errors).map(([field, messages]) => {
-            const label = fieldLabels[field] ?? field;
-            const rawMsg = messages[0] ?? "";
-            if (rawMsg.includes("already been taken") && field === "email") {
-              return "This email is already registered — try signing in instead.";
+          const perField: Record<string, string> = {};
+          for (const [field, messages] of Object.entries(data.errors)) {
+            const rawMsg = (messages as string[])[0] ?? "";
+            if ((rawMsg.includes("already been taken") || rawMsg.includes("already exists")) && field === "email") {
+              perField.email = "This email is already registered — try signing in instead.";
+            } else if (rawMsg.includes("already been taken") && field === "phone") {
+              perField.phone = "This phone number is already registered — try signing in instead.";
+            } else {
+              perField[field] = rawMsg;
             }
-            if (rawMsg.includes("already been taken") && field === "phone") {
-              return "This phone number is already registered — try signing in instead.";
-            }
-            return `${label}: ${rawMsg}`;
-          });
-          throw new Error(msgs.join(" · "));
+          }
+          setFieldErrors(perField);
+          setIsSubmitting(false);
+          return;
         }
 
         const raw = data.message ?? "Registration failed. Please try again.";
@@ -462,12 +460,15 @@ export default function RegisterAnalystPage() {
                         const digits = e.target.value.replace(/\D/g, "").replace(/^0+/, "");
                         set("phone", "+263" + digits);
                       }}
-                      placeholder="77 123 4567"
+                      placeholder="0771 234 567"
                       className="flex-1 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
                     />
                   </div>
                 )}
               </div>
+              {form.contactType === "email"
+                ? fieldErrors.email && <p className="mt-0.5 text-xs text-red-600">{fieldErrors.email}</p>
+                : fieldErrors.phone && <p className="mt-0.5 text-xs text-red-600">{fieldErrors.phone}</p>}
 
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1.5">Password</label>
@@ -492,6 +493,7 @@ export default function RegisterAnalystPage() {
                   </button>
                 </div>
               </div>
+              {fieldErrors.password && <p className="mt-0.5 text-xs text-red-600">{fieldErrors.password}</p>}
 
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1.5">Confirm Password</label>

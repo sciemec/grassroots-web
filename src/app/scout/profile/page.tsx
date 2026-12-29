@@ -204,7 +204,7 @@ export default function ScoutProfilePage() {
           {save.isPending ? "Saving…" : "Save changes"}
         </button>
 
-        {save.isError && <p className="text-sm text-destructive">Failed to save. Please try again.</p>}
+        {save.isError && <p className="text-sm text-destructive">{(save.error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Failed to save. Please try again."}</p>}
       </form>
     </DashboardLayout>
   );

@@ -1691,9 +1691,9 @@ export default function SponsorshipDetailClient({ id, submitted = false, preview
 
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-gray-50 rounded-xl p-3 text-center">
-                <div className="text-xl font-bold text-gray-800">{c.introduction_count}</div>
+                <div className="text-xl font-bold text-gray-800">{c.introduction_count ?? 0}</div>
                 <div className="text-xs text-gray-500 mt-0.5">
-                  sponsor{c.introduction_count === 1 ? "" : "s"} interested
+                  sponsor{(c.introduction_count ?? 0) === 1 ? "" : "s"} interested
                 </div>
               </div>
 

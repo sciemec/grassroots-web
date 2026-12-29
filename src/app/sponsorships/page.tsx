@@ -98,6 +98,7 @@ export default function SponsorshipsPage() {
   const [cases, setCases]       = useState<SponsorshipCase[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
+  const [browseRetryKey, setBrowseRetryKey] = useState(0);
   const [sport, setSport]           = useState("All");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch]           = useState(""); // debounced value used in fetch
@@ -151,7 +152,7 @@ export default function SponsorshipsPage() {
       .finally(() => setLoading(false));
 
     return () => controller.abort();
-  }, [sport, search, strongOnly, verifiedOnly, page, token, view, base, hasHydrated]);
+  }, [sport, search, strongOnly, verifiedOnly, page, token, view, base, hasHydrated, browseRetryKey]);
 
   // Fetch my introductions eagerly once token is available (powers both tab and CaseCard labels)
   useEffect(() => {
@@ -319,8 +320,14 @@ export default function SponsorshipsPage() {
             )}
 
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-6">
-                {error}
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-6 flex items-center justify-between gap-3">
+                <span>{error}</span>
+                <button
+                  onClick={() => { setError(null); setBrowseRetryKey((k) => k + 1); }}
+                  className="text-xs font-semibold underline flex-shrink-0"
+                >
+                  Retry
+                </button>
               </div>
             )}
 
