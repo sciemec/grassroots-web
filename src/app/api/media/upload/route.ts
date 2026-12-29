@@ -15,7 +15,39 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generatePresignedPutUrl, getPublicUrl } from '@/lib/r2';
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'https://bhora-ai.onrender.com/api/v1';
+
+async function validateToken(token: string): Promise<'ok' | '401' | '503'> {
+  const ctl   = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 5_000);
+  try {
+    const res = await fetch(`${API_URL}/me`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal:  ctl.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok)                                   return 'ok';
+    if (res.status === 401 || res.status === 403) return '401';
+    return '503';
+  } catch {
+    clearTimeout(timer);
+    return '503';
+  }
+}
+
 export async function POST(req: NextRequest) {
+  // ── Auth: validate Bearer token before reading the body ──────────────────
+  const authHeader = req.headers.get('authorization') ?? '';
+  const token      = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  if (!token)
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const tokenResult = await validateToken(token);
+  if (tokenResult === '401')
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (tokenResult === '503')
+    return NextResponse.json({ error: 'Auth service unavailable' }, { status: 503 });
+
   let body: {
     fileName:    string;
     contentType?: string;

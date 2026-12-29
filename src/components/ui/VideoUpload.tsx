@@ -140,7 +140,10 @@ export default function VideoUpload({
     try {
       const res = await fetch("/api/media/upload", {
         method:  "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type":  "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
         body: JSON.stringify({
           fileName:    file.name,
           contentType: file.type,
