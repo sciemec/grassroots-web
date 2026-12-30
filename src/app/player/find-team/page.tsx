@@ -50,6 +50,7 @@ interface Club {
   name: string;
   sport: string;
   province: string;
+  district?: string;
   tier: string;
   member_count: number;
   is_member: boolean;
@@ -230,12 +231,12 @@ function ClubCard({ club, token }: { club: Club; token: string }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <span style={{ color: "#fff", fontSize: 13.5, fontWeight: 600 }}>{club.name}</span>
-            {club.open_for_trials && (
+            {club.has_coach && club.open_for_trials && (
               <span style={{ background: "#1e3a28", color: "#4ade80", fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 10 }}>Trials open</span>
             )}
           </div>
           {!club.has_coach ? (
-            <div style={{ color: "#555", fontSize: 11, marginTop: 2 }}>Not yet claimed</div>
+            <span style={{ background: "rgba(245,158,11,0.15)", color: "#f59e0b", fontSize: 10.5, fontWeight: 600, padding: "1px 7px", borderRadius: 10, display: "inline-block", marginTop: 2 }}>No coach on GRS yet</span>
           ) : !club.coach_verified ? (
             <div style={{ color: "#888", fontSize: 11, marginTop: 2 }}>Coach on GRS</div>
           ) : (
@@ -243,9 +244,9 @@ function ClubCard({ club, token }: { club: Club; token: string }) {
           )}
           <div style={{ color: "#777", fontSize: 11.5, marginTop: 3, display: "flex", gap: "4px 8px", flexWrap: "wrap" }}>
             <span style={{ textTransform: "capitalize" }}>{club.sport}</span>
-            <span>·</span><span>{club.province}</span>
+            <span>·</span><span>{club.district ? `${club.district}, ${club.province}` : club.province}</span>
             {club.tier && <><span>·</span><span style={{ textTransform: "capitalize" }}>{club.tier}</span></>}
-            <span>·</span><span>{club.member_count} members</span>
+            {club.has_coach && <><span>·</span><span>{club.member_count} members</span></>}
           </div>
         </div>
         <div style={{ flexShrink: 0 }}>
@@ -367,7 +368,7 @@ export default function FindTeamPage() {
   const [ageGroup,     setAgeGroup]     = useState("");
 
   // Section A — tabs
-  const [tab,        setTab]        = useState<Tab>("trials");
+  const [tab,        setTab]        = useState<Tab>("clubs");
   const [sport,      setSport]      = useState("");
   const [province,         setProvince]         = useState("");
   const [profileProvince,  setProfileProvince]  = useState("");
@@ -546,9 +547,9 @@ export default function FindTeamPage() {
         <div style={{ color: "#c8962a", fontSize: 11, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", marginTop: 8 }}>
           Grassroots Sports
         </div>
-        <div style={{ color: "#fff", fontSize: 18, fontWeight: 700, marginTop: 2 }}>Find a Team</div>
+        <div style={{ color: "#fff", fontSize: 18, fontWeight: 700, marginTop: 2 }}>Teams Near You</div>
         <div style={{ color: "#777", fontSize: 12, marginTop: 2 }}>
-          Teams near you. Join requests go to the coach&apos;s GRS account, not by phone or email.
+          Find clubs in your province. You can send a join request to teams with a GRS verified coach.
         </div>
       </div>
 
@@ -561,54 +562,12 @@ export default function FindTeamPage() {
             What they see: whatever you wrote in your application note.
             ════════════════════════════════════════════════════════════ */}
 
-        <div style={{ marginTop: 20, marginBottom: 6 }}>
-          <span style={{ color: "#c8962a", fontSize: 10, fontWeight: 700, letterSpacing: "1.2px", textTransform: "uppercase" }}>
-            Section A — Trials &amp; Clubs
-          </span>
-        </div>
-
-        {/* Scout / talent search toggle */}
-        <div style={{
-          background: available ? "#0d1f35" : "#141414",
-          border: `1px solid ${available ? "#1e3a5a" : "#2a2a2a"}`,
-          borderRadius: 12, padding: "12px 14px",
-          display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12,
-        }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ color: available ? "#60a5fa" : "#aaa", fontSize: 13, fontWeight: 600 }}>
-              Include me in talent searches
-            </div>
-            <div style={{ color: available ? "#93c5fd" : "#666", fontSize: 11.5, marginTop: 3, lineHeight: 1.5 }}>
-              {scoutToggleText(ageGroup)}
-            </div>
-          </div>
-          <button
-            onClick={toggleAvailable}
-            disabled={savingAvail}
-            aria-label="Toggle talent search visibility"
-            style={{
-              flexShrink: 0, width: 44, height: 24, borderRadius: 12,
-              background: available ? "#1a4a8a" : "#333",
-              border: "none", cursor: savingAvail ? "default" : "pointer",
-              position: "relative", transition: "background 0.2s",
-              opacity: savingAvail ? 0.6 : 1,
-            }}
-          >
-            <span style={{
-              position: "absolute", top: 3,
-              left: available ? 23 : 3,
-              width: 18, height: 18, borderRadius: "50%",
-              background: "#fff", transition: "left 0.2s",
-            }} />
-          </button>
-        </div>
-
         {/* Tabs */}
         <div style={{ display: "flex", gap: 6, marginTop: 14, background: "#151515", borderRadius: 10, padding: 4 }}>
-          {(["trials", "clubs", "requests"] as Tab[]).map((t) => {
+          {(["clubs", "trials", "requests"] as Tab[]).map((t) => {
             const labels: Record<Tab, string> = {
+              clubs:    "Teams near you",
               trials:   "Open Trials",
-              clubs:    "Browse Clubs",
               requests: `My Requests${pending.length > 0 ? ` (${pending.length})` : ""}`,
             };
             return (
@@ -667,7 +626,7 @@ export default function FindTeamPage() {
               <div style={{ textAlign: "center", color: "#555", fontSize: 13, padding: "48px 24px", background: "#151515", borderRadius: 14, border: "1px solid #2a2a2a" }}>
                 <div style={{ fontSize: 32, marginBottom: 10 }}>⚽</div>
                 <div style={{ color: "#aaa", fontWeight: 600 }}>No open trials right now</div>
-                <div style={{ color: "#666", fontSize: 12, marginTop: 4 }}>Enable &ldquo;Include me in talent searches&rdquo; above so coaches can find you.</div>
+                <div style={{ color: "#666", fontSize: 12, marginTop: 4 }}>Enable &ldquo;Include me in talent searches&rdquo; below so coaches can find you.</div>
               </div>
             ) : (
               postings.map((p) => <TrialCard key={p.id} posting={p} token={token ?? ""} />)
@@ -682,7 +641,7 @@ export default function FindTeamPage() {
                 <div style={{ color: "#666", fontSize: 12, marginTop: 4 }}>Try a different sport or province filter.</div>
               </div>
             ) : (
-              clubs.map((c) => <ClubCard key={c.id} club={c} token={token ?? ""} />)
+              [...clubs].sort((a, b) => Number(b.has_coach) - Number(a.has_coach)).map((c) => <ClubCard key={c.id} club={c} token={token ?? ""} />)
             )
           )}
 
@@ -718,6 +677,47 @@ export default function FindTeamPage() {
               </>
             )
           )}
+        </div>
+
+        {/* Your visibility */}
+        <div style={{ marginTop: 24, marginBottom: 6 }}>
+          <span style={{ color: "#555", fontSize: 10.5, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase" }}>
+            Your visibility
+          </span>
+        </div>
+        <div style={{
+          background: available ? "#0d1f35" : "#141414",
+          border: `1px solid ${available ? "#1e3a5a" : "#2a2a2a"}`,
+          borderRadius: 12, padding: "12px 14px",
+          display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12,
+        }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ color: available ? "#60a5fa" : "#aaa", fontSize: 13, fontWeight: 600 }}>
+              Include me in talent searches
+            </div>
+            <div style={{ color: available ? "#93c5fd" : "#666", fontSize: 11.5, marginTop: 3, lineHeight: 1.5 }}>
+              {scoutToggleText(ageGroup)}
+            </div>
+          </div>
+          <button
+            onClick={toggleAvailable}
+            disabled={savingAvail}
+            aria-label="Toggle talent search visibility"
+            style={{
+              flexShrink: 0, width: 44, height: 24, borderRadius: 12,
+              background: available ? "#1a4a8a" : "#333",
+              border: "none", cursor: savingAvail ? "default" : "pointer",
+              position: "relative", transition: "background 0.2s",
+              opacity: savingAvail ? 0.6 : 1,
+            }}
+          >
+            <span style={{
+              position: "absolute", top: 3,
+              left: available ? 23 : 3,
+              width: 18, height: 18, borderRadius: "50%",
+              background: "#fff", transition: "left 0.2s",
+            }} />
+          </button>
         </div>
 
         {/* ════════════════════════════════════════════════════════════
