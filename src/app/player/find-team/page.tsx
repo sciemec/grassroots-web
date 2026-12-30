@@ -41,6 +41,7 @@ interface TalentPosting {
   poster_name: string;
   application_count: number;
   has_applied: boolean;
+  poster_verified: boolean;
   created_at: string;
 }
 
@@ -55,6 +56,8 @@ interface Club {
   join_request_status?: JoinRequestStatus | null;
   description?: string;
   open_for_trials: boolean;
+  has_coach: boolean;
+  coach_verified: boolean;
 }
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -143,7 +146,11 @@ function TrialCard({ posting, token }: { posting: TalentPosting; token: string }
         </div>
       )}
       <div style={{ color: "#555", fontSize: 11, marginTop: 8 }}>Posted by {posting.poster_name}</div>
-      {applied ? (
+      {posting.poster_verified === false ? (
+        <div style={{ marginTop: 10, background: "#151515", border: "1px solid #2a2a2a", borderRadius: 8, padding: "9px 12px", color: "#777", fontSize: 12, lineHeight: 1.5 }}>
+          Applications open once the coach is GRS verified.
+        </div>
+      ) : applied ? (
         <div style={{ marginTop: 10, background: "#1e3a28", color: "#4ade80", fontSize: 12, fontWeight: 700, borderRadius: 8, padding: "7px 14px", textAlign: "center" }}>
           Applied
         </div>
@@ -190,68 +197,93 @@ function ClubCard({ club, token }: { club: Club; token: string }) {
   const [joining,   setJoining]   = useState(false);
   const [showNote,  setShowNote]  = useState(false);
   const [note,      setNote]      = useState("");
+  const [joinError, setJoinError] = useState<{ message: string; code: string } | null>(null);
 
   const initials = club.name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
   const sendRequest = async () => {
     setJoining(true);
+    setJoinError(null);
     try {
       const res = await fetch(`${API}/arena/clubs/${club.id}/join-request`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ note: note.trim() || undefined }),
       });
-      if (res.ok || res.status === 409) { setJoinState("pending"); setShowNote(false); }
+      if (res.ok || res.status === 409) {
+        setJoinState("pending"); setShowNote(false);
+      } else if (res.status === 422) {
+        const json = await res.json();
+        setJoinError({ message: json.message ?? "Request not allowed.", code: json.code ?? "" });
+        setShowNote(false);
+      }
     } catch {}
     setJoining(false);
   };
 
   return (
-    <div style={{ background: "#151515", borderRadius: 14, padding: "14px 16px", marginBottom: 10, border: "1px solid #2a2a2a", display: "flex", alignItems: "center", gap: 12 }}>
-      <div style={{ width: 44, height: 44, borderRadius: 12, background: "#1a3a28", display: "flex", alignItems: "center", justifyContent: "center", color: "#6db88a", fontSize: 14, fontWeight: 700, flexShrink: 0 }}>
-        {initials}
+    <div style={{ background: "#151515", borderRadius: 14, padding: "14px 16px", marginBottom: 10, border: "1px solid #2a2a2a" }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+        <div style={{ width: 44, height: 44, borderRadius: 12, background: "#1a3a28", display: "flex", alignItems: "center", justifyContent: "center", color: "#6db88a", fontSize: 14, fontWeight: 700, flexShrink: 0, marginTop: 2 }}>
+          {initials}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span style={{ color: "#fff", fontSize: 13.5, fontWeight: 600 }}>{club.name}</span>
+            {club.open_for_trials && (
+              <span style={{ background: "#1e3a28", color: "#4ade80", fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 10 }}>Trials open</span>
+            )}
+          </div>
+          {!club.has_coach ? (
+            <div style={{ color: "#555", fontSize: 11, marginTop: 2 }}>Not yet claimed</div>
+          ) : !club.coach_verified ? (
+            <div style={{ color: "#888", fontSize: 11, marginTop: 2 }}>Coach on GRS</div>
+          ) : (
+            <div style={{ color: "#6db88a", fontSize: 11, marginTop: 2 }}>GRS verified coach</div>
+          )}
+          <div style={{ color: "#777", fontSize: 11.5, marginTop: 3, display: "flex", gap: "4px 8px", flexWrap: "wrap" }}>
+            <span style={{ textTransform: "capitalize" }}>{club.sport}</span>
+            <span>·</span><span>{club.province}</span>
+            {club.tier && <><span>·</span><span style={{ textTransform: "capitalize" }}>{club.tier}</span></>}
+            <span>·</span><span>{club.member_count} members</span>
+          </div>
+        </div>
+        <div style={{ flexShrink: 0 }}>
+          {joinState === "approved" ? (
+            <span style={{ background: "#1e3a28", color: "#4ade80", fontSize: 11.5, fontWeight: 700, borderRadius: 8, padding: "7px 12px", display: "inline-block" }}>Joined</span>
+          ) : joinState === "pending" ? (
+            <span style={{ background: "#1e2a3a", color: "#60a5fa", fontSize: 11.5, fontWeight: 700, borderRadius: 8, padding: "7px 12px", display: "inline-block" }}>Requested</span>
+          ) : club.coach_verified && showNote ? (
+            <div style={{ width: 180 }}>
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Short note (optional)…" rows={2}
+                style={{ width: "100%", background: "#1e1e1e", border: "1px solid #333", borderRadius: 8, color: "#fff", fontSize: 11.5, padding: "6px 8px", resize: "none", boxSizing: "border-box" }} />
+              <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                <button onClick={sendRequest} disabled={joining}
+                  style={{ flex: 1, background: "#1a5c2a", color: "#fff", fontSize: 11, fontWeight: 700, border: "none", borderRadius: 7, padding: "5px 0", cursor: joining ? "not-allowed" : "pointer", opacity: joining ? 0.6 : 1 }}>
+                  {joining ? "…" : "Send"}
+                </button>
+                <button onClick={() => setShowNote(false)}
+                  style={{ background: "#2a2a2a", color: "#aaa", fontSize: 11, border: "none", borderRadius: 7, padding: "5px 10px", cursor: "pointer" }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : club.coach_verified ? (
+            <button onClick={() => setShowNote(true)}
+              style={{ background: joinState === "declined" ? "#2a1a1a" : "#1a5c2a", color: joinState === "declined" ? "#f87171" : "#fff", fontSize: 11.5, fontWeight: 700, border: "none", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>
+              {joinState === "declined" ? "Re-apply" : "Join"}
+            </button>
+          ) : null}
+        </div>
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <span style={{ color: "#fff", fontSize: 13.5, fontWeight: 600 }}>{club.name}</span>
-          {club.open_for_trials && (
-            <span style={{ background: "#1e3a28", color: "#4ade80", fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 10 }}>Trials open</span>
+      {joinError && (
+        <div style={{ marginTop: 10, background: "#2a1a1a", border: "1px solid #4a2a2a", borderRadius: 8, padding: "9px 12px", fontSize: 12, color: "#f87171", lineHeight: 1.5 }}>
+          {joinError.message}
+          {joinError.code === "IDENTITY_REQUIRED" && (
+            <> <Link href="/player/verification" style={{ color: "#fbbf24", fontWeight: 600, textDecoration: "underline" }}>Verify identity →</Link></>
           )}
         </div>
-        <div style={{ color: "#777", fontSize: 11.5, marginTop: 3, display: "flex", gap: "4px 8px", flexWrap: "wrap" }}>
-          <span style={{ textTransform: "capitalize" }}>{club.sport}</span>
-          <span>·</span><span>{club.province}</span>
-          {club.tier && <><span>·</span><span style={{ textTransform: "capitalize" }}>{club.tier}</span></>}
-          <span>·</span><span>{club.member_count} members</span>
-        </div>
-      </div>
-      <div style={{ flexShrink: 0 }}>
-        {joinState === "approved" ? (
-          <span style={{ background: "#1e3a28", color: "#4ade80", fontSize: 11.5, fontWeight: 700, borderRadius: 8, padding: "7px 12px", display: "inline-block" }}>Joined</span>
-        ) : joinState === "pending" ? (
-          <span style={{ background: "#1e2a3a", color: "#60a5fa", fontSize: 11.5, fontWeight: 700, borderRadius: 8, padding: "7px 12px", display: "inline-block" }}>Requested</span>
-        ) : showNote ? (
-          <div style={{ width: 180 }}>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Short note (optional)…" rows={2}
-              style={{ width: "100%", background: "#1e1e1e", border: "1px solid #333", borderRadius: 8, color: "#fff", fontSize: 11.5, padding: "6px 8px", resize: "none", boxSizing: "border-box" }} />
-            <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-              <button onClick={sendRequest} disabled={joining}
-                style={{ flex: 1, background: "#1a5c2a", color: "#fff", fontSize: 11, fontWeight: 700, border: "none", borderRadius: 7, padding: "5px 0", cursor: joining ? "not-allowed" : "pointer", opacity: joining ? 0.6 : 1 }}>
-                {joining ? "…" : "Send"}
-              </button>
-              <button onClick={() => setShowNote(false)}
-                style={{ background: "#2a2a2a", color: "#aaa", fontSize: 11, border: "none", borderRadius: 7, padding: "5px 10px", cursor: "pointer" }}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => setShowNote(true)}
-            style={{ background: joinState === "declined" ? "#2a1a1a" : "#1a5c2a", color: joinState === "declined" ? "#f87171" : "#fff", fontSize: 11.5, fontWeight: 700, border: "none", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>
-            {joinState === "declined" ? "Re-apply" : "Join"}
-          </button>
-        )}
-      </div>
+      )}
     </div>
   );
 }
@@ -337,7 +369,9 @@ export default function FindTeamPage() {
   // Section A — tabs
   const [tab,        setTab]        = useState<Tab>("trials");
   const [sport,      setSport]      = useState("");
-  const [province,   setProvince]   = useState("");
+  const [province,         setProvince]         = useState("");
+  const [profileProvince,  setProfileProvince]  = useState("");
+  const [provinceAutoFilled, setProvinceAutoFilled] = useState(false);
   const [postings,   setPostings]   = useState<TalentPosting[]>([]);
   const [clubs,      setClubs]      = useState<Club[]>([]);
   const [requests,   setRequests]   = useState<JoinRequest[]>([]);
@@ -364,6 +398,12 @@ export default function FindTeamPage() {
       // Server decides age tier — browser only displays it
       setLfcAgeTier((res.data.lfc_age_tier as LfcAgeTier) ?? "under16");
       setLfcOn(!!(res.data.open_to_club ?? res.data.looking_for_club));
+      const p = res.data.province ?? "";
+      if (p && PROVINCES.includes(p)) {
+        setProvince(p);
+        setProfileProvince(p);
+        setProvinceAutoFilled(true);
+      }
     }).catch(() => {});
   }, [hasHydrated, token]);
 
@@ -508,7 +548,7 @@ export default function FindTeamPage() {
         </div>
         <div style={{ color: "#fff", fontSize: 18, fontWeight: 700, marginTop: 2 }}>Find a Team</div>
         <div style={{ color: "#777", fontSize: 12, marginTop: 2 }}>
-          Browse open trials and clubs, or signal your availability to coaches.
+          Teams near you. Join requests go to the coach&apos;s GRS account, not by phone or email.
         </div>
       </div>
 
@@ -591,10 +631,22 @@ export default function FindTeamPage() {
               <option value="">All sports</option>
               {SPORTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
-            <select value={province} onChange={(e) => setProvince(e.target.value)} style={selectStyle}>
-              <option value="">All provinces</option>
-              {PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
+            {provinceAutoFilled && province ? (
+              <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, background: "#1e1e1e", border: "1px solid #333", borderRadius: 8, padding: "7px 10px", fontSize: 12 }}>
+                <span style={{ color: "#aaa", flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  Showing teams in {province}
+                </span>
+                <button onClick={() => { setProvince(""); setProfileProvince(""); setProvinceAutoFilled(false); }}
+                  style={{ background: "none", border: "none", color: "#c8962a", fontSize: 11.5, fontWeight: 700, cursor: "pointer", padding: 0, flexShrink: 0 }}>
+                  Change
+                </button>
+              </div>
+            ) : (
+              <select value={province} onChange={(e) => setProvince(e.target.value)} style={selectStyle}>
+                <option value="">All provinces</option>
+                {PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            )}
           </div>
         )}
 
