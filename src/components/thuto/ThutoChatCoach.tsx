@@ -865,8 +865,8 @@ export default function ThutoChatCoach() {
       {/* ── Chat Panel ── */}
       {open && (
         <div
-          className="fixed bottom-20 right-4 z-50 flex flex-col overflow-hidden rounded-2xl border border-[#f0b429]/10 bg-[#0d1f12] shadow-2xl shadow-teal-900/40"
-          style={{ width: "min(400px, calc(100vw - 2rem))", height: "min(500px, calc(100vh - 7rem))" }}
+          className="fixed bottom-36 right-4 z-50 flex flex-col overflow-hidden rounded-2xl border border-[#f0b429]/10 bg-[#0d1f12] shadow-2xl shadow-teal-900/40"
+          style={{ width: "min(400px, calc(100vw - 2rem))", height: "min(500px, calc(100vh - 11rem))" }}
           role="dialog"
           aria-label="THUTO Coaching Assistant"
         >
@@ -997,7 +997,7 @@ export default function ThutoChatCoach() {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? "Close THUTO coaching assistant" : "Open THUTO coaching assistant"}
-        className={`fixed bottom-5 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-xl transition-all duration-200 ${
+        className={`fixed bottom-20 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-xl transition-all duration-200 ${
           open
             ? "border-teal-400/60 bg-gradient-to-br from-teal-700 to-emerald-800 shadow-teal-500/30 scale-95"
             : unread > 0

@@ -166,18 +166,18 @@ export default function CoachMatchesPage() {
       <main className="flex-1 overflow-auto p-6">
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 ml-10 lg:ml-0">
             <Link href="/coach" className="rounded-lg p-1.5 hover:bg-muted transition-colors">
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div>
-              <h1 className="text-2xl font-bold">Match Record</h1>
+              <h1 className="text-2xl font-bold text-white">Match Record</h1>
               <p className="text-sm text-muted-foreground">Log results and review performance</p>
             </div>
           </div>
           <button
             onClick={() => setShowForm((v) => !v)}
-            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors whitespace-nowrap"
           >
             <Plus className="h-4 w-4" /> Log match
           </button>
@@ -319,7 +319,7 @@ export default function CoachMatchesPage() {
         ) : matches.length === 0 ? (
           <div className="rounded-xl border border-dashed p-12 text-center">
             <Trophy className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-            <p className="font-medium">No matches recorded yet</p>
+            <p className="font-medium text-white">No matches recorded yet</p>
             <p className="mt-1 text-sm text-muted-foreground">Log your first match using the button above</p>
           </div>
         ) : (
