@@ -280,7 +280,7 @@ export default function MakeCardPage() {
   const singleCardProps = event
     ? {
         size,
-        teamName:    teamName.trim() || "My Team",
+        teamName:    teamName.trim(),
         type:        event.type,
         title:       event.type === "match"
           ? (event.opponent ?? event.title.replace(/^vs\s+/i, ""))
@@ -299,7 +299,7 @@ export default function MakeCardPage() {
   const weekCardProps = isWeek
     ? {
         size,
-        teamName:     teamName.trim() || "My Team",
+        teamName:     teamName.trim(),
         weekStartISO: `${harareToday()}T00:00:00+02:00`,
         rows:         weekRows,
         showVenues,
@@ -340,7 +340,7 @@ export default function MakeCardPage() {
           <div>
             <h1 className="text-lg font-black text-white leading-none">Make Card</h1>
             <p className="text-xs" style={{ color: "#c8edd0" }}>
-              {isWeek ? "This week&apos;s schedule" : "Event card"}
+              {isWeek ? "This week's schedule" : "Event card"}
             </p>
           </div>
         </div>

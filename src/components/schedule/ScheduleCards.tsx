@@ -3,6 +3,13 @@
 // GRS SPORT TIMES schedule cards at real export dimensions.
 // Square 1080×1080 · Tall 1080×1920
 //
+// Auto-fit: useLayoutEffect measures scrollHeight vs clientHeight after every
+// render.  While the card overflows, a `fit` factor steps down (1→0.92→…→0.5)
+// and scales headline / "vs" / location / note sizes (SingleEventCard) or
+// row padding / title / subline / day-number sizes (WeekCard).
+// The masthead, green band and footer are NEVER scaled.
+// Fit resets to 1.0 whenever content-affecting props change.
+//
 // Preview: wrap cardRef in a scaler div:
 //   <div style={{ transform:`scale(${scale})`, transformOrigin:'top left', width:1080, height:cardH }}>
 //     <div ref={cardRef}><SingleEventCard … /></div>
@@ -12,7 +19,9 @@
 //
 // Export: await document.fonts.ready; fontEmbedCSS = await getFontEmbedCSS(ref);
 //         call toPng twice with { pixelRatio: 1, fontEmbedCSS }.
+//         The fit is baked into the component state, so the PNG matches the preview.
 
+import { useState, useLayoutEffect, useRef } from "react";
 import { Playfair_Display, Libre_Franklin } from "next/font/google";
 import { GRS_MARK_B64 } from "@/lib/brand";
 
@@ -89,6 +98,11 @@ export const CARD_H: Record<CardSize, number> = {
   square: 1080,
   tall:   1920,
 };
+
+// ── Auto-fit constants ────────────────────────────────────────────────────────
+
+const FIT_STEP  = 0.08;
+const FIT_FLOOR = 0.5;
 
 // ── Colours ───────────────────────────────────────────────────────────────────
 
@@ -335,8 +349,36 @@ export function SingleEventCard({
   const h      = CARD_H[size];
   const isTall = size === "tall";
 
-  // 120px tall, 90px square; wraps for long names (word-break keeps names uncut)
-  const hFontSize = isTall ? 120 : 90;
+  // ── Auto-fit state
+  const [fit, setFit]   = useState(1.0);
+  const rootRef         = useRef<HTMLDivElement>(null);
+  const fitKeyRef       = useRef("");
+
+  // Key covering every prop that influences rendered height of scalable elements
+  const fitKey = [
+    size, teamName, type, title, note ?? "",
+    showVenue, venue ?? "", homeAway ?? "", competition ?? "", endsAtISO ?? "",
+  ].join("|");
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    // Props changed → reset fit to 1.0 and bail; next render will measure fresh
+    if (fitKeyRef.current !== fitKey) {
+      fitKeyRef.current = fitKey;
+      if (fit !== 1.0) { setFit(1.0); return; }
+      // fit already 1.0 — fall through and measure immediately
+    }
+    if (root.scrollHeight <= root.clientHeight) return; // content fits
+    if (fit <= FIT_FLOOR) return;                       // already at minimum
+    setFit(f => Math.max(FIT_FLOOR, Math.round((f - FIT_STEP) * 100) / 100));
+  }, [fit, fitKey]);
+
+  // ── Scaled font sizes (masthead, green band and footer are intentionally fixed)
+  const hFontSize      = Math.round((isTall ? 120 : 90)  * fit);
+  const teamLabelFontSz = Math.round(44 * fit);
+  const locFontSz      = Math.round(44 * fit);
+  const noteFontSz     = Math.round(40 * fit);
 
   // Location line below the green band
   const locParts: string[] = [];
@@ -349,6 +391,7 @@ export function SingleEventCard({
 
   return (
     <div
+      ref={rootRef}
       className={`${playfair.variable} ${franklin.variable}`}
       style={{
         width:         CARD_W,
@@ -411,16 +454,18 @@ export function SingleEventCard({
         </div>
       ) : (
         <div style={{ textAlign: "center" }}>
-          <div
-            style={{
-              fontFamily: LF,
-              fontSize:   44,
-              color:      INK_LIGHT,
-              marginBottom: 14,
-            }}
-          >
-            {teamName}
-          </div>
+          {teamName && (
+            <div
+              style={{
+                fontFamily:   LF,
+                fontSize:     teamLabelFontSz,
+                color:        INK_LIGHT,
+                marginBottom: 14,
+              }}
+            >
+              {teamName}
+            </div>
+          )}
           <div
             style={{
               fontFamily: PF,
@@ -436,7 +481,7 @@ export function SingleEventCard({
         </div>
       )}
 
-      {/* Green band */}
+      {/* Green band — font fixed, not scaled */}
       <div
         style={{
           background:    GREEN,
@@ -459,7 +504,7 @@ export function SingleEventCard({
           style={{
             textAlign:  "center",
             fontFamily: LF,
-            fontSize:   44,
+            fontSize:   locFontSz,
             color:      INK_LIGHT,
             marginTop:  -4,
           }}
@@ -475,7 +520,7 @@ export function SingleEventCard({
             textAlign:  "center",
             fontFamily: PF,
             fontStyle:  "italic",
-            fontSize:   40,
+            fontSize:   noteFontSz,
             color:      INK_LIGHT,
             lineHeight: 1.3,
           }}
@@ -506,14 +551,43 @@ export function WeekCard({
   const overflow    = rows.length - maxRows;
   const hasOverflow = overflow > 0;
 
-  // Row sizing — tighter for square (less vertical space) and when +N more text is needed
-  const rowPadV      = isTall ? 28 : (hasOverflow ? 8 : 12);
-  const titleFontSz  = isTall ? 44 : 36;
-  const sublFontSz   = isTall ? 26 : 20;
-  const dayNumFontSz = isTall ? 74 : 56;
+  // ── Auto-fit state
+  const [fit, setFit] = useState(1.0);
+  const rootRef       = useRef<HTMLDivElement>(null);
+  const fitKeyRef     = useRef("");
+
+  const fitKey = [
+    size, teamName, weekStartISO, showVenues,
+    rows.map(r => `${r.startsAtISO}${r.type}${r.title}${r.venue ?? ""}`).join("|"),
+  ].join("||");
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (fitKeyRef.current !== fitKey) {
+      fitKeyRef.current = fitKey;
+      if (fit !== 1.0) { setFit(1.0); return; }
+    }
+    if (root.scrollHeight <= root.clientHeight) return;
+    if (fit <= FIT_FLOOR) return;
+    setFit(f => Math.max(FIT_FLOOR, Math.round((f - FIT_STEP) * 100) / 100));
+  }, [fit, fitKey]);
+
+  // ── Row sizing — scaled by fit
+  // Base sizes: tighter for square and when +N more text is present
+  const baseRowPadV     = isTall ? 28 : (hasOverflow ? 8 : 12);
+  const baseTitleFontSz = isTall ? 44 : 36;
+  const baseSublFontSz  = isTall ? 26 : 20;
+  const baseDayNumFontSz = isTall ? 74 : 56;
+
+  const rowPadV      = Math.max(2,  Math.round(baseRowPadV     * fit));
+  const titleFontSz  = Math.round(baseTitleFontSz  * fit);
+  const sublFontSz   = Math.round(baseSublFontSz   * fit);
+  const dayNumFontSz = Math.round(baseDayNumFontSz * fit);
 
   return (
     <div
+      ref={rootRef}
       className={`${playfair.variable} ${franklin.variable}`}
       style={{
         width:         CARD_W,
@@ -534,7 +608,7 @@ export function WeekCard({
         dateText={mastheadDateWeek(weekStartISO)}
       />
 
-      {/* Headline */}
+      {/* Headline — font fixed, not scaled */}
       <div
         style={{
           fontFamily: PF,
@@ -548,7 +622,7 @@ export function WeekCard({
         {teamName}: this week
       </div>
 
-      {/* Green band */}
+      {/* Green band — font fixed, not scaled */}
       <div
         style={{
           background:    GREEN,
@@ -600,7 +674,6 @@ export function WeekCard({
             // Title display
             let displayTitle: string;
             if (row.type === "match") {
-              // row.opponent set → structured; otherwise use title as-is (admin legacy format)
               displayTitle =
                 row.opponent != null
                   ? `Match: vs ${row.opponent}`
