@@ -2,6 +2,15 @@
 
 ---
 
+## SESSION LOG — 31 December 2026
+
+### Stream start route cleanup
+
+- `src/app/api/stream/start/route.ts` — no longer builds or returns the stream command; credentials must stay out of this file.
+- The route still does not start a real stream.
+
+---
+
 ## SESSION LOG — 21 July 2026
 
 ### Theme — Login Proxy Timeout Fix + Registration Cold-Start Banners
