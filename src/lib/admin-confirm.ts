@@ -5,5 +5,6 @@ export function confirmSuspend(name: string): boolean {
 }
 
 export function confirmRoleChange(name: string, from: string, to: string): boolean {
-  return window.confirm(`Are you sure you want to change ${name} from ${from} to ${to}?`);
+  const warning = to === "admin" ? "\n\nThis gives them admin access." : "";
+  return window.confirm(`Are you sure you want to change ${name} from ${from} to ${to}?${warning}`);
 }
