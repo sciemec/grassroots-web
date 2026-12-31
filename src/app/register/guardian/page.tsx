@@ -4,17 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Shield, Eye, EyeOff, ArrowLeft, Check } from "lucide-react";
+import { trackEvent } from "@/lib/meta-pixel";
 
 interface FormData {
   name: string;
   email: string;
   password: string;
   confirm: string;
-  whatsapp: string;
   agreed: boolean;
 }
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://bhora-ai.onrender.com/api/v1";
 
 export default function GuardianRegisterPage() {
   const router = useRouter();
@@ -29,7 +27,6 @@ export default function GuardianRegisterPage() {
     email: "",
     password: "",
     confirm: "",
-    whatsapp: "",
     agreed: false,
   });
 
@@ -48,7 +45,7 @@ export default function GuardianRegisterPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/auth/register`, {
+      const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -57,7 +54,6 @@ export default function GuardianRegisterPage() {
           password: form.password,
           password_confirmation: form.confirm,
           role: "guardian",
-          whatsapp_number: form.whatsapp.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -66,6 +62,7 @@ export default function GuardianRegisterPage() {
         setError(msg);
         return;
       }
+      trackEvent('CompleteRegistration');
       router.push("/login?registered=1");
     } catch {
       setError("Network error. Please check your connection and try again.");
@@ -149,6 +146,7 @@ export default function GuardianRegisterPage() {
               <div>
                 <label style={labelStyle}>Email Address</label>
                 <input style={inputStyle} type="email" placeholder="your@email.com"
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="email"
                   value={form.email} onChange={(e) => set("email", e.target.value)} />
               </div>
 
@@ -158,6 +156,7 @@ export default function GuardianRegisterPage() {
                   <input style={{ ...inputStyle, paddingRight: 44 }}
                     type={showPw ? "text" : "password"}
                     placeholder="Create a password"
+                    autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="new-password"
                     value={form.password}
                     onChange={(e) => set("password", e.target.value)} />
                   <button type="button" onClick={() => setShowPw(!showPw)}
@@ -174,20 +173,22 @@ export default function GuardianRegisterPage() {
                 <input style={{ ...inputStyle,
                   borderColor: form.confirm && form.confirm !== form.password ? "#ef4444" : "#d1d5db" }}
                   type="password" placeholder="Repeat password"
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="new-password"
                   value={form.confirm} onChange={(e) => set("confirm", e.target.value)} />
                 {form.confirm && form.confirm !== form.password && (
                   <p style={{ fontSize: 11, color: "#ef4444", marginTop: 4 }}>Passwords do not match</p>
                 )}
               </div>
 
-              <div>
-                <label style={labelStyle}>
-                  WhatsApp Number <span style={{ color: "#9ca3af", fontWeight: 400 }}>(optional)</span>
-                </label>
-                <input style={inputStyle} type="tel" placeholder="+263 77 123 4567"
-                  value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
-                <p style={{ fontSize: 11, color: "#6b7280", marginTop: 4 }}>
-                  Used for Guardian Addon alerts ($2/month — activate later)
+              <div style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0",
+                borderRadius: 10, padding: "12px 14px" }}>
+                <p style={{ fontSize: 13, fontWeight: 700, color: "#1a5c2a", marginBottom: 4 }}>
+                  📲 WhatsApp alerts available after linking
+                </p>
+                <p style={{ fontSize: 12, color: "#374151", lineHeight: 1.5, margin: 0 }}>
+                  Once you link to your child using their 6-digit invite code, you can add your
+                  WhatsApp number in your Guardian Dashboard to receive training updates and
+                  safety alerts directly on WhatsApp.
                 </p>
               </div>
 
@@ -220,7 +221,6 @@ export default function GuardianRegisterPage() {
                   { label: "Name",  value: form.name },
                   { label: "Email", value: form.email },
                   { label: "Role",  value: "Parent / Guardian" },
-                  ...(form.whatsapp ? [{ label: "WhatsApp", value: form.whatsapp }] : []),
                 ].map(({ label, value }) => (
                   <div key={label} style={{ display: "flex", justifyContent: "space-between",
                     marginBottom: 6 }}>

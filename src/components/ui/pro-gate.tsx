@@ -23,8 +23,11 @@ interface ProGateProps {
   preview?: boolean;
 }
 
+const PAYWALL_ENABLED = process.env.NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== 'false';
+
 function isPro(subscription?: string): boolean {
-  return ["basic", "pro", "elite"].includes(subscription ?? "free");
+  if (!PAYWALL_ENABLED) return true;
+  return ["school", "pro_local", "match_day"].includes(subscription ?? "free");
 }
 
 export function ProGate({ feature, children, preview = true }: ProGateProps) {

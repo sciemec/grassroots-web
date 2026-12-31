@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, CheckCircle, Search } from "lucide-react";
 import { normalizePhone } from "@/lib/phone-normalize";
 import { COUNTRIES } from "@/lib/countries";
+import { useAuthStore } from "@/lib/auth-store";
+import { trackEvent } from "@/lib/meta-pixel";
 
 interface FormData {
   first_name: string;
@@ -26,6 +28,9 @@ export default function RegisterScoutPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [form, setForm] = useState<FormData>({
     first_name: "",
@@ -65,6 +70,9 @@ export default function RegisterScoutPage() {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setError(null);
+    setFieldErrors({});
+    setRetryCountdown(null);
+    if (retryTimerRef.current) clearInterval(retryTimerRef.current);
     try {
       const body: Record<string, unknown> = {
         first_name: form.first_name.trim(),
@@ -83,51 +91,90 @@ export default function RegisterScoutPage() {
         body.phone = normalizePhone(form.phone.trim());
       }
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 90_000);
       let res: Response;
-      try {
-        res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        });
-      } catch (fetchErr) {
-        if ((fetchErr as { name?: string }).name === "AbortError") {
-          throw new Error("Server is waking up — please try again in 30 seconds.");
-        }
-        throw new Error("Cannot reach server. Check your connection and try again.");
-      } finally {
-        clearTimeout(timeout);
-      }
+      res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
 
       if (!res.ok) {
-        if (res.status >= 500) throw new Error("__waking__");
-        const data = await res.json().catch(() => ({}));
-        const msg =
-          data.message ||
-          (data.errors ? Object.values(data.errors).flat().join(" ") : null) ||
-          "Registration failed. Please try again.";
-        throw new Error(msg);
+        if (res.status === 503 || res.status === 504) throw new Error("__waking__");
+        const data = await res.json().catch(() => ({})) as {
+          message?: string;
+          errors?: Record<string, string[]>;
+        };
+
+        if (data.errors && Object.keys(data.errors).length > 0) {
+          const perField: Record<string, string> = {};
+          for (const [field, messages] of Object.entries(data.errors)) {
+            const rawMsg = (messages as string[])[0] ?? "";
+            if ((rawMsg.includes("already been taken") || rawMsg.includes("already exists")) && field === "email") {
+              perField.email = "This email is already registered — try signing in instead.";
+            } else if (rawMsg.includes("already been taken") && field === "phone") {
+              perField.phone = "This phone number is already registered — try signing in instead.";
+            } else {
+              perField[field] = rawMsg;
+            }
+          }
+          setFieldErrors(perField);
+          setIsSubmitting(false);
+          return;
+        }
+
+        const raw = data.message ?? "Registration failed. Please try again.";
+        const friendly: Record<string, string> = {
+          "Validation failed":
+            "Some details are invalid. Check your email or password and try again.",
+          "The email has already been taken.":
+            "This email is already registered — try signing in instead.",
+          "The phone has already been taken.":
+            "This phone number is already registered — try signing in instead.",
+        };
+        throw new Error(friendly[raw] ?? raw);
       }
 
       const data = await res.json();
 
       if (data.token) {
-        localStorage.setItem("auth_token", data.token);
+        useAuthStore.getState().login({
+          id:    data.user?.id    ?? "",
+          name:  data.user?.name  ?? `${form.first_name.trim()} ${form.surname.trim()}`,
+          email: data.user?.email ?? (form.contactType === "email" ? form.email.trim().toLowerCase() : ""),
+          role:  "scout",
+          token: data.token,
+        });
       }
       if (data.user?.id) {
         localStorage.setItem("player_id", data.user.id);
       }
 
+      trackEvent('CompleteRegistration');
       router.push("/login?registered=1");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      const msg = err instanceof Error ? err.message : "Something went wrong.";
+      setError(msg);
+      if (msg === "__waking__") setRetryCountdown(30);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (retryCountdown === null) return;
+    if (retryCountdown <= 0) {
+      setRetryCountdown(null);
+      void handleSubmit();
+      return;
+    }
+    retryTimerRef.current = setInterval(() => {
+      setRetryCountdown((c) => (c !== null ? c - 1 : null));
+    }, 1000);
+    return () => {
+      if (retryTimerRef.current) clearInterval(retryTimerRef.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryCountdown]);
 
   return (
     <div className="min-h-screen bg-[#f4f2ee] flex items-center justify-center p-4">
@@ -158,8 +205,15 @@ export default function RegisterScoutPage() {
                 <p className="font-semibold">⏳ Server is starting up</p>
                 <p className="mt-1 text-xs leading-relaxed">
                   Our server wakes up after a short rest — usually 30 seconds.
-                  Wait a moment then tap Register again.
+                  {retryCountdown !== null && ` Auto-retrying in ${retryCountdown}s…`}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => { setRetryCountdown(null); void handleSubmit(); }}
+                  className="mt-2 text-xs underline text-amber-700 hover:text-amber-900"
+                >
+                  Retry now
+                </button>
               </div>
             ) : (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
@@ -279,6 +333,10 @@ export default function RegisterScoutPage() {
                     value={form.email}
                     onChange={(e) => set("email", e.target.value)}
                     placeholder="you@example.com"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="email"
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-600"
                   />
                 ) : (
@@ -293,12 +351,15 @@ export default function RegisterScoutPage() {
                         const digits = e.target.value.replace(/\D/g, "").replace(/^0+/, "");
                         set("phone", "+263" + digits);
                       }}
-                      placeholder="77 123 4567"
+                      placeholder="0771 234 567"
                       className="flex-1 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-600"
                     />
                   </div>
                 )}
               </div>
+              {form.contactType === "email"
+                ? fieldErrors.email && <p className="mt-0.5 text-xs text-red-600">{fieldErrors.email}</p>
+                : fieldErrors.phone && <p className="mt-0.5 text-xs text-red-600">{fieldErrors.phone}</p>}
 
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1.5">Password</label>
@@ -308,6 +369,10 @@ export default function RegisterScoutPage() {
                     value={form.password}
                     onChange={(e) => set("password", e.target.value)}
                     placeholder="Min. 8 characters"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="new-password"
                     className="w-full px-3 py-2.5 pr-10 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-600"
                   />
                   <button
@@ -319,6 +384,7 @@ export default function RegisterScoutPage() {
                   </button>
                 </div>
               </div>
+              {fieldErrors.password && <p className="mt-0.5 text-xs text-red-600">{fieldErrors.password}</p>}
 
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1.5">Confirm Password</label>
@@ -327,6 +393,10 @@ export default function RegisterScoutPage() {
                   value={form.confirmPassword}
                   onChange={(e) => set("confirmPassword", e.target.value)}
                   placeholder="Repeat password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="new-password"
                   className={`w-full px-3 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-600 ${
                     form.confirmPassword && form.password !== form.confirmPassword
                       ? "border-red-300 bg-red-50"

@@ -47,19 +47,29 @@ function loadLocalClips(): ShowcaseClip[] {
 }
 
 export default function ScoutViewPage() {
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
   const [profile, setProfile]   = useState<Profile | null>(null);
   const [clips, setClips]       = useState<ShowcaseClip[]>([]);
   const [loading, setLoading]   = useState(true);
   const [copied, setCopied]     = useState(false);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) { setLoading(false); return; }
     Promise.all([
       api.get("/profile").catch(() => null),
       api.get("/player/showcase").catch(() => null),
     ]).then(([profRes, clipRes]) => {
-      if (profRes) setProfile(profRes.data);
+      if (profRes) setProfile({
+        ...profRes.data,
+        sport:          profRes.data.sport ?? profRes.data.profile?.sport ?? "football",
+        position:       profRes.data.profile?.position_primary ?? "",
+        preferred_foot: profRes.data.profile?.dominant_foot    ?? "",
+        height_cm:      profRes.data.profile?.height_cm        ?? "",
+        weight_kg:      profRes.data.profile?.weight_kg        ?? "",
+        bio:            profRes.data.profile?.bio              ?? "",
+        club:           profRes.data.profile?.club             ?? "",
+        school:         profRes.data.profile?.school           ?? "",
+      });
       const apiClips: ShowcaseClip[] = clipRes?.data?.data ?? clipRes?.data ?? [];
       setClips(apiClips.length ? apiClips : loadLocalClips());
     }).finally(() => setLoading(false));
@@ -79,7 +89,9 @@ export default function ScoutViewPage() {
 
   const visibleClips = clips.filter((c) => c.open_for_scouting);
 
-  if (!user || loading) {
+  if (!user) return null;
+
+  if (loading) {
     return (
       <div className="flex h-screen bg-background">
         <Sidebar />

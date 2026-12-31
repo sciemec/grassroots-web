@@ -6,8 +6,11 @@ import Link from "next/link";
 import { ArrowLeft, Plus, Trash2, Film, Upload, X, CheckCircle } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { useSubscription } from "@/lib/use-subscription";
+import { getUploadStrategy, type UploadStrategyResult } from "@/lib/use-upload-strategy";
+import { flushQueue } from "@/lib/upload-queue";
+import { UploadGate } from "@/components/upload/UploadGate";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+const API = process.env.NEXT_PUBLIC_API_URL!;
 
 const CATEGORY_LABELS: Record<string, string> = {
   drill:     "Drill",
@@ -62,6 +65,11 @@ export default function ScholarshipReelPage() {
   const [toast,        setToast]        = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // Upload gate state
+  const [pendingFile,  setPendingFile]  = useState<File | null>(null);
+  const [gateProbing,  setGateProbing]  = useState(false);
+  const [gateStrategy, setGateStrategy] = useState<UploadStrategyResult | null>(null);
+
   // Auth guard
   useEffect(() => {
     if (!hasHydrated) return;
@@ -72,7 +80,7 @@ export default function ScholarshipReelPage() {
   useEffect(() => {
     if (!hasHydrated || !user || !token) return;
     fetch(`${API}/player/scholarship-reel/${user.id}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
     })
       .then((r) => r.json())
       .then((d) => {
@@ -90,8 +98,8 @@ export default function ScholarshipReelPage() {
     setTimeout(() => setToast(""), 3000);
   };
 
-  // Upload file to R2 via presigned URL
-  const handleFileUpload = async (file: File) => {
+  // Upload file to R2 via presigned URL (real upload — called after gate clears)
+  const doFileUpload = async (file: File) => {
     setUploading(true);
     setUploadPct(0);
     setFormError("");
@@ -99,7 +107,7 @@ export default function ScholarshipReelPage() {
       const ext = file.name.split(".").pop() ?? "mp4";
       const presignRes = await fetch("/api/upload/presigned", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         body: JSON.stringify({ filename: `reel-${Date.now()}.${ext}`, contentType: file.type }),
       });
       if (!presignRes.ok) throw new Error("Could not get upload URL");
@@ -126,6 +134,26 @@ export default function ScholarshipReelPage() {
     }
   };
 
+  // Gate-checking entry point — called when user picks a file
+  const handleFileUpload = async (file: File) => {
+    setGateProbing(true);
+    setPendingFile(file);
+    try {
+      const strategy = await getUploadStrategy();
+      setGateProbing(false);
+      if (strategy.mode === "live") {
+        setPendingFile(null);
+        void doFileUpload(file);
+      } else {
+        setGateStrategy(strategy);
+      }
+    } catch {
+      setGateProbing(false);
+      setPendingFile(null);
+      void doFileUpload(file);
+    }
+  };
+
   // Save clip to backend
   const handleSave = async () => {
     if (!title.trim()) { setFormError("Title is required"); return; }
@@ -135,7 +163,7 @@ export default function ScholarshipReelPage() {
     try {
       const res = await fetch(`${API}/player/scholarship-reel`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         body: JSON.stringify({
           r2_url:        videoUrl.trim(),
           thumbnail_url: thumbUrl.trim() || undefined,
@@ -165,7 +193,7 @@ export default function ScholarshipReelPage() {
     try {
       const res = await fetch(`${API}/player/scholarship-reel/${clipId}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
       });
       if (res.ok) {
         setClips((prev) => prev.filter((c) => c.id !== clipId));
@@ -318,7 +346,23 @@ export default function ScholarshipReelPage() {
                 <div>
                   <input ref={fileRef} type="file" accept="video/*" style={{ display: "none" }}
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFileUpload(f); }} />
-                  {!videoUrl ? (
+                  {gateProbing || gateStrategy ? (
+                    <UploadGate
+                      strategy={gateStrategy}
+                      probing={gateProbing}
+                      onForceUpload={() => {
+                        const f = pendingFile;
+                        setGateStrategy(null);
+                        setPendingFile(null);
+                        if (f) { flushQueue(); void doFileUpload(f); }
+                      }}
+                      onQueue={() => {
+                        setGateStrategy(null);
+                        setPendingFile(null);
+                        showToast("Connection too weak — connect to WiFi and tap Upload again");
+                      }}
+                    />
+                  ) : !videoUrl ? (
                     <button
                       onClick={() => fileRef.current?.click()}
                       disabled={uploading}

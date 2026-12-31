@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserSearch, Search, Loader2, ChevronRight, Zap, Trophy, TrendingUp, Filter } from "lucide-react";
+import { UserSearch, Search, Loader2, ChevronRight, Zap, Trophy, TrendingUp, Filter, Globe, Briefcase, ArrowRight, Plus } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
-import { Sidebar } from "@/components/layout/sidebar";
 import api from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -227,13 +227,14 @@ const GRADE_FILTERS = ["All", "Elite", "Advanced", "Progress", "Develop", "Build
 
 export default function ScoutingDashboardPage() {
   const router = useRouter();
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState("All");
   const [sortBy, setSortBy] = useState<"score" | "name" | "sessions">("score");
   const [selected, setSelected] = useState<Player | null>(null);
+  const [activeTab, setActiveTab] = useState<"squad_intel" | "recruitment">("squad_intel");
 
   useEffect(() => {
     if (!user) return; // guests allowed — shows empty scouting board
@@ -296,7 +297,6 @@ export default function ScoutingDashboardPage() {
 
   return (
     <div className="flex h-screen bg-background">
-      <Sidebar />
       <main className="flex-1 overflow-auto">
         {/* Header */}
         <div className="border-b bg-card px-6 py-5">
@@ -304,17 +304,98 @@ export default function ScoutingDashboardPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
               <UserSearch className="h-5 w-5 text-primary" />
             </div>
-            <div>
+            <div className="flex-1">
               <h1 className="text-xl font-bold">Scouting Dashboard</h1>
               <p className="text-sm text-muted-foreground">
-                {loading ? "Loading players…" : `${filtered.length} of ${players.length} players`}
+                {loading ? "Loading players…" : `${filtered.length} of ${players.length} squad players`}
               </p>
             </div>
+            <Link
+              href="/players"
+              className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              style={{ backgroundColor: "#1a5c2a" }}
+            >
+              <Globe className="h-4 w-4" />
+              Discover Athletes
+            </Link>
+          </div>
+
+          {/* Tabs */}
+          <div className="mt-4 flex gap-1 rounded-xl border bg-muted/30 p-1">
+            {([
+              { id: "squad_intel" as const, label: "Squad Intel", icon: UserSearch },
+              { id: "recruitment" as const, label: "Recruitment", icon: Briefcase },
+            ] as const).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id)}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium transition-colors ${
+                  activeTab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
         <div className="mx-auto max-w-3xl space-y-4 p-6">
-          {loading ? (
+          {activeTab === "recruitment" ? (
+            <div className="space-y-4">
+              {/* Post an Opening — primary CTA */}
+              <Link
+                href="/arena/recruitment/new"
+                className="flex items-center justify-between rounded-2xl border-2 p-5 text-white transition-colors"
+                style={{ background: "#1a5c2a", borderColor: "#1a5c2a" }}
+              >
+                <div className="flex items-center gap-4">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/20">
+                    <Plus className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm text-white">Post an Opening</p>
+                    <p className="text-xs text-white/70 mt-0.5">List a position, trial or opportunity — players on the platform can apply directly</p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-white/60" />
+              </Link>
+
+              {/* Talent Board cross-link */}
+              <Link
+                href="/arena/recruitment"
+                className="flex items-center justify-between rounded-2xl border p-5 bg-card hover:border-[#1a5c2a] transition-colors group"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: "#dcfce7" }}>
+                    <Briefcase className="h-5 w-5" style={{ color: "#1a5c2a" }} />
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm text-foreground">View Talent Board</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">See all open positions · manage your listings · review applications</p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-[#1a5c2a] transition-colors" />
+              </Link>
+
+              {/* Browse public players */}
+              <Link
+                href="/players/browse"
+                className="flex items-center justify-between rounded-2xl border p-5 bg-card hover:border-[#1a5c2a] transition-colors group"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: "#dbeafe" }}>
+                    <Globe className="h-5 w-5" style={{ color: "#2563eb" }} />
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm text-foreground">Discover Athletes</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Browse all registered players on the platform — filter by sport, position, province, age</p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-[#1a5c2a] transition-colors" />
+              </Link>
+            </div>
+          ) : loading ? (
             <div className="flex items-center justify-center py-20 text-muted-foreground">
               <Loader2 className="h-6 w-6 animate-spin mr-2" /> Loading squad data…
             </div>
@@ -322,7 +403,15 @@ export default function ScoutingDashboardPage() {
             <div className="rounded-2xl border border-[#f0b429]/10 bg-card/60 p-10 text-center">
               <UserSearch className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
               <p className="font-semibold text-white">No squad members yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Add players to your squad from the My Squad page first.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Add players to your squad from the My Squad page, or discover athletes from the platform.</p>
+              <Link
+                href="/players"
+                className="mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                style={{ backgroundColor: "#1a5c2a" }}
+              >
+                <Globe className="h-4 w-4" />
+                Browse all athletes
+              </Link>
             </div>
           ) : (
             <>

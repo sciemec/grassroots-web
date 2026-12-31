@@ -33,12 +33,11 @@ export async function GET() {
 /**
  * POST /api/ai-coach
  *
- * TWO-ENGINE RULE (unchanged from original):
- *   1. DeepSeek first  — fast, cheap, handles simple questions
- *   2. Gemini second   — complex/analytical questions, or when DeepSeek fails
- *   3. DeepSeek again  — last resort if Gemini also fails
+ * ENGINE ORDER: Gemini primary → DeepSeek silent fallback
+ *   1. Gemini first   — primary engine for all questions
+ *   2. DeepSeek       — silent fallback if Gemini fails
  *
- * PERSONA SELECTION (new):
+ * PERSONA SELECTION:
  *   gender === 'female' → Amara (coaching persona for female athletes)
  *   gender === 'male' or missing → THUTO (coaching persona for male athletes)
  *   system_prompt in body → overrides persona entirely (admin/coach use cases)
@@ -113,7 +112,7 @@ async function callGemini(
   systemPrompt: string,
   messages: { role: "user" | "assistant"; content: string }[],
 ): Promise<string> {
-  return geminiText(systemPrompt, messages, { max_tokens: 1500 });
+  return geminiText(systemPrompt, messages, { max_tokens: 1500, timeout_ms: 12_000 });
 }
 
 async function callDeepSeekFallback(
@@ -161,6 +160,108 @@ async function callDeepSeekFallback(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Match Eye context — latest video analysis fetched from the Laravel DB
+// Called only on the first message of each chat session (history.length === 0)
+// Returns "" on any failure — never throws
+// ─────────────────────────────────────────────────────────────────────────────
+async function fetchMatchEyeContext(authToken: string): Promise<string> {
+  if (!authToken) return "";
+
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!apiUrl) return "";
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3_000);
+
+    let res: Response;
+    try {
+      res = await fetch(`${apiUrl}/video-analyses`, {
+        headers: { "Authorization": `Bearer ${authToken}` },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!res.ok) return "";
+
+    const json = await res.json() as { data?: Array<{ ai_feedback: string; sport?: string; created_at?: string }> };
+    const analyses = json?.data ?? [];
+    if (!analyses.length) return "";
+
+    const latest   = analyses[0];
+    // Some DB drivers return JSON columns as already-parsed objects — handle both
+    const raw = latest.ai_feedback;
+    const feedback = (typeof raw === "string" ? JSON.parse(raw) : raw) as {
+      overall_rating?: number;
+      performance_summary?: string;
+      technical_strengths?: string[];
+      areas_to_improve?: string[];
+    };
+
+    const rating    = feedback.overall_rating ?? null;
+    const summary   = feedback.performance_summary?.split(".")[0] ?? null;
+    const strengths = (feedback.technical_strengths ?? []).slice(0, 2);
+    const improve   = (feedback.areas_to_improve   ?? []).slice(0, 2);
+
+    const parts: string[] = [];
+    if (rating !== null)  parts.push(`Rating ${rating}/10`);
+    if (strengths.length) parts.push(`Strengths: ${strengths.join("; ")}`);
+    if (improve.length)   parts.push(`Needs work: ${improve.join("; ")}`);
+    if (summary)          parts.push(summary);
+
+    if (!parts.length) return "";
+
+    const sport = latest.sport       ? ` (${latest.sport})`               : "";
+    const date  = latest.created_at  ? ` — ${latest.created_at.slice(0, 10)}` : "";
+
+    return `\n\nPLAYER'S RECENT MATCH EYE ANALYSIS${sport}${date}: ${parts.join(". ")}.`;
+  } catch {
+    return "";
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THUTO server context — server-verified player profile from the Laravel DB
+// Called only on the first message of each chat session (history.length === 0)
+// Returns { text: "", gaps: [] } on any failure — never throws
+// localStorage context (userContext body field) remains the fallback
+// ─────────────────────────────────────────────────────────────────────────────
+async function fetchThutoContext(authToken: string): Promise<{ text: string; gaps: string[] }> {
+  const empty = { text: "", gaps: [] as string[] };
+  if (!authToken) return empty;
+
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!apiUrl) return empty;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4_000);
+
+    let res: Response;
+    try {
+      res = await fetch(`${apiUrl}/thuto/context`, {
+        headers: { "Authorization": `Bearer ${authToken}` },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!res.ok) return empty;
+
+    const json = await res.json() as { text?: string; gaps?: string[] };
+    return {
+      text: json?.text ?? "",
+      gaps: json?.gaps ?? [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Main handler
 // ─────────────────────────────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
@@ -190,11 +291,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "message is required." }, { status: 400 });
   }
 
+  if (message.length > 2000) {
+    return NextResponse.json({ error: "Message too long. Maximum 2000 characters." }, { status: 400 });
+  }
+
+  // ── Auth token (forwarded from ThutoChat for Match Eye context fetch) ──────
+  const authToken = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+
   // ── Select persona ─────────────────────────────────────────────────────────
-  // system_prompt in body overrides everything (admin/coach custom prompts)
-  // Otherwise: female → Amara, male/missing → THUTO
+  // system_prompt in body overrides persona only when the caller is authenticated
+  // (requires a Bearer token). Unauthenticated callers fall back to THUTO/AMARA.
+  // Cap at 4000 chars to prevent prompt-bloat attacks.
+  const SYSTEM_PROMPT_MAX_CHARS = 4000;
+  const resolvedSystemPrompt = (system_prompt && authToken)
+    ? system_prompt.slice(0, SYSTEM_PROMPT_MAX_CHARS)
+    : undefined;
+
   const coachName   = gender === "female" ? "Amara" : "THUTO";
-  const basePersona = system_prompt
+  const basePersona = resolvedSystemPrompt
     ?? (gender === "female" ? AMARA_BASE_PROMPT : THUTO_BASE_PROMPT);
 
   // ── Player context (unchanged from original) ───────────────────────────────
@@ -204,7 +318,17 @@ export async function POST(req: NextRequest) {
       (userContext.recentStats ? `Recent performance: ${userContext.recentStats}. ` : "")
     : "";
 
-  // ── Knowledge retrieval (unchanged from original) ─────────────────────────
+  // ── Server context + Match Eye — fetched in parallel on first message only ─
+  const [serverCtx, matchEyeContext] = history.length === 0
+    ? await Promise.all([fetchThutoContext(authToken), fetchMatchEyeContext(authToken)])
+    : [{ text: "", gaps: [] as string[] }, ""];
+
+  // Build gaps hint — THUTO asks for ONE missing item naturally when relevant
+  const gapsHint = serverCtx.gaps.length > 0
+    ? `\n\nMISSING PROFILE INFO (if not already known, ask for ONE of these naturally mid-conversation): ${serverCtx.gaps.join(", ")}`
+    : "";
+
+  // ── Knowledge retrieval ────────────────────────────────────────────────────
   const relevantSessions = findRelevantSessions(message, 3);
   const knowledgeContext = relevantSessions.length > 0
     ? "\n\n---\nRELEVANT COACHING SESSIONS (FIFA/FA certified):\n" +
@@ -215,8 +339,9 @@ export async function POST(req: NextRequest) {
       "\n---\n"
     : "";
 
-  // ── Full system prompt: persona + player context + knowledge ───────────────
-  const fullSystem = basePersona + playerContext + knowledgeContext;
+  // ── Full system prompt ─────────────────────────────────────────────────────
+  // Order: persona → server-verified profile → localStorage context → match eye → knowledge → gaps
+  const fullSystem = basePersona + serverCtx.text + playerContext + matchEyeContext + knowledgeContext + gapsHint;
 
   // ── Conversation history (last 6 turns) ───────────────────────────────────
   const messages: { role: "user" | "assistant"; content: string }[] = [
@@ -228,18 +353,25 @@ export async function POST(req: NextRequest) {
   ];
 
   // ── Engine routing — Gemini primary, DeepSeek silent fallback ────────────
+  const geminiKey   = process.env.GEMINI_API_KEY;
+  const deepseekKey = process.env.DEEPSEEK_API_KEY;
+
+  console.log(`[ai-coach] request received | coach=${coachName} | gemini=${geminiKey ? "key_present" : "KEY_MISSING"} | deepseek=${deepseekKey ? "key_present" : "KEY_MISSING"}`);
+
   try {
     const result = await callGemini(fullSystem, messages);
-    return NextResponse.json({ response: result, engine: "gemini", coach: coachName });
+    console.log(`[ai-coach] Gemini responded OK | coach=${coachName}`);
+    return NextResponse.json({ response: result, engine: "gemini", coach: coachName, gaps: serverCtx.gaps });
   } catch (geminiErr) {
-    console.error("Gemini failed, falling back to DeepSeek:", geminiErr);
+    console.error(`[ai-coach] Gemini FAILED | coach=${coachName} | error:`, geminiErr instanceof Error ? geminiErr.message : geminiErr);
   }
 
   try {
     const result = await callDeepSeekFallback(fullSystem, messages);
-    return NextResponse.json({ response: result, engine: "deepseek", coach: coachName });
+    console.log(`[ai-coach] DeepSeek fallback responded OK | coach=${coachName}`);
+    return NextResponse.json({ response: result, engine: "deepseek", coach: coachName, gaps: serverCtx.gaps });
   } catch (err) {
-    console.error("DeepSeek fallback also failed:", err);
+    console.error(`[ai-coach] DeepSeek fallback ALSO FAILED | coach=${coachName} | error:`, err instanceof Error ? err.message : err);
   }
 
   return NextResponse.json(

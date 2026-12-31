@@ -8,7 +8,6 @@ import {
   CheckCircle2, AlertTriangle, Users, Globe, Lock,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
-import { Sidebar } from "@/components/layout/sidebar";
 import api from "@/lib/api";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -55,7 +54,8 @@ const ORG_TYPES = ["School", "Academy", "Club"];
 
 export default function OrganisationPage() {
   const router = useRouter();
-  const { user, _hasHydrated } = useAuthStore();
+  const user         = useAuthStore((s) => s.user);
+  const _hasHydrated = useAuthStore((s) => s._hasHydrated);
 
   const [org, setOrg] = useState<Organisation | null>(null);
   const [loading, setLoading] = useState(true);
@@ -179,7 +179,6 @@ export default function OrganisationPage() {
   if (!_hasHydrated || loading) {
     return (
       <div className="flex h-screen bg-background">
-        <Sidebar />
         <main className="flex-1 overflow-auto p-6">
           <div className="h-8 w-52 animate-pulse rounded-lg bg-muted mb-4" />
           <div className="h-64 animate-pulse rounded-xl bg-muted" />
@@ -190,7 +189,6 @@ export default function OrganisationPage() {
 
   return (
     <div className="flex h-screen bg-background">
-      <Sidebar />
       <main className="gs-watermark flex-1 overflow-auto p-6">
 
         {/* Header */}

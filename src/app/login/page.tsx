@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore, roleHomePath, type AuthUser } from '@/lib/auth-store';
+import { FacebookButton } from '@/components/auth/FacebookButton';
 
 function LoginForm() {
   const router       = useRouter();
@@ -12,6 +13,20 @@ function LoginForm() {
   const loginStore   = useAuthStore((s) => s.login);
 
   const registered = searchParams?.get('registered') === '1';
+  const fbError    = searchParams?.get('fb_error');
+
+  const [showFbCard, setShowFbCard] = useState(false);
+
+  useEffect(() => {
+    if (registered && !localStorage.getItem('grs_fb_welcomed')) {
+      setShowFbCard(true);
+    }
+  }, [registered]);
+
+  function dismissFbCard() {
+    localStorage.setItem('grs_fb_welcomed', '1');
+    setShowFbCard(false);
+  }
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword]     = useState('');
@@ -71,7 +86,21 @@ function LoginForm() {
       if (!token || !user) throw new Error('Unexpected response from server.');
 
       loginStore({ ...user, token, is_pro: !!user.subscription && user.subscription !== "free" });
-      router.push(roleHomePath(user.role));
+      if (
+        user.role === 'coach' &&
+        !user.coach_onboarding_completed &&
+        !localStorage.getItem('grs_onboarding_seen')
+      ) {
+        router.push('/onboarding?role=coach');
+      } else if (
+        user.role === 'player' &&
+        user.player_onboarding_completed === false &&
+        !localStorage.getItem('grs_onboarding_seen')
+      ) {
+        router.push('/onboarding');
+      } else {
+        router.push(roleHomePath(user.role));
+      }
     } catch (err: unknown) {
       const e = err as { code?: string; response?: { status?: number; data?: unknown } };
       if (!e.response) {
@@ -129,6 +158,47 @@ function LoginForm() {
             </div>
           )}
 
+          {showFbCard && (
+            <div className="mb-4 p-4 rounded-xl bg-blue-900/30 border border-blue-500/30 text-white">
+              <p className="font-semibold text-sm mb-1">📘 Follow GrassRoots-Sports Pro on Facebook</p>
+              <p className="text-xs text-white/60 mb-3">Stay updated with player spotlights, results and news.</p>
+              <div className="flex gap-2">
+                <a
+                  href="https://www.facebook.com/share/19sT3zcLug/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={dismissFbCard}
+                  className="flex-1 text-center text-xs font-bold py-2 rounded-lg bg-blue-600 hover:bg-blue-500 transition-colors text-white"
+                >
+                  Follow
+                </a>
+                <button
+                  onClick={dismissFbCard}
+                  className="flex-1 text-xs font-bold py-2 rounded-lg border border-white/20 hover:border-white/40 transition-colors text-white/60"
+                >
+                  Not now
+                </button>
+              </div>
+            </div>
+          )}
+
+          {fbError && (
+            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+              {decodeURIComponent(fbError)}
+            </div>
+          )}
+
+          <FacebookButton className="mb-4" />
+
+          <div className="relative mb-4">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-white/10" />
+            </div>
+            <div className="relative flex justify-center text-xs">
+              <span className="bg-[#0f2614] px-3 text-white/30">or sign in with email</span>
+            </div>
+          </div>
+
           {isWaking ? (
             <div className="mb-4 p-3 rounded-lg bg-amber-900/20 border border-amber-500/30 text-amber-300 text-sm">
               <p className="font-semibold">⏳ Server is starting up</p>
@@ -160,8 +230,12 @@ function LoginForm() {
                 type="text"
                 value={identifier}
                 onChange={e => { setIdentifier(e.target.value); setError(null); }}
-                placeholder="email@example.com or 07X XXX XXXX"
+                placeholder="Email or phone (+263...)"
                 required
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="username"
                 className="w-full px-4 py-3 rounded-xl bg-white/5 border border-[#f0b429]/10
                            text-white placeholder-white/20 text-sm
                            focus:outline-none focus:border-[#FFD700]/50 transition-all"
@@ -179,6 +253,10 @@ function LoginForm() {
                   onChange={e => { setPassword(e.target.value); setError(null); }}
                   placeholder="••••••••"
                   required
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="current-password"
                   className="w-full px-4 pr-10 py-3 rounded-xl bg-white/5 border border-[#f0b429]/10
                              text-white placeholder-white/20 text-sm
                              focus:outline-none focus:border-[#FFD700]/50 transition-all"

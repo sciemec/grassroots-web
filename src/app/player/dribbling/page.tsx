@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Shuffle, ChevronDown, ChevronUp, RotateCcw, History } from "lucide-react";
+import { ArrowLeft, Shuffle, ChevronDown, ChevronUp, RotateCcw, History, Video } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { postToArena } from "@/lib/arena-poster";
 
@@ -105,8 +105,6 @@ const MECHANICS: MechanicRating[] = [
   },
 ];
 
-const SPORTS = ["Football", "Rugby", "Athletics", "Netball", "Basketball", "Cricket", "Swimming", "Tennis", "Volleyball", "Hockey"];
-
 const DRIBBLE_TYPES = [
   "Close Control",
   "Speed Dribbling",
@@ -149,7 +147,7 @@ export default function DribblingAnalyzerPage() {
   const token = useAuthStore((s) => s.token);
 
   const [phase,       setPhase]       = useState<"setup" | "assess" | "results">("setup");
-  const [sport,       setSport]       = useState("Football");
+  const sport = "Football";
   const [position,    setPosition]    = useState("");
   const [dribbleType, setDribbleType] = useState("Close Control");
   const [ratings,     setRatings]     = useState<Record<string, number>>({});
@@ -160,13 +158,63 @@ export default function DribblingAnalyzerPage() {
   const [history,     setHistory]     = useState<HistoryEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
   const [openHist,    setOpenHist]    = useState<string | null>(null);
+  const [inputMode,    setInputMode]    = useState<"manual" | "video">("manual");
+  const [videoFile,    setVideoFile]    = useState<File | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [aiMeasured,   setAiMeasured]   = useState<Record<string, boolean>>({});
+  const [coachRating,       setCoachRating]       = useState<{ rating: number; rated_at: string } | null>(null);
+  const [coachRatingLoaded, setCoachRatingLoaded] = useState(false);
+
+  const fetchCoachRating = async () => {
+    if (!token || coachRatingLoaded) return;
+    setCoachRatingLoaded(true);
+    try {
+      const r = await fetch(`${API_URL}/player/skill-ratings`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (r.ok) {
+        const json = await r.json();
+        const list = Array.isArray(json.data) ? json.data : [];
+        const match = list.find((x: { skill_code: string }) => x.skill_code === "dribbling");
+        if (match) setCoachRating({ rating: match.rating, rated_at: match.rated_at });
+      }
+    } catch { /* silent */ }
+  };
+
+  const analyseVideoFile = async () => {
+    if (!videoFile) return;
+    setVideoLoading(true);
+    const form = new FormData();
+    form.append("file", videoFile);
+    try {
+      const r = await fetch("/api/fitness-test?test_type=dribbling&age_group=u17", {
+        method: "POST",
+        body: form,
+      });
+      const data = await r.json();
+      if (data.mechanics) {
+        const newRatings: Record<string, number> = {};
+        const measured: Record<string, boolean> = {};
+        for (const [key, val] of Object.entries(data.mechanics as Record<string, { score: number | null; measurable: boolean }>)) {
+          if (val.measurable && val.score !== null) {
+            newRatings[key] = Math.max(1, Math.min(5, Math.round((val.score as number) / 20)));
+            measured[key] = true;
+          }
+        }
+        setRatings((prev) => ({ ...prev, ...newRatings }));
+        setAiMeasured(measured);
+        setInputMode("manual");
+      }
+    } catch { /* silent — user rates manually */ }
+    setVideoLoading(false);
+  };
 
   const fetchHistory = async () => {
     if (!token) return;
     setHistLoading(true);
     try {
       const r = await fetch(`${API_URL}/player/dribbling`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
       });
       if (r.ok) {
         const json = await r.json();
@@ -177,7 +225,7 @@ export default function DribblingAnalyzerPage() {
       setHistLoading(false);
     }
   };
-  useEffect(() => { fetchHistory(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchHistory(); fetchCoachRating(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const allRated = MECHANICS.every((m) => ratings[m.key]);
 
@@ -248,7 +296,7 @@ Return this exact JSON structure:
     if (token) {
       fetch(`${API_URL}/player/dribbling`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           sport,
           position: position || null,
@@ -326,27 +374,6 @@ Return this exact JSON structure:
             </div>
           </div>
 
-          {/* Sport */}
-          <div style={card}>
-            <h2 style={{ margin: "0 0 14px", fontSize: 15, fontWeight: 700, color: "#111" }}>Your Sport</h2>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {SPORTS.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setSport(s)}
-                  style={{
-                    padding: "7px 14px", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 500,
-                    border: `2px solid ${sport === s ? "#1a5c2a" : "#e5e7eb"}`,
-                    backgroundColor: sport === s ? "#1a5c2a" : "white",
-                    color: sport === s ? "white" : "#374151",
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Context */}
           <div style={card}>
             <h2 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 700, color: "#111" }}>Dribbling Context</h2>
@@ -378,6 +405,21 @@ Return this exact JSON structure:
             </div>
           </div>
 
+          {coachRating && (
+            <div style={{ backgroundColor: "white", borderRadius: 16, padding: 20, border: "2px solid #ede9fe", marginBottom: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: "#7c3aed" }} />
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#7c3aed", textTransform: "uppercase", letterSpacing: "0.05em" }}>Coach Assessment</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <span style={{ fontSize: 14, color: "#374151" }}>Coach Rating</span>
+                <span style={{ fontSize: 22, fontWeight: 800, color: "#7c3aed" }}>{coachRating.rating}<span style={{ fontSize: 14, color: "#9ca3af", fontWeight: 400 }}>/10</span></span>
+              </div>
+              <div style={{ height: 8, backgroundColor: "#f3f4f6", borderRadius: 4, overflow: "hidden" }}>
+                <div style={{ height: "100%", width: `${coachRating.rating * 10}%`, backgroundColor: "#7c3aed", borderRadius: 4, transition: "width 0.4s ease" }} />
+              </div>
+            </div>
+          )}
           <button
             onClick={() => setPhase("assess")}
             style={{ width: "100%", padding: "14px", backgroundColor: "#1a5c2a", color: "white", border: "none", borderRadius: 12, fontSize: 16, fontWeight: 700, cursor: "pointer" }}
@@ -475,6 +517,30 @@ Return this exact JSON structure:
         </div>
 
         <div style={{ maxWidth: 640, margin: "0 auto", padding: "28px 16px" }}>
+          {/* Input mode toggle */}
+          <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+            <button onClick={() => setInputMode("manual")} style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: `2px solid ${inputMode === "manual" ? "#1a5c2a" : "#e5e7eb"}`, backgroundColor: inputMode === "manual" ? "#1a5c2a" : "white", color: inputMode === "manual" ? "white" : "#374151", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              Rate Manually
+            </button>
+            <button onClick={() => setInputMode("video")} style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: `2px solid ${inputMode === "video" ? "#1a5c2a" : "#e5e7eb"}`, backgroundColor: inputMode === "video" ? "#1a5c2a" : "white", color: inputMode === "video" ? "white" : "#374151", fontSize: 13, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+              <Video size={14} /> Measure by Video
+            </button>
+          </div>
+
+          {inputMode === "video" && (
+            <div style={{ border: "2px dashed #16a34a", borderRadius: 12, padding: "24px 16px", marginBottom: 20, textAlign: "center", backgroundColor: "#f0fdf4" }}>
+              <Video size={28} color="#16a34a" style={{ marginBottom: 8 }} />
+              <p style={{ margin: "0 0 12px", fontSize: 13, color: "#374151", fontWeight: 500 }}>Upload a short dribbling clip (max 60s)</p>
+              <input type="file" accept="video/*" onChange={(e) => setVideoFile(e.target.files?.[0] ?? null)} style={{ marginBottom: 12, fontSize: 13 }} />
+              {videoFile && (
+                <button onClick={analyseVideoFile} disabled={videoLoading} style={{ padding: "9px 20px", backgroundColor: "#1a5c2a", color: "white", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: videoLoading ? "not-allowed" : "pointer" }}>
+                  {videoLoading ? "Measuring…" : "Measure Mechanics"}
+                </button>
+              )}
+              <p style={{ margin: "10px 0 0", fontSize: 12, color: "#6b7280" }}>AI measures body position &amp; change of direction. Rate the rest manually.</p>
+            </div>
+          )}
+
           <p style={{ fontSize: 14, color: "#6b7280", marginBottom: 24 }}>
             Rate each mechanic honestly. 1 = needs major work, 5 = excellent.
           </p>
@@ -485,7 +551,12 @@ Return this exact JSON structure:
               <div key={m.key} style={{ ...card, borderLeft: `4px solid ${current ? m.color : "#e5e7eb"}` }}>
                 <div style={{ marginBottom: 4 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                    <h3 style={{ margin: "0 0 2px", fontSize: 15, fontWeight: 700, color: "#111" }}>{m.label}</h3>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <h3 style={{ margin: "0 0 2px", fontSize: 15, fontWeight: 700, color: "#111" }}>{m.label}</h3>
+                      {aiMeasured[m.key] && (
+                        <span style={{ fontSize: 10, fontWeight: 700, color: "#16a34a", backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 4, padding: "1px 6px" }}>AI Measured</span>
+                      )}
+                    </div>
                     <span style={{ fontSize: 11, color: "#9ca3af" }}>{Math.round(m.weight * 100)}% weight</span>
                   </div>
                   <p style={{ margin: "0 0 12px", fontSize: 13, color: "#6b7280" }}>{m.desc}</p>

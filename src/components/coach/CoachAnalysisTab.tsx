@@ -10,7 +10,7 @@ import {
 
 const GRS_GREEN = "#1a5c2a";
 const GRS_GOLD  = "#c8962a";
-const AI_URL    = process.env.NEXT_PUBLIC_AI_URL ?? "https://grassroots-ai-service.onrender.com";
+const AI_URL    = process.env.NEXT_PUBLIC_AI_URL ?? "";
 const API_URL   = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ const TOOLS: {
   {
     id: "first_touch", label: "First Touch Analyser", emoji: "⚽", colour: GRS_GREEN,
     icon: <Target size={18} />,
-    description: "Gemini scores each touch — foot surface, body shape, and ball control quality",
+    description: "THUTO scores each touch — foot surface, body shape, and ball control quality",
     howToFilm: [
       "Player receives 10 passes from different angles and distances",
       "Film from the SIDE so body shape and ball are both visible",
@@ -168,7 +168,7 @@ const TOOLS: {
   {
     id: "sprint_mechanics", label: "Sprint Mechanics", emoji: "💨", colour: "#2563eb",
     icon: <Wind size={18} />,
-    description: "MediaPipe measures trunk lean, knee drive, arm drive, and stride symmetry",
+    description: "THUTO AI measures trunk lean, knee drive, arm drive, and stride symmetry",
     howToFilm: [
       "Player sprints PAST the camera 3 times at maximum effort",
       "Film from the SIDE at hip height for best landmark detection",
@@ -183,7 +183,7 @@ const TOOLS: {
   {
     id: "set_piece", label: "Set Piece Technique", emoji: "🎯", colour: "#7c3aed",
     icon: <Zap size={18} />,
-    description: "Gemini analyses plant foot, hip rotation, ball contact point, and follow-through",
+    description: "THUTO analyses plant foot, hip rotation, ball contact point, and follow-through",
     howToFilm: [
       "Player takes 5-8 repetitions of the same set piece",
       "Film from the SIDE or slightly behind to see plant foot clearly",
@@ -536,7 +536,7 @@ export default function CoachAnalysisTab({ token }: { token: string | null }) {
     }, 700);
 
     try {
-      const res = await fetch(`${AI_URL}${endpoint}`, { method: "POST", body: formData });
+      const res = await fetch(`/api/coach-analysis?endpoint=${encodeURIComponent(endpoint)}`, { method: "POST", body: formData });
       clearInterval(ticker);
       if (!res.ok) {
         const err = await res.json().catch(() => ({})) as { detail?: string };

@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   const positionConfig = getPositionConfig(playerPosition, playerAgeGroup); // ✅ FIXED: Bound to matching engine signature
 
   const payload = {
-    model: "gemini-2.5-flash", // or your selected active endpoint core
+    model: process.env.GEMINI_TEXT_MODEL ?? "gemini-3.8-flash",
     messages: [
       {
         role: "system",

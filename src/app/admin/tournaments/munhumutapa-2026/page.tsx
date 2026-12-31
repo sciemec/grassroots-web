@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/lib/auth-store";
 import {
   Trophy,
   Users,
@@ -17,6 +20,7 @@ import {
   MapPin,
   Calendar,
   Shield,
+  ArrowLeft,
 } from "lucide-react";
 
 interface TournamentPlayer {
@@ -60,6 +64,16 @@ const STATUS_ICONS = {
 };
 
 export default function MunhumutapaAdminPage() {
+  const router      = useRouter();
+  const user        = useAuthStore((s) => s.user);
+  const hasHydrated = useAuthStore((s) => s._hasHydrated);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+    if (!user) { router.replace("/login"); return; }
+    if (user.role !== "admin") { router.replace("/dashboard"); }
+  }, [hasHydrated, user, router]);
+
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -144,11 +158,16 @@ export default function MunhumutapaAdminPage() {
     a.click();
   };
 
+  if (!hasHydrated || !user) return null;
+
   return (
     <main className="gs-watermark p-6">
         {/* Header */}
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
+            <Link href="/admin" className="rounded-lg p-1.5 hover:bg-muted transition-colors">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
             <div className="rounded-xl bg-[#f0b429]/20 p-2.5">
               <Trophy className="h-6 w-6 text-[#f0b429]" />
             </div>

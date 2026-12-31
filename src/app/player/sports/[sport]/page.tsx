@@ -9,6 +9,10 @@ import { SPORT_MAP, SPORT_STATS, getSportAnalysisPrompt, SportKey } from "@/conf
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
 import { queryAI } from "@/lib/ai-query";
+import { uploadVideoInChunksParallel } from "@/lib/upload-chunks";
+import { getUploadStrategy, type UploadStrategyResult } from "@/lib/use-upload-strategy";
+import { enqueueUpload, flushQueue } from "@/lib/upload-queue";
+import { UploadGate } from "@/components/upload/UploadGate";
 
 interface StatEntry {
   [key: string]: string | number;
@@ -301,6 +305,8 @@ function VideoTalentSection({
   const [feedback, setFeedback] = useState("");
   const [savedToShowcase, setSavedToShowcase] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [gateProbing,  setGateProbing]  = useState(false);
+  const [gateStrategy, setGateStrategy] = useState<UploadStrategyResult | null>(null);
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -309,48 +315,23 @@ function VideoTalentSection({
     setFile(f);
     setVideoUrl(URL.createObjectURL(f));
     setFeedback(""); setSavedToShowcase(false); setErrorMsg(""); setStage("idle");
+    setGateStrategy(null);
   };
 
-  const analyse = async () => {
-    if (!file) return;
+  const doAnalyse = async (fileToUpload: File) => {
     setStage("uploading"); setProgress(0); setErrorMsg("");
     try {
-      // Step 1 — get Gemini resumable upload session
-      const initRes = await fetch("/api/match-eye/upload", {
-        method: "POST",
-        headers: {
-          "content-type": file.type || "video/mp4",
-          "x-content-length": String(file.size),
-        },
+      const uploaded = await uploadVideoInChunksParallel(fileToUpload, (pct) => {
+        setProgress(Math.round(pct * 0.85));
       });
-      if (!initRes.ok) throw new Error("Failed to start upload session");
-      const { uploadUrl, mimeType } = await initRes.json();
-
-      // Step 2 — XHR PUT directly to Google (real progress, no body size limit)
-      const fileUri = await new Promise<string>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("PUT", uploadUrl);
-        xhr.setRequestHeader("Content-Type", mimeType);
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 80));
-        };
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try { resolve(JSON.parse(xhr.responseText)?.file?.uri ?? ""); }
-            catch { resolve(xhr.getResponseHeader("Location") ?? ""); }
-          } else { reject(new Error(`Upload failed: ${xhr.status}`)); }
-        };
-        xhr.onerror = () => reject(new Error("Network error during upload"));
-        xhr.send(file);
-      });
+      const { fileUri, mimeType } = uploaded;
 
       setProgress(85); setStage("analysing");
 
-      // Step 3 — Gemini analysis
       const res = await fetch("/api/analyse-from-uri", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileUri, fileName: file.name, mimeType, sport: sportKey, drill, position: roleKey, token }),
+        body: JSON.stringify({ fileUri, fileName: fileToUpload.name, mimeType, sport: sportKey, drill, position: roleKey, token }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Analysis failed");
@@ -359,6 +340,23 @@ function VideoTalentSection({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Analysis failed");
       setStage("error");
+    }
+  };
+
+  const handleAnalyseClick = async () => {
+    if (!file) return;
+    setGateProbing(true);
+    try {
+      const strategy = await getUploadStrategy();
+      setGateProbing(false);
+      if (strategy.mode === "live") {
+        void doAnalyse(file);
+      } else {
+        setGateStrategy(strategy);
+      }
+    } catch {
+      setGateProbing(false);
+      void doAnalyse(file); // probe failed — attempt anyway
     }
   };
 
@@ -372,7 +370,7 @@ function VideoTalentSection({
         </span>
       </div>
       <p className="mb-4 text-xs text-muted-foreground">
-        Upload a short clip of your {cfg?.label.toLowerCase()} skills. Gemini AI will analyse your technique and save the result to your scout showcase.
+        Upload a short clip of your {cfg?.label.toLowerCase()} skills. THUTO will analyse your technique and save the result to your scout showcase.
       </p>
 
       <label className="group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed py-8 transition-colors hover:border-primary/50">
@@ -400,14 +398,49 @@ function VideoTalentSection({
       )}
 
       {file && stage !== "uploading" && stage !== "analysing" && (
-        <button
-          onClick={analyse}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-white transition-colors"
-          style={{ backgroundColor: accentColor }}
-        >
-          <Brain className="h-4 w-4" />
-          Analyse with AI
-        </button>
+        gateProbing || gateStrategy ? (
+          <div className="mt-4">
+            <UploadGate
+              strategy={gateStrategy}
+              probing={gateProbing}
+              onForceUpload={() => {
+                setGateStrategy(null);
+                flushQueue();
+                void doAnalyse(file);
+              }}
+              onQueue={() => {
+                const f = file;
+                setGateStrategy(null);
+                setStage("uploading"); setProgress(0);
+                enqueueUpload(f, (pct) => setProgress(Math.round(pct * 0.85)))
+                  .then(async ({ fileUri, mimeType }) => {
+                    setProgress(85); setStage("analysing");
+                    const res = await fetch("/api/analyse-from-uri", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ fileUri, fileName: f.name, mimeType, sport: sportKey, drill, position: roleKey, token }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error ?? "Analysis failed");
+                    setFeedback(data.feedback ?? ""); setSavedToShowcase(true); setProgress(100); setStage("done");
+                  })
+                  .catch((err: unknown) => {
+                    setErrorMsg(err instanceof Error ? err.message : "Analysis failed");
+                    setStage("error");
+                  });
+              }}
+            />
+          </div>
+        ) : (
+          <button
+            onClick={handleAnalyseClick}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-white transition-colors"
+            style={{ backgroundColor: accentColor }}
+          >
+            <Brain className="h-4 w-4" />
+            Analyse with AI
+          </button>
+        )
       )}
 
       {errorMsg && <p className="mt-3 text-xs text-destructive">{errorMsg}</p>}
@@ -434,7 +467,7 @@ function VideoTalentSection({
 export default function SportStatsPage() {
   const { sport = "" } = useParams<{ sport: string }>() ?? {};
   const router = useRouter();
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
   const sportKey = sport as SportKey;
   const cfg = SPORT_MAP[sportKey];
 

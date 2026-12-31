@@ -60,7 +60,7 @@ interface BackendResult {
   readiness_age: number;
   upside_rating: number;
   confidence: number;
-  velocity: number;
+  velocity: number | null;
   consistency: number;
   comparable: { name: string; team: string; similarity: number } | null;
   narrative: string;
@@ -104,8 +104,9 @@ function parseAIResult(text: string): ParsedResult {
   };
 }
 
-function VelocityBadge({ velocity }: { velocity: number }) {
-  const isPositive = velocity >= 0;
+function VelocityBadge({ velocity }: { velocity: number | null | undefined }) {
+  const v = velocity ?? 0;
+  const isPositive = v >= 0;
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -113,13 +114,13 @@ function VelocityBadge({ velocity }: { velocity: number }) {
       }`}
     >
       <TrendingUp className={`h-3 w-3 ${!isPositive ? "rotate-180" : ""}`} />
-      {isPositive ? "+" : ""}{velocity.toFixed(1)} pts/month
+      {isPositive ? "+" : ""}{v.toFixed(1)} pts/month
     </span>
   );
 }
 
 export default function PotentialPage() {
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
   const [form, setForm] = useState<PotentialForm>({
     age: "",
     position: "ST",
@@ -145,11 +146,11 @@ export default function PotentialPage() {
 
     try {
       // Try real backend data first (requires APK training sessions)
-      const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null;
+      const token = useAuthStore.getState().token;
       if (token && token !== "dev-token") {
         const res = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/player/prediction`,
-          { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } },
+          `${process.env.NEXT_PUBLIC_API_URL}/players/${user?.id}/prediction`,
+          { headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}`, Accept: "application/json" } },
         );
         if (res.ok) {
           const json = await res.json();

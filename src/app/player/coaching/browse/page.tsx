@@ -40,9 +40,9 @@ const mockCoaches: CoachProfile[] = [
     totalStudents: 34,
     reviews: [],
     availability: [
-      { id: "a1", day: "Monday", startTime: "06:00", endTime: "10:00", isRecurring: true, maxBookings: 4, bookedCount: 2 },
-      { id: "a2", day: "Wednesday", startTime: "16:00", endTime: "20:00", isRecurring: true, maxBookings: 4, bookedCount: 1 },
-      { id: "a3", day: "Saturday", startTime: "08:00", endTime: "14:00", isRecurring: true, maxBookings: 6, bookedCount: 4 },
+      { id: "a1", day: "monday", startTime: "06:00", endTime: "10:00", isRecurring: true, maxBookings: 4, bookedCount: 2 },
+      { id: "a2", day: "wednesday", startTime: "16:00", endTime: "20:00", isRecurring: true, maxBookings: 4, bookedCount: 1 },
+      { id: "a3", day: "saturday", startTime: "08:00", endTime: "14:00", isRecurring: true, maxBookings: 6, bookedCount: 4 },
     ],
     pricePerSession: 35,
     sessionDuration: 60,
@@ -50,6 +50,7 @@ const mockCoaches: CoachProfile[] = [
     verificationBadge: "zifa",
     createdAt: "2024-01-10T00:00:00Z",
     updatedAt: "2025-06-01T00:00:00Z",
+    socialLinks: {},
   },
   {
     id: "c2",
@@ -74,9 +75,9 @@ const mockCoaches: CoachProfile[] = [
     totalStudents: 21,
     reviews: [],
     availability: [
-      { id: "a4", day: "Tuesday", startTime: "07:00", endTime: "09:00", isRecurring: true, maxBookings: 3, bookedCount: 1 },
-      { id: "a5", day: "Thursday", startTime: "17:00", endTime: "19:00", isRecurring: true, maxBookings: 3, bookedCount: 2 },
-      { id: "a6", day: "Sunday", startTime: "09:00", endTime: "13:00", isRecurring: true, maxBookings: 5, bookedCount: 0 },
+      { id: "a4", day: "tuesday", startTime: "07:00", endTime: "09:00", isRecurring: true, maxBookings: 3, bookedCount: 1 },
+      { id: "a5", day: "thursday", startTime: "17:00", endTime: "19:00", isRecurring: true, maxBookings: 3, bookedCount: 2 },
+      { id: "a6", day: "sunday", startTime: "09:00", endTime: "13:00", isRecurring: true, maxBookings: 5, bookedCount: 0 },
     ],
     pricePerSession: 28,
     sessionDuration: 45,
@@ -84,6 +85,7 @@ const mockCoaches: CoachProfile[] = [
     verificationBadge: "national",
     createdAt: "2023-08-15T00:00:00Z",
     updatedAt: "2025-05-20T00:00:00Z",
+    socialLinks: {},
   },
   {
     id: "c3",
@@ -105,14 +107,16 @@ const mockCoaches: CoachProfile[] = [
     totalStudents: 18,
     reviews: [],
     availability: [
-      { id: "a7", day: "Monday", startTime: "15:00", endTime: "19:00", isRecurring: true, maxBookings: 4, bookedCount: 2 },
-      { id: "a8", day: "Friday", startTime: "15:00", endTime: "18:00", isRecurring: true, maxBookings: 3, bookedCount: 1 },
+      { id: "a7", day: "monday", startTime: "15:00", endTime: "19:00", isRecurring: true, maxBookings: 4, bookedCount: 2 },
+      { id: "a8", day: "friday", startTime: "15:00", endTime: "18:00", isRecurring: true, maxBookings: 3, bookedCount: 1 },
     ],
     pricePerSession: 20,
     sessionDuration: 60,
     isVerified: false,
+    verificationBadge: "academy",
     createdAt: "2024-03-01T00:00:00Z",
     updatedAt: "2025-04-10T00:00:00Z",
+    socialLinks: {},
   },
   {
     id: "c4",
@@ -137,8 +141,8 @@ const mockCoaches: CoachProfile[] = [
     totalStudents: 61,
     reviews: [],
     availability: [
-      { id: "a9", day: "Wednesday", startTime: "07:00", endTime: "09:00", isRecurring: true, maxBookings: 2, bookedCount: 1 },
-      { id: "a10", day: "Saturday", startTime: "07:00", endTime: "12:00", isRecurring: true, maxBookings: 4, bookedCount: 3 },
+      { id: "a9", day: "wednesday", startTime: "07:00", endTime: "09:00", isRecurring: true, maxBookings: 2, bookedCount: 1 },
+      { id: "a10", day: "saturday", startTime: "07:00", endTime: "12:00", isRecurring: true, maxBookings: 4, bookedCount: 3 },
     ],
     pricePerSession: 65,
     sessionDuration: 90,
@@ -146,6 +150,7 @@ const mockCoaches: CoachProfile[] = [
     verificationBadge: "premier",
     createdAt: "2023-01-05T00:00:00Z",
     updatedAt: "2025-07-01T00:00:00Z",
+    socialLinks: {},
   },
 ];
 
@@ -267,7 +272,7 @@ export default function BrowseCoachesPage() {
 
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/coaches?${params.toString()}`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        { headers: token ? { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } : {} }
       );
       if (!res.ok) throw new Error("API error");
       const data = await res.json();

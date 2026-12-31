@@ -9,6 +9,8 @@ import {
   GraduationCap, Flame, TrendingUp, Video, Users, Network, Kanban,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
+import api from "@/lib/api";
+import SyncStatusBadge from "@/components/ui/SyncStatusBadge";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -46,7 +48,7 @@ const FEATURES = [
     icon: FileText,
     iconBg: "#f3e8ff", iconColor: "#9333ea",
     label: "PDF Reports",
-    desc: "AI scouting reports Â· Claude analysis",
+    desc: "AI scouting reports · THUTO analysis",
   },
   {
     href: "/scout/compare",
@@ -102,6 +104,7 @@ const FEATURES = [
 export default function ScoutHubPage() {
   const router   = useRouter();
   const user     = useAuthStore((s) => s.user);
+  const token    = useAuthStore((s) => s.token);
   const hydrated = useAuthStore((s) => s._hasHydrated);
   const [wireIndex, setWireIndex] = useState(0);
 
@@ -110,13 +113,41 @@ export default function ScoutHubPage() {
     return () => clearInterval(id);
   }, []);
 
+  // Write scout profile snapshot so THUTO can give personalised, data-driven advice
+  useEffect(() => {
+    if (!token) return;
+    api
+      .get("/profile")
+      .then((res) => {
+        const raw  = res.data ?? {};
+        const prof = raw.profile ?? {};
+        localStorage.setItem(
+          "thuto_page_data",
+          JSON.stringify({
+            page:             "scout_hub",
+            sport:            raw.sport      ?? "football",
+            province:         raw.province   ?? "",
+            country:          raw.country    ?? "",
+            is_verified:      !!raw.is_verified,
+            has_photo:        !!(raw.photo_url ?? prof.photo_url),
+            has_bio:          !!(prof.bio),
+            organisation:     prof.organisation ?? raw.organisation ?? "",
+            accreditation:    prof.accreditation_number ?? prof.accreditation ?? "",
+            scouting_regions: prof.scouting_regions ?? [],
+            years_experience: prof.years_experience ?? null,
+          })
+        );
+      })
+      .catch(() => {});
+  }, [token]);
+
   useEffect(() => {
     if (!hydrated) return;
-    if (!user) { router.replace("/login"); return; }
-    if (user.role !== "scout" && user.role !== "admin") router.replace("/arena");
+    // Guests are welcome — only redirect wrong-role logged-in users
+    if (user && user.role !== "scout" && user.role !== "admin") router.replace("/arena");
   }, [hydrated, user, router]);
 
-  if (!hydrated || !user) {
+  if (!hydrated) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: "#f4f2ee" }}>
         <Activity className="animate-spin" size={28} style={{ color: "#1a5c2a" }} />
@@ -124,7 +155,7 @@ export default function ScoutHubPage() {
     );
   }
 
-  const initials = user.name ? user.name.slice(0, 2).toUpperCase() : "SC";
+  const initials = user?.name ? user.name.slice(0, 2).toUpperCase() : "SC";
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#f4f2ee" }}>
@@ -176,15 +207,15 @@ export default function ScoutHubPage() {
             <div className="relative flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-sm font-semibold" style={{ color: "rgba(240,180,41,0.7)" }}>{greeting()},</p>
-                <h2 className="text-2xl font-black mt-0.5 leading-tight truncate" style={{ color: "#f0b429" }}>{user.name || "Scout"}</h2>
+                <h2 className="text-2xl font-black mt-0.5 leading-tight truncate" style={{ color: "#f0b429" }}>{user?.name || "Scout Hub"}</h2>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
                     style={{ backgroundColor: "rgba(240,180,41,0.15)", color: "#f0b429", border: "1px solid rgba(240,180,41,0.25)" }}>
                     <ShieldCheck size={9} /> Scout Â· Active
                   </span>
-                  {user.province && (
+                  {user?.province && (
                     <span className="text-[10px] font-semibold" style={{ color: "rgba(240,180,41,0.7)" }}>
-                      ðŸ“ {user.province}
+                      ðŸ“ {user?.province}
                     </span>
                   )}
                 </div>
@@ -306,9 +337,9 @@ export default function ScoutHubPage() {
               {initials}
             </div>
             <div>
-              <p className="text-xs font-black uppercase tracking-wide text-gray-900 leading-none">{user.name || "Active Session"}</p>
+              <p className="text-xs font-black uppercase tracking-wide text-gray-900 leading-none">{user?.name || "Scout Hub"}</p>
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mt-0.5">
-                {user.province || "Zimbabwe"} Â· Scout
+                {user?.province || "Zimbabwe"} Â· Scout
               </p>
             </div>
           </div>

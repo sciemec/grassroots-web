@@ -106,8 +106,8 @@ export default function CommunityPage() {
   const [selectedArea, setSelectedArea] = useState("");
 
   useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null;
-    const headers: HeadersInit = token && token !== "dev-token" ? { Authorization: `Bearer ${token}` } : {};
+    const token = useAuthStore.getState().token;
+    const headers: HeadersInit = token && token !== "dev-token" ? { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } : {};
 
     setFeedLoading(true);
     Promise.all([
@@ -175,12 +175,12 @@ export default function CommunityPage() {
     setFollowMsg("");
 
     try {
-      const token = localStorage.getItem("auth_token");
+      const token = useAuthStore.getState().token;
       const res = await fetch(`${API}/fan/follow`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${useAuthStore.getState().token ?? ""}`,
         },
         body: JSON.stringify({ followed_type: followType, followed_id: followId.trim() }),
       });

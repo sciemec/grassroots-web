@@ -1,20 +1,51 @@
-import { ShieldCheck, MapPin, Ruler, Trophy, User, Scale, Footprints } from "lucide-react";
-import { HighlightReel } from "@/components/player/HighlightReel";
+import { ShieldCheck, MapPin, Ruler, Trophy, User, Scale, Footprints, Zap, CheckCircle, ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import { LogProfileView } from "@/components/player/LogProfileView";
 import { AdBanner } from "@/components/ui/AdBanner";
-import PotentialCard from "@/components/player/PotentialCard";
-import { RepresentationForm } from "@/components/player/RepresentationForm";
-import TacticalPitch from "@/components/TacticalPitch";
+import PublicPassportTabs from "@/components/player/PublicPassportTabs";
+import { PublicProfileCompletionNudge } from "@/components/player/PublicProfileCompletionNudge";
+import PublicProfileAccordion from "@/components/player/PublicProfileAccordion";
 
-interface ShowcaseClip {
-  id: string;
-  skill_type: string;
-  video_url: string | null;
-  thumbnail_url: string | null;
-  ai_rating: number;
-  top_strength: string;
-  scout_note: string;
-  view_count: number;
+interface GrsTest {
+  aqScore: number | null;
+  tier: string | null;
+  sessionDate: string;
+  coachVerified: boolean;
+}
+
+interface DrillScore {
+  drillName: string;
+  score: number;
+  topStrength: string | null;
+  avgSubScore?: number | null;
+}
+
+interface PhysicalAxis {
+  code: string;
+  label: string;
+  percentile: number | null;
+}
+
+interface AnalysisHistory {
+  session_count: number;
+  average_score: number | null;
+  latest_score: number | null;
+  latest_date: string | null;
+  latest_strengths: string[];
+  latest_improvements: string[];
+  score_history: { date: string; score: number }[];
+}
+
+interface PublicPb {
+  id:          string;
+  event:       string;
+  value:       string;
+  unit:        string;
+  date:        string;
+  venue:       string | null;
+  competition: string | null;
+  verified:    boolean;
+  verified_at: string | null;
 }
 
 interface PublicProfile {
@@ -23,39 +54,35 @@ interface PublicProfile {
   sport: string;
   position: string;
   age_group: string;
-  province: string;
-  preferred_foot: string;
-  height_cm: string;
-  weight_kg: string;
-  bio: string;
+  province: string | null;
+  preferred_foot: string | null;
+  height_cm: string | null;
+  weight_kg: string | null;
+  bio: string | null;
   verification_status: string;
   selfie_url: string | null;
   club: string | null;
   school: string | null;
   goals: number | null;
   appearances: number | null;
-}
-
-async function getShowcaseClips(id: string): Promise<ShowcaseClip[]> {
-  try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/showcase/discover?user_id=${id}`,
-      { next: { revalidate: 60 } }
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    const raw = data?.data ?? data;
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
+  grs_test: GrsTest | null;
+  drill_scores: DrillScore[];
+  coach_ratings: { axis: string; score: number }[];
+  assessment_domains: { code: string; score: number }[];
+  skill_scores: { skill: string; score: number }[];
+  physical_axes: PhysicalAxis[];
+  xp_total: number;
+  daily_streak: number;
+  trained_minutes: number;
+  position_verified?: boolean;
+  analysis_history?: AnalysisHistory | null;
 }
 
 async function getPublicProfile(id: string): Promise<PublicProfile | null> {
   try {
     const res = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL}/player/public/${id}`,
-      { next: { revalidate: 60 } }
+      { next: { revalidate: 60, tags: [`player-${id}`] } }
     );
     if (!res.ok) return null;
     return res.json();
@@ -66,10 +93,7 @@ async function getPublicProfile(id: string): Promise<PublicProfile | null> {
 
 export default async function PublicPlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [profile, showcaseClips] = await Promise.all([
-    getPublicProfile(id),
-    getShowcaseClips(id),
-  ]);
+  const profile = await getPublicProfile(id);
 
   if (!profile) {
     return (
@@ -87,11 +111,39 @@ export default async function PublicPlayerProfile({ params }: { params: Promise<
 
   const isVerified = profile.verification_status === "approved";
 
+  // Profile strength — matches the 10-field checklist in PublicProfileAccordion
+  const profileFields = [
+    profile.sport,
+    profile.position,
+    profile.province,
+    profile.age_group,
+    profile.height_cm,
+    profile.weight_kg,
+    profile.preferred_foot,
+    profile.club ?? profile.school,
+    profile.bio,
+    profile.verification_status === "approved" ? "yes" : null,
+  ];
+  const profilePct = Math.round(
+    (profileFields.filter(Boolean).length / profileFields.length) * 100
+  );
+
   return (
     <>
     <LogProfileView playerId={profile.id} />
     <div className="min-h-screen" style={{ background: "#1a5c2a" }}>
       <div className="mx-auto max-w-sm px-4 py-10">
+
+        {/* Back to Arena */}
+        <div className="mb-6">
+          <Link
+            href="/arena"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f0b429]/70 hover:text-[#f0b429] transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to The Arena
+          </Link>
+        </div>
 
         {/* Platform logo / header */}
         <div className="mb-8 text-center">
@@ -113,18 +165,19 @@ export default async function PublicPlayerProfile({ params }: { params: Promise<
             )}
           </div>
 
-          {/* Avatar — overlaps header */}
-          <div className="flex justify-center -mt-14 mb-4 px-5">
+          {/* Passport photo — overlaps header */}
+          <div className="flex justify-center -mt-16 mb-4 px-5 relative z-10">
             {profile.selfie_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={profile.selfie_url}
                 alt={profile.name}
-                className="h-28 w-28 rounded-full object-cover border-4 border-[#f0b429]/60 shadow-xl"
+                className="w-24 h-32 rounded-xl object-cover object-top border-4 border-[#f0b429]/60 shadow-xl"
               />
             ) : (
-              <div className="h-28 w-28 rounded-full bg-[#f0b429]/10 border-4 border-[#f0b429]/30 flex items-center justify-center">
-                <User className="h-12 w-12 text-[#f0b429]/40" />
+              <div className="w-24 h-32 rounded-xl bg-[#f0b429]/10 border-4 border-[#f0b429]/30 flex flex-col items-center justify-center gap-1">
+                <User className="h-10 w-10 text-[#f0b429]/40" />
+                <span className="text-[9px] text-[#f0b429]/30 uppercase tracking-widest">No photo</span>
               </div>
             )}
           </div>
@@ -177,16 +230,131 @@ export default async function PublicPlayerProfile({ params }: { params: Promise<
             ))}
           </div>
 
-          {/* Tactical position */}
-          <div className="mx-5 mb-5">
-            <TacticalPitch position={profile.position} />
-          </div>
-
           {/* Bio */}
           {profile.bio && (
             <div className="mx-5 mb-5 rounded-xl bg-[#f0b429]/5 px-4 py-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#f0b429]/70 mb-1.5">About</p>
               <p className="text-sm text-[#f0b429]/70 leading-relaxed">{profile.bio}</p>
+            </div>
+          )}
+
+          {/* GRS Athletic Score */}
+          {profile.grs_test && profile.grs_test.aqScore !== null && (
+            <div className="mx-5 mb-5">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[#f0b429]/50 mb-2">
+                GRS Athletic Score
+              </p>
+              <div className="rounded-2xl border border-[#f0b429]/10 bg-[#f0b429]/5 p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f0b429]/10">
+                      <Zap className="h-5 w-5 text-[#f0b429]" />
+                    </div>
+                    <div>
+                      <p className="text-2xl font-extrabold text-white">
+                        {profile.grs_test.aqScore}
+                        <span className="text-sm font-normal text-[#f0b429]/40"> / 100</span>
+                      </p>
+                      <p className="text-[10px] text-[#f0b429]/40 uppercase tracking-wide">Athletic Quotient</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    {profile.grs_test.tier && (
+                      <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                        profile.grs_test.tier.toLowerCase() === "elite"  ? "bg-purple-500/20 text-purple-300" :
+                        profile.grs_test.tier.toLowerCase() === "gold"   ? "bg-[#f0b429]/20 text-[#f0b429]" :
+                        profile.grs_test.tier.toLowerCase() === "silver" ? "bg-white/20 text-white/70" :
+                        "bg-amber-900/30 text-amber-400"
+                      }`}>
+                        {profile.grs_test.tier.toUpperCase()}
+                      </span>
+                    )}
+                    {profile.grs_test.coachVerified && (
+                      <div className="mt-1.5 flex items-center justify-end gap-1 text-[#f0b429]/50">
+                        <CheckCircle className="h-3 w-3" />
+                        <span className="text-[9px]">Coach verified</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* AI Match Analysis */}
+          {profile.analysis_history && (
+            <div className="mx-5 mb-5">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[#f0b429]/50 mb-2">
+                AI Match Analysis
+              </p>
+              <div className="rounded-2xl border border-[#f0b429]/10 bg-[#f0b429]/5 p-4 space-y-3 overflow-hidden">
+
+                {/* Session count + latest score */}
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[10px] text-[#f0b429]/40 uppercase tracking-wide">Sessions</p>
+                    <p className="text-xl font-extrabold text-white">
+                      {profile.analysis_history.session_count}
+                      <span className="text-xs font-normal text-[#f0b429]/40 ml-1">analysed</span>
+                    </p>
+                  </div>
+                  {profile.analysis_history.latest_score !== null && (
+                    <div className="text-right">
+                      <p className="text-[10px] text-[#f0b429]/40 uppercase tracking-wide">Latest Rating</p>
+                      <p className="text-xl font-extrabold text-[#f0b429]">
+                        {profile.analysis_history.latest_score}
+                        <span className="text-xs font-normal text-[#f0b429]/40">/10</span>
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Progress bars — oldest left → newest right */}
+                {profile.analysis_history.score_history.length > 1 && (() => {
+                  const hist = profile.analysis_history!.score_history;
+                  const newest = hist[0].score;
+                  const oldest = hist[hist.length - 1].score;
+                  const diff = newest - oldest;
+                  const trend = diff >= 1 ? "↑ Improving" : diff <= -1 ? "↓ Declining" : "→ Consistent";
+                  const trendColor = diff >= 1 ? "text-green-400" : diff <= -1 ? "text-red-400" : "text-[#f0b429]/50";
+                  return (
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <p className="text-[9px] text-[#f0b429]/30 uppercase tracking-wide">Progress (oldest → latest)</p>
+                        <p className={`text-[9px] font-bold ${trendColor}`}>{trend}</p>
+                      </div>
+                      <div className="flex items-end gap-1 h-24">
+                        {[...hist].reverse().map((s, i) => (
+                          <div
+                            key={i}
+                            title={`${s.date}: ${s.score}/10`}
+                            style={{ height: `${Math.max(15, s.score * 10)}%` }}
+                            className={`flex-1 rounded-sm ${
+                              i === hist.length - 1 ? "bg-[#f0b429]" : "bg-[#f0b429]/25"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Latest strengths */}
+                {profile.analysis_history.latest_strengths.length > 0 && (
+                  <div>
+                    <p className="text-[9px] text-[#f0b429]/30 uppercase tracking-wide mb-1.5">Latest Strengths</p>
+                    <ul className="space-y-1">
+                      {profile.analysis_history.latest_strengths.map((s, i) => (
+                        <li key={i} className="flex items-start gap-1.5 text-[11px] text-white/70 leading-snug">
+                          <span className="text-[#f0b429] flex-shrink-0">✓</span>
+                          {s}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+              </div>
             </div>
           )}
 
@@ -198,25 +366,52 @@ export default async function PublicPlayerProfile({ params }: { params: Promise<
           </div>
         </div>
 
-        {/* Highlight Reel — showcase + AI-generated clips */}
-        <div className="mt-6">
-          <HighlightReel
-            clips={showcaseClips}
-            mode="public"
-          />
-        </div>
+        {/* Profile completion nudge — only visible to the profile owner */}
+        <PublicProfileCompletionNudge
+          profileId={profile.id}
+          sport={profile.sport || undefined}
+          position={profile.position || undefined}
+          province={profile.province || undefined}
+          ageGroup={profile.age_group || undefined}
+          pct={profilePct}
+        />
 
-        {/* Talent Prediction — scouts see this as the key signal */}
+        {/* Passport Radar — full-width below the card */}
         <div className="mt-6">
-          <PotentialCard
-            playerId={profile.id}
+          <PublicPassportTabs
+            drillScores={profile.drill_scores ?? []}
+            skillScores={profile.skill_scores ?? []}
+            coachRatings={profile.coach_ratings ?? []}
+            assessmentDomains={profile.assessment_domains ?? []}
+            positionCoachVerified={profile.position_verified ?? false}
+            physicalAxes={profile.physical_axes ?? []}
             playerName={profile.name}
-            isPublicView={true}
+            sport={profile.sport}
+            position={profile.position}
+            xpTotal={profile.xp_total ?? 0}
+            dailyStreak={profile.daily_streak ?? 0}
+            trainedMinutes={profile.trained_minutes ?? 0}
           />
         </div>
 
-        {/* Representation enquiry — scouts send formal approach to GrassRoots */}
-        <RepresentationForm playerId={profile.id} playerName={profile.name} />
+        {/* Accordion — Profile Strength, Drill Analysis, Talent Prediction, Get Represented, Download PDF */}
+        <PublicProfileAccordion
+          playerId={profile.id}
+          playerName={profile.name}
+          sport={profile.sport ?? ""}
+          position={profile.position ?? ""}
+          province={profile.province ?? ""}
+          ageGroup={profile.age_group}
+          profilePct={profilePct}
+          drillScores={profile.drill_scores ?? []}
+          club={profile.club}
+          school={profile.school}
+          bio={profile.bio}
+          heightCm={profile.height_cm}
+          weightKg={profile.weight_kg}
+          preferredFoot={profile.preferred_foot}
+          verificationStatus={profile.verification_status}
+        />
 
         {/* Ad — player-profile-bottom (high-intent scout audience) */}
         <div className="mt-6">

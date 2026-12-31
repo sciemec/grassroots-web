@@ -1,11 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, CheckCircle, Users } from "lucide-react";
 import { normalizePhone } from "@/lib/phone-normalize";
 import { COUNTRIES } from "@/lib/countries";
+import { useAuthStore } from "@/lib/auth-store";
+import { trackEvent } from "@/lib/meta-pixel";
+
+const ZW_PROVINCES = [
+  "Harare", "Bulawayo", "Manicaland", "Mashonaland Central",
+  "Mashonaland East", "Mashonaland West", "Masvingo",
+  "Matabeleland North", "Matabeleland South", "Midlands",
+];
 
 interface FormData {
   first_name: string;
@@ -13,6 +21,8 @@ interface FormData {
   gender: "male" | "female" | "";
   age: string;
   country: string;
+  province: string;
+  address: string;
   contactType: "email" | "phone";
   email: string;
   phone: string;
@@ -26,6 +36,8 @@ export default function RegisterCoachPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [form, setForm] = useState<FormData>({
     first_name: "",
@@ -33,6 +45,8 @@ export default function RegisterCoachPage() {
     gender: "",
     age: "",
     country: "Zimbabwe",
+    province: "",
+    address: "",
     contactType: "email",
     email: "",
     phone: "",
@@ -50,7 +64,8 @@ export default function RegisterCoachPage() {
     form.age !== "" &&
     parseInt(form.age) >= 18 &&
     parseInt(form.age) <= 100 &&
-    form.country !== "";
+    form.country !== "" &&
+    form.province !== "";
 
   const contactValid =
     form.contactType === "email"
@@ -65,6 +80,8 @@ export default function RegisterCoachPage() {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setError(null);
+    setRetryCountdown(null);
+    if (retryTimerRef.current) clearInterval(retryTimerRef.current);
     try {
       const body: Record<string, unknown> = {
         first_name: form.first_name.trim(),
@@ -73,6 +90,8 @@ export default function RegisterCoachPage() {
         gender: form.gender,
         age: parseInt(form.age),
         country: form.country,
+        province: form.province,
+        ...(form.address.trim() ? { address: form.address.trim() } : {}),
         password: form.password,
         password_confirmation: form.confirmPassword,
         role: "coach",
@@ -83,51 +102,105 @@ export default function RegisterCoachPage() {
         body.phone = normalizePhone(form.phone.trim());
       }
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 90_000);
       let res: Response;
-      try {
-        res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        });
-      } catch (fetchErr) {
-        if ((fetchErr as { name?: string }).name === "AbortError") {
-          throw new Error("Server is waking up — please try again in 30 seconds.");
-        }
-        throw new Error("Cannot reach server. Check your connection and try again.");
-      } finally {
-        clearTimeout(timeout);
-      }
+      res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
 
       if (!res.ok) {
-        if (res.status >= 500) throw new Error("__waking__");
-        const data = await res.json().catch(() => ({}));
-        const msg =
-          data.message ||
-          (data.errors ? Object.values(data.errors).flat().join(" ") : null) ||
-          "Registration failed. Please try again.";
-        throw new Error(msg);
+        if (res.status === 503 || res.status === 504) throw new Error("__waking__");
+        const data = await res.json().catch(() => ({})) as {
+          message?: string;
+          errors?: Record<string, string[]>;
+        };
+
+        // Parse Laravel field-level validation errors into specific messages.
+        // Must check data.errors BEFORE data.message — Laravel always sets
+        // message:"Validation failed" regardless of which field failed.
+        if (data.errors && Object.keys(data.errors).length > 0) {
+          const fieldLabels: Record<string, string> = {
+            email:    "Email",
+            phone:    "Phone number",
+            password: "Password",
+            name:     "Name",
+          };
+          const msgs = Object.entries(data.errors).map(([field, messages]) => {
+            const label = fieldLabels[field] ?? field;
+            const rawMsg = messages[0] ?? "";
+            if (rawMsg.includes("already been taken") && field === "email") {
+              return "This email is already registered — try signing in instead.";
+            }
+            if (rawMsg.includes("already exists") && field === "email") {
+              return "This email is already registered — try signing in instead.";
+            }
+            if (rawMsg.includes("already been taken") && field === "phone") {
+              return "This phone number is already registered — try signing in instead.";
+            }
+            return `${label}: ${rawMsg}`;
+          });
+          throw new Error(msgs.join(" · "));
+        }
+
+        // Fall back to message field with friendly rewrites
+        const raw = data.message ?? "Registration failed. Please try again.";
+        const friendly: Record<string, string> = {
+          "Validation failed":
+            "Some details are invalid. Check your email or password and try again.",
+          "The email has already been taken.":
+            "This email is already registered — try signing in instead.",
+          "The phone has already been taken.":
+            "This phone number is already registered — try signing in instead.",
+        };
+        throw new Error(friendly[raw] ?? raw);
       }
 
       const data = await res.json();
 
       if (data.token) {
-        localStorage.setItem("auth_token", data.token);
+        useAuthStore.getState().login({
+          id:    data.user?.id    ?? "",
+          name:  data.user?.name  ?? `${form.first_name.trim()} ${form.surname.trim()}`,
+          email: data.user?.email ?? (form.contactType === "email" ? form.email.trim().toLowerCase() : ""),
+          role:  "coach",
+          token: data.token,
+        });
       }
       if (data.user?.id) {
         localStorage.setItem("player_id", data.user.id);
       }
 
-      router.push("/login?registered=1");
+      trackEvent('CompleteRegistration');
+      if (data.token) {
+        router.push("/onboarding?role=coach");
+      } else {
+        router.push("/login?registered=1");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      const msg = err instanceof Error ? err.message : "Something went wrong.";
+      setError(msg);
+      if (msg === "__waking__") setRetryCountdown(30);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (retryCountdown === null) return;
+    if (retryCountdown <= 0) {
+      setRetryCountdown(null);
+      void handleSubmit();
+      return;
+    }
+    retryTimerRef.current = setInterval(() => {
+      setRetryCountdown((c) => (c !== null ? c - 1 : null));
+    }, 1000);
+    return () => {
+      if (retryTimerRef.current) clearInterval(retryTimerRef.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryCountdown]);
 
   return (
     <div className="min-h-screen bg-[#f4f2ee] flex items-center justify-center p-4">
@@ -158,8 +231,15 @@ export default function RegisterCoachPage() {
                 <p className="font-semibold">⏳ Server is starting up</p>
                 <p className="mt-1 text-xs leading-relaxed">
                   Our server wakes up after a short rest — usually 30 seconds.
-                  Wait a moment then tap Register again.
+                  {retryCountdown !== null && ` Auto-retrying in ${retryCountdown}s…`}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => { setRetryCountdown(null); void handleSubmit(); }}
+                  className="mt-2 text-xs underline text-amber-700 hover:text-amber-900"
+                >
+                  Retry now
+                </button>
               </div>
             ) : (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
@@ -241,6 +321,31 @@ export default function RegisterCoachPage() {
                 </select>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1.5">Province <span className="text-red-400">*</span></label>
+                <select
+                  value={form.province}
+                  onChange={(e) => set("province", e.target.value)}
+                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
+                >
+                  <option value="">Select province…</option>
+                  {ZW_PROVINCES.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1.5">Address <span className="text-gray-400 font-normal">(optional)</span></label>
+                <input
+                  type="text"
+                  value={form.address}
+                  onChange={(e) => set("address", e.target.value)}
+                  placeholder="e.g. 12 Samora Machel Ave, Harare"
+                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
               <button
                 disabled={!canProceedStep1}
                 onClick={() => setStep(2)}
@@ -279,6 +384,10 @@ export default function RegisterCoachPage() {
                     value={form.email}
                     onChange={(e) => set("email", e.target.value)}
                     placeholder="you@example.com"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="email"
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 ) : (
@@ -308,6 +417,10 @@ export default function RegisterCoachPage() {
                     value={form.password}
                     onChange={(e) => set("password", e.target.value)}
                     placeholder="Min. 8 characters"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="new-password"
                     className="w-full px-3 py-2.5 pr-10 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <button
@@ -327,6 +440,10 @@ export default function RegisterCoachPage() {
                   value={form.confirmPassword}
                   onChange={(e) => set("confirmPassword", e.target.value)}
                   placeholder="Repeat password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="new-password"
                   className={`w-full px-3 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 ${
                     form.confirmPassword && form.password !== form.confirmPassword
                       ? "border-red-300 bg-red-50"

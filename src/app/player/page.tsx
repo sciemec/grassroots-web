@@ -1,733 +1,985 @@
-﻿"use client";
+"use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Zap, BookOpen, Dumbbell, Activity, Award,
-  Video, TrendingUp, ShieldCheck, GraduationCap,
-  Radio, ChevronRight, Trophy, Flame, Star, ClipboardList, Crosshair,
-  MapPin, Brain, BookMarked, Sparkles, Globe, CheckCircle2, ArrowRight, Lock,
-  Layers, UserCircle, BarChart2, ListChecks, Milestone, BadgeCheck,
-  Wind, Footprints, Target, Swords, Hand, Palette, Sprout, Dna,
-  Play, HeartPulse, ScanLine, Camera, Wand2, ArrowUpRight,
-  Bell, Users, Eye,
-} from "lucide-react";
+  IconUser,
+  IconShieldCheck,
+  IconRoute,
+  IconBallFootball,
+  IconClipboardList,
+  IconVideo,
+  IconRun,
+  IconTarget,
+  IconFolderStar,
+  IconBook,
+  IconLock,
+  IconUsers,
+  IconChevronRight,
+  IconArrowRight,
+  IconShield,
+  IconActivity,
+  IconHandFinger,
+  IconWorld,
+  IconBrain,
+  IconChalkboard,
+  IconHeart,
+  IconCoin,
+  IconSearch,
+  IconSend,
+  IconGiftCard,
+  IconLockFilled,
+  IconNews,
+} from "@tabler/icons-react";
+
+// Hide the "Looking For Club?" hub card — the LFC toggle lives on /player/find-team
+const SHOW_LFC_CARD = false;
 import { useAuthStore } from "@/lib/auth-store";
-import { getCurrentStreak } from "@/lib/success/streak";
+import { useSportFeatures } from "@/hooks/useSportFeatures";
 import api from "@/lib/api";
-import WeeklyChallenges from "@/components/challenges/WeeklyChallenges";
-import { useSport } from "@/lib/use-sport";
-import SportSwitcher from "@/components/ui/SportSwitcher";
+import WaButton from "@/components/ui/WaButton";
+import { useSeasonal } from "@/hooks/useSeasonal";
 
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
-}
+// ─── Section label ────────────────────────────────────────────────────────────
 
-const WIRE = [
-  "K.M. (U17 Striker, Harare) just clocked a 2.84s 20m sprint benchmark",
-  "T.N. (U13 Midfielder, Bulawayo) cleared a 45cm vertical leap threshold",
-  "Coach Moyo logged a 4-3-3 tactical blueprint for Matabeleland North",
-  "Zimbiru Primary School NASH cohort synced to National Talent Database",
-  "S.G. (Senior Wingback, Manicaland) logged a 15s heart rate recovery index",
-  "Teach for Zimbabwe Mobile Lab activated for Hwange District schools",
-];
-
-// Pathway stages â€” a player progresses through these over their career
-const PATHWAY_STAGES = [
-  { id: "primary",    label: "Primary",    sub: "U10â€“U12", ageGroups: ["u10", "u11", "u12"] },
-  { id: "secondary",  label: "Secondary",  sub: "U13â€“U16", ageGroups: ["u13", "u14", "u15", "u16"] },
-  { id: "junior_pro", label: "Junior Pro", sub: "U17â€“U19", ageGroups: ["u17", "u18", "u19"] },
-  { id: "senior",     label: "Senior",     sub: "20+",     ageGroups: ["senior", "open"] },
-  { id: "pro",        label: "Pro / Scholarship", sub: "Goal",  ageGroups: [] },
-];
-
-function getPathwayStage(ageGroup?: string): number {
-  if (!ageGroup) return 1; // default Secondary
-  const ag = ageGroup.toLowerCase().replace(/\s/g, "");
-  for (let i = 0; i < PATHWAY_STAGES.length - 1; i++) {
-    if (PATHWAY_STAGES[i].ageGroups.some((a) => ag.includes(a))) return i;
-  }
-  return 1;
-}
-
-function LiveWireTicker() {
-  const [wireIndex, setWireIndex] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setWireIndex((p) => (p + 1) % WIRE.length), 4500);
-    return () => clearInterval(id);
-  }, []);
+function SectionLabel({ label }: { label: string }) {
   return (
-    <p className="text-xs font-semibold truncate" style={{ color: "#92400e" }}>
-      {WIRE[wireIndex]}
-    </p>
+    <div
+      style={{
+        color: "#777",
+        fontSize: 11,
+        fontWeight: 700,
+        textTransform: "uppercase",
+        letterSpacing: "0.5px",
+        marginBottom: 10,
+        marginTop: 28,
+        paddingLeft: 2,
+      }}
+    >
+      {label}
+    </div>
   );
 }
 
-function SectionLabel({ children }: { children: string }) {
-  return (
-    <p className="text-[9px] font-black uppercase tracking-[0.18em] mb-3 ml-0.5 flex items-center gap-2"
-      style={{ color: "#9ca3af" }}>
-      <span className="inline-block w-4 h-px bg-gray-300" />
-      {children}
-    </p>
-  );
-}
+// ─── Hub card ─────────────────────────────────────────────────────────────────
 
 function HubCard({
-  href, icon: Icon, iconBg, iconColor, label, desc, badge,
+  href,
+  iconBg,
+  iconColor,
+  icon: Icon,
+  title,
+  subtitle,
 }: {
-  href: string; icon: React.ElementType; iconBg: string; iconColor: string;
-  label: string; desc: string; badge?: string;
+  href: string;
+  iconBg: string;
+  iconColor: string;
+  icon: React.ComponentType<{ size?: number | string; color?: string }>;
+  title: string;
+  subtitle: string;
 }) {
   return (
-    <Link href={href}
-      className="group bg-white rounded-2xl p-4 flex flex-col gap-3 border border-gray-200 hover:border-[#1a5c2a] shadow-sm hover:shadow-md transition-all relative overflow-hidden">
-      {badge && (
-        <span className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full text-white"
-          style={{ backgroundColor: "#1a5c2a" }}>{badge}</span>
-      )}
-      <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: iconBg }}>
-        <Icon size={16} style={{ color: iconColor }} />
+    <Link
+      href={href}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        background: "#151515",
+        borderRadius: 12,
+        padding: "12px 14px",
+        textDecoration: "none",
+        marginBottom: 8,
+      }}
+    >
+      {/* Icon box */}
+      <div
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          background: iconBg,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <Icon size={18} color={iconColor} />
       </div>
-      <div>
-        <h4 className="text-xs font-black uppercase tracking-wide leading-none text-gray-900">{label}</h4>
-        <p className="text-[11px] font-medium mt-1 leading-snug text-gray-400">{desc}</p>
+
+      {/* Text */}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ color: "#fff", fontSize: 13, fontWeight: 500 }}>{title}</div>
+        <div style={{ color: "#777", fontSize: 10.5, marginTop: 2 }}>{subtitle}</div>
       </div>
-      <ChevronRight size={12} className="absolute bottom-4 right-4 text-gray-300 group-hover:text-[#1a5c2a] group-hover:translate-x-0.5 transition-all" />
+
+      {/* Chevron */}
+      <IconChevronRight size={16} color="#555" />
     </Link>
   );
 }
 
-function DarkCTA({ href, icon: Icon, iconColor, title, sub }: {
-  href: string; icon: React.ElementType; iconColor: string; title: string; sub: string;
-}) {
-  return (
-    <Link href={href}
-      className="group rounded-2xl p-4 flex items-center justify-between transition-all hover:opacity-90"
-      style={{ background: "linear-gradient(135deg, #1a5c2a 0%, #14472a 100%)", border: "1px solid rgba(240,180,41,0.12)" }}>
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-          style={{ backgroundColor: "rgba(240,180,41,0.13)", border: "1px solid rgba(240,180,41,0.18)" }}>
-          <Icon size={15} style={{ color: iconColor }} />
-        </div>
-        <div>
-          <p className="text-xs font-black uppercase tracking-wide" style={{ color: "#f0b429" }}>{title}</p>
-          <p className="text-[10px] font-medium mt-0.5" style={{ color: "rgba(240,180,41,0.65)" }}>{sub}</p>
-        </div>
-      </div>
-      <ArrowRight size={13} style={{ color: "#f0b429" }} className="group-hover:translate-x-0.5 transition-transform" />
-    </Link>
-  );
-}
+// ─── Community Support Card hub card (locked / unlocked) ─────────────────────
 
-// Sport-specific Skill Lab cards
-const SPORT_SKILL_CARDS: Record<string, { href: string; icon: React.ElementType; iconBg: string; iconColor: string; label: string; desc: string }[]> = {
-  football:   [
-    { href: "/player/dribbling",   icon: Wind,        iconBg: "#dbeafe", iconColor: "#2563eb", label: "Dribbling",      desc: "1v1 Â· close control Â· AI feedback" },
-    { href: "/player/first-touch", icon: Hand,        iconBg: "#dcfce7", iconColor: "#16a34a", label: "First Touch",    desc: "Receive Â· control Â· turn under pressure" },
-    { href: "/player/shooting",    icon: Target,      iconBg: "#fee2e2", iconColor: "#dc2626", label: "Shooting",       desc: "Technique Â· power Â· placement Â· AI score" },
-    { href: "/player/sprint",      icon: Footprints,  iconBg: "#fef3c7", iconColor: "#d97706", label: "Sprint",         desc: "Speed Â· acceleration Â· 20m benchmark" },
-    { href: "/player/passing",     icon: ArrowUpRight,iconBg: "#dcfce7", iconColor: "#059669", label: "Passing",        desc: "Vision Â· technique Â· AI score" },
-    { href: "/player/tackling",    icon: Swords,      iconBg: "#ede9fe", iconColor: "#7c3aed", label: "Tackling",       desc: "Timing Â· body shape Â· defensive skills" },
-    { href: "/player/similar",     icon: ScanLine,    iconBg: "#f0fdf4", iconColor: "#15803d", label: "Players Like Me",desc: "Find athletes with your style" },
-  ],
-  rugby: [
-    { href: "/player/sprint",   icon: Footprints,  iconBg: "#fef3c7", iconColor: "#d97706", label: "Speed & Evasion",desc: "Acceleration Â· side-step Â· line breaks" },
-    { href: "/player/passing",  icon: ArrowUpRight,iconBg: "#dcfce7", iconColor: "#059669", label: "Passing",        desc: "Offloads Â· spiral pass Â· quick ball" },
-    { href: "/player/tackling", icon: Swords,      iconBg: "#ede9fe", iconColor: "#7c3aed", label: "Tackling",       desc: "Low body position Â· wrap Â· drive" },
-    { href: "/player/drills",   icon: Dumbbell,    iconBg: "#dbeafe", iconColor: "#2563eb", label: "Rugby Drills",   desc: "Lineout Â· scrum Â· contact drills" },
-  ],
-  netball: [
-    { href: "/player/passing",  icon: ArrowUpRight,iconBg: "#dcfce7", iconColor: "#059669", label: "Passing",        desc: "Chest pass Â· lob Â· shoulder pass" },
-    { href: "/player/shooting", icon: Target,      iconBg: "#fee2e2", iconColor: "#dc2626", label: "Shooting",       desc: "Goal circle Â· angles Â· under pressure" },
-    { href: "/player/sprint",   icon: Footprints,  iconBg: "#fef3c7", iconColor: "#d97706", label: "Footwork",       desc: "Pivoting Â· landing Â· court movement" },
-    { href: "/player/drills",   icon: Dumbbell,    iconBg: "#dbeafe", iconColor: "#2563eb", label: "Netball Drills", desc: "Intercepts Â· feeds Â· defending" },
-  ],
-  athletics: [
-    { href: "/player/sprint",        icon: Footprints,iconBg: "#fef3c7", iconColor: "#d97706", label: "Sprint",           desc: "Reaction Â· acceleration Â· finish" },
-    { href: "/player/biomechanics",  icon: Activity,  iconBg: "#dcfce7", iconColor: "#15803d", label: "Movement Check",   desc: "Stride Â· arm mechanics Â· technique AI" },
-    { href: "/player/drills",        icon: Dumbbell,  iconBg: "#dbeafe", iconColor: "#2563eb", label: "Athletics Drills", desc: "Bounding Â· hurdles Â· plyometrics" },
-    { href: "/player/assessment",    icon: Star,      iconBg: "#fdf4ff", iconColor: "#a21caf", label: "Athletic Profile", desc: "6-test battery Â· speed Â· jump Â· balance" },
-  ],
-  basketball: [
-    { href: "/player/dribbling", icon: Wind,        iconBg: "#dbeafe", iconColor: "#2563eb", label: "Ball Handling",     desc: "Crossover Â· hesitation Â· tight control" },
-    { href: "/player/shooting",  icon: Target,      iconBg: "#fee2e2", iconColor: "#dc2626", label: "Shooting",          desc: "Form Â· mid-range Â· three-point AI score" },
-    { href: "/player/passing",   icon: ArrowUpRight,iconBg: "#dcfce7", iconColor: "#059669", label: "Passing",           desc: "Bounce pass Â· assist vision Â· timing" },
-    { href: "/player/drills",    icon: Dumbbell,    iconBg: "#dbeafe", iconColor: "#2563eb", label: "Basketball Drills", desc: "Pick & roll Â· layup Â· defensive slides" },
-  ],
-  cricket: [
-    { href: "/player/drills",    icon: Dumbbell,    iconBg: "#dbeafe", iconColor: "#2563eb", label: "Batting Drills",    desc: "Stance Â· shot selection Â· footwork" },
-    { href: "/player/drills",    icon: Target,      iconBg: "#fee2e2", iconColor: "#dc2626", label: "Bowling Drills",    desc: "Run-up Â· release Â· swing / seam" },
-    { href: "/player/sprint",    icon: Footprints,  iconBg: "#fef3c7", iconColor: "#d97706", label: "Running",           desc: "Between wickets Â· acceleration" },
-    { href: "/player/drills",    icon: Star,        iconBg: "#fdf4ff", iconColor: "#a21caf", label: "Cricket Drills",    desc: "Fielding Â· catching Â· throwing" },
-  ],
-  swimming: [
-    { href: "/player/sprint",       icon: Footprints,iconBg: "#fef3c7", iconColor: "#d97706", label: "Speed Sets",      desc: "Sprint intervals Â· turn training" },
-    { href: "/player/biomechanics", icon: Activity,  iconBg: "#dcfce7", iconColor: "#15803d", label: "Stroke Check",    desc: "Technique analysis Â· AI feedback" },
-    { href: "/player/drills",       icon: Dumbbell,  iconBg: "#dbeafe", iconColor: "#2563eb", label: "Swimming Drills", desc: "Catch Â· pull Â· kick patterns" },
-    { href: "/player/drills",       icon: TrendingUp,iconBg: "#dcfce7", iconColor: "#16a34a", label: "Endurance",       desc: "Distance sets Â· pace control" },
-  ],
-  tennis: [
-    { href: "/player/sprint",   icon: Footprints,  iconBg: "#fef3c7", iconColor: "#d97706", label: "Footwork",       desc: "Split step Â· recovery Â· court coverage" },
-    { href: "/player/drills",   icon: Target,      iconBg: "#fee2e2", iconColor: "#dc2626", label: "Groundstrokes",  desc: "Forehand Â· backhand Â· consistency" },
-    { href: "/player/drills",   icon: ArrowUpRight,iconBg: "#dcfce7", iconColor: "#059669", label: "Serve",          desc: "Toss Â· contact Â· spin variation" },
-    { href: "/player/drills",   icon: Dumbbell,    iconBg: "#dbeafe", iconColor: "#2563eb", label: "Tennis Drills",  desc: "Net play Â· approach Â· volleys" },
-  ],
-  volleyball: [
-    { href: "/player/passing",  icon: ArrowUpRight,iconBg: "#dcfce7", iconColor: "#059669", label: "Setting",           desc: "Hand position Â· tempo Â· vision" },
-    { href: "/player/sprint",   icon: Footprints,  iconBg: "#fef3c7", iconColor: "#d97706", label: "Court Movement",    desc: "Dig Â· chase Â· dive technique" },
-    { href: "/player/drills",   icon: Target,      iconBg: "#fee2e2", iconColor: "#dc2626", label: "Attacking",         desc: "Approach Â· arm swing Â· block" },
-    { href: "/player/drills",   icon: Dumbbell,    iconBg: "#dbeafe", iconColor: "#2563eb", label: "Volleyball Drills", desc: "Serve Â· receive Â· transition" },
-  ],
-  hockey: [
-    { href: "/player/dribbling", icon: Wind,        iconBg: "#dbeafe", iconColor: "#2563eb", label: "Stick Skills",   desc: "Close control Â· 3D skills Â· evasion" },
-    { href: "/player/passing",   icon: ArrowUpRight,iconBg: "#dcfce7", iconColor: "#059669", label: "Passing",        desc: "Flat Â· hit Â· aerial Â· self-pass" },
-    { href: "/player/shooting",  icon: Target,      iconBg: "#fee2e2", iconColor: "#dc2626", label: "Shooting",       desc: "Drag flick Â· slap Â· deflection" },
-    { href: "/player/drills",    icon: Dumbbell,    iconBg: "#dbeafe", iconColor: "#2563eb", label: "Hockey Drills",  desc: "Press Â· defence Â· penalty corners" },
-  ],
-};
+function GiftCardHubCard({ unlock }: { unlock: GiftCardUnlock | null }) {
+  const locked = unlock ? !unlock.can_unlock : false; // null = loading, treat as unlocked to avoid flash
 
-const SPORT_PATHWAY_LABEL: Record<string, string> = {
-  football:   "Professional Football Pathway",
-  rugby:      "Rugby Development Pathway",
-  netball:    "Netball Excellence Pathway",
-  athletics:  "Athletics Career Pathway",
-  basketball: "Basketball Development Pathway",
-  cricket:    "Cricket Career Pathway",
-  swimming:   "Swimming Development Pathway",
-  tennis:     "Tennis Career Pathway",
-  volleyball: "Volleyball Development Pathway",
-  hockey:     "Hockey Development Pathway",
-};
-
-export default function PlayerDashboardHome() {
-  const router   = useRouter();
-  const user     = useAuthStore((s) => s.user);
-  const hydrated = useAuthStore((s) => s._hasHydrated);
-  const { activeSport, setActiveSport } = useSport();
-  const [sessionCount,  setSessionCount]  = useState<number | null>(null);
-  const [streak,        setStreak]        = useState<number | null>(null);
-  const [aqScore,       setAqScore]       = useState<number | null>(null);
-  const [todayDone,     setTodayDone]     = useState(false);
-  const [athleticScore, setAthleteScore]  = useState<number | null>(null);
-  const [lastTestDays,  setLastTestDays]  = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    if (!user) router.replace("/login");
-  }, [hydrated, user, router]);
-
-  useEffect(() => {
-    if (!hydrated || !user) return;
-
-    // THUTO Score from localStorage
-    try {
-      const raw = localStorage.getItem("grs_active_session");
-      if (raw) {
-        const state = JSON.parse(raw);
-        if (state?.result?.aq != null) setAqScore(Math.round(state.result.aq));
-      }
-      // Check if today's check-in is done
-      const checkins = JSON.parse(localStorage.getItem("gs_goal_missions") || "[]");
-      const today = new Date().toISOString().slice(0, 10);
-      setTodayDone(checkins.some((c: { mission_date?: string; status?: string }) =>
-        c.mission_date === today && c.status === "done"));
-    } catch { /* storage unavailable */ }
-
-    // GRS Athletic Test Battery results
-    try {
-      const athleticRaw = localStorage.getItem("grs_athletic_results");
-      if (athleticRaw) {
-        const results = JSON.parse(athleticRaw);
-        if (Array.isArray(results) && results.length > 0) {
-          const latest = results[results.length - 1];
-          if (latest?.composite != null) setAthleteScore(Math.round(latest.composite));
-          if (latest?.date) {
-            const days = Math.floor((Date.now() - new Date(latest.date).getTime()) / 86_400_000);
-            setLastTestDays(days);
-          }
-        }
-      }
-    } catch { /* storage unavailable */ }
-
-    setStreak(getCurrentStreak());
-
-    api.get("/sessions")
-      .then((res) => {
-        const data = res.data;
-        const items: Array<{ aq_score?: number; overall_score?: number }> = Array.isArray(data)
-          ? data : Array.isArray(data?.data) ? data.data : [];
-        setSessionCount(items.length);
-        const latest = items[0];
-        if (latest?.aq_score != null) setAqScore(Math.round(latest.aq_score));
-        else if (latest?.overall_score != null) setAqScore(Math.round(latest.overall_score));
-      })
-      .catch(() => {});
-  }, [hydrated, user]);
-
-  if (!hydrated || !user) {
+  if (!locked) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: "#f4f2ee" }}>
-        <Activity className="animate-spin" size={28} style={{ color: "#1a5c2a" }} />
-      </div>
+      <Link
+        href="/player/gift-card"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          background: "#151515",
+          borderRadius: 12,
+          padding: "12px 14px",
+          textDecoration: "none",
+          marginBottom: 8,
+        }}
+      >
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: "#854f0b", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <IconGiftCard size={18} color="#fac775" />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ color: "#fff", fontSize: 13, fontWeight: 500 }}>Community Support Card</div>
+          <div style={{ color: "#777", fontSize: 10.5, marginTop: 2 }}>Ask your community for kit and equipment support.</div>
+        </div>
+        <IconChevronRight size={16} color="#555" />
+      </Link>
     );
   }
 
-  const initials    = user.name ? user.name.slice(0, 2).toUpperCase() : "GR";
-  const stageIndex  = getPathwayStage((user as unknown as Record<string, string>).age_group);
-  const currentStage = PATHWAY_STAGES[stageIndex];
-  const nextStage    = PATHWAY_STAGES[stageIndex + 1];
+  // Locked — show what's missing, always link to /player/gift-card
+  const subtitle = !unlock!.verified
+    ? "Verify your identity with an admin to unlock"
+    : "Guardian consent required — ask your guardian to log in";
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#f4f2ee" }}>
+    <Link
+      href="/player/gift-card"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        background: "#151515",
+        borderRadius: 12,
+        padding: "12px 14px",
+        textDecoration: "none",
+        marginBottom: 8,
+        opacity: 0.75,
+      }}
+    >
+      <div style={{ position: "relative", width: 36, height: 36, flexShrink: 0 }}>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: "#2a2a2a", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <IconGiftCard size={18} color="#555" />
+        </div>
+        <div style={{ position: "absolute", bottom: -3, right: -3, background: "#f59e0b", borderRadius: 6, padding: "1px 3px" }}>
+          <IconLockFilled size={9} color="#000" />
+        </div>
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ color: "#aaa", fontSize: 13, fontWeight: 500 }}>Community Support Card</div>
+        <div style={{ color: "#f59e0b", fontSize: 10.5, marginTop: 2 }}>{subtitle}</div>
+      </div>
+      <IconChevronRight size={16} color="#555" />
+    </Link>
+  );
+}
 
-      {/* â”€â”€ Brand header â”€â”€ */}
-      <div style={{ backgroundColor: "#1a5c2a", borderBottom: "3px solid #f0b429" }}>
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs"
-              style={{ backgroundColor: "#f0b429", color: "#1a5c2a" }}>GRS</div>
-            <div>
-              <p className="font-black text-sm uppercase tracking-wider leading-none" style={{ color: "#f0b429" }}>GrassRoots Sports</p>
-              <p className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(240,180,41,0.7)" }}>Player Hub</p>
-            </div>
-          </div>
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl"
-            style={{ backgroundColor: "rgba(240,180,41,0.1)", border: "1px solid rgba(240,180,41,0.15)" }}>
-            <GraduationCap size={13} style={{ color: "#f0b429" }} />
-            <div>
-              <p className="text-[8px] font-black uppercase tracking-widest leading-none" style={{ color: "#f0b429" }}>Education Partner</p>
-              <p className="text-[10px] font-black uppercase" style={{ color: "#f0b429" }}>Teach For Zimbabwe</p>
-            </div>
-          </div>
+// ─── Drill group card (6 skills in one card) ──────────────────────────────────
+
+const DRILLS = [
+  { href: "/player/dribbling",   label: "Dribbling",   Icon: IconBallFootball },
+  { href: "/player/first-touch", label: "First Touch",  Icon: IconHandFinger   },
+  { href: "/player/passing",     label: "Passing",      Icon: IconArrowRight   },
+  { href: "/player/tackling",    label: "Tackling",     Icon: IconShield       },
+  { href: "/player/shooting",    label: "Shooting",     Icon: IconTarget       },
+  { href: "/player/sprint",      label: "Sprint",       Icon: IconRun          },
+];
+
+function DrillGroupCard() {
+  return (
+    <div
+      style={{
+        background: "#151515",
+        borderRadius: 14,
+        padding: "14px 14px 12px",
+        marginBottom: 8,
+      }}
+    >
+      <div
+        style={{
+          color: "#c8962a",
+          fontSize: 10.5,
+          fontWeight: 700,
+          textTransform: "uppercase",
+          letterSpacing: "0.6px",
+          marginBottom: 12,
+        }}
+      >
+        Player Technique Assessment
+      </div>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, 1fr)",
+          gap: 8,
+        }}
+      >
+        {DRILLS.map(({ href, label, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 6,
+              background: "#1e1e1e",
+              borderRadius: 10,
+              padding: "12px 6px",
+              textDecoration: "none",
+            }}
+          >
+            <Icon size={22} color="#fac775" />
+            <span style={{ color: "#fff", fontSize: 10.5, fontWeight: 500, textAlign: "center" }}>
+              {label}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+interface GiftCardUnlock {
+  verified: boolean;
+  guardian_consent_ok: boolean;
+  can_unlock: boolean;
+  is_minor: boolean;
+}
+
+export default function PlayerHubPage() {
+  const user  = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
+  const { hasFeature, sport: playerSport } = useSportFeatures();
+  const { campaign } = useSeasonal();
+  const [profilePct, setProfilePct] = useState<number | null>(null);
+  const [gcUnlock, setGcUnlock] = useState<GiftCardUnlock | null>(null);
+  const gcFetchedRef = useRef(false);
+  const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
+  const [showProfileBanner, setShowProfileBanner] = useState(false);
+  const [showPhoneBanner, setShowPhoneBanner] = useState(false);
+  const [showPhotoBanner, setShowPhotoBanner] = useState(false);
+  const [showSupportNotice, setShowSupportNotice] = useState(false);
+
+  useEffect(() => {
+    if (!token) return;
+    api
+      .get("/profile")
+      .then((res) => {
+        const raw = res.data ?? {};
+        const prof = raw.profile ?? {};
+
+        const pct: number = prof.profile_complete_pct ?? 0;
+        setProfilePct(pct);
+
+        // Poster banner: show when player has not yet set intents in Get Started.
+        // Dismissed for 3 days when user clicks ×.
+        const intents = raw.onboarding_intents;
+        const hasIntents = Array.isArray(intents) && intents.length > 0;
+        if (!hasIntents) {
+          const dismissedUntil = parseInt(
+            localStorage.getItem("grs_poster_banner_dismissed_until") ?? "0",
+            10
+          );
+          if (Date.now() >= dismissedUntil) setShowOnboardingBanner(true);
+        }
+
+        const missingPosition = !(prof.position_primary ?? prof.position);
+        const missingProvince = !raw.province;
+        const dismissed = localStorage.getItem("grs_profile_nudge_dismissed");
+        if (!dismissed && (missingPosition || missingProvince)) setShowProfileBanner(true);
+
+        const missingPhone = !raw.phone && !raw.whatsapp_number;
+        const phoneDismissed = localStorage.getItem("grs_phone_nudge_dismissed");
+        if (!phoneDismissed && missingPhone) setShowPhoneBanner(true);
+
+        const missingPhoto = !raw.photo_url;
+        const photoDismissed = localStorage.getItem("grs_photo_nudge_dismissed");
+        if (!photoDismissed && missingPhoto) setShowPhotoBanner(true);
+
+        localStorage.setItem(
+          "thuto_page_data",
+          JSON.stringify({
+            page:                  "player_hub",
+            profile_complete_pct:  pct,
+            position:              prof.position_primary ?? prof.position ?? "",
+            province:              raw.province ?? "",
+            sport:                 raw.sport ?? "football",
+            age_group:             raw.age_group ?? "",
+            country:               raw.country ?? "",
+            is_verified:           !!raw.is_verified,
+            has_bio:               !!(prof.bio),
+            has_photo:             !!(raw.photo_url ?? prof.photo_url),
+            missing_position:      missingPosition,
+            missing_province:      missingProvince,
+          })
+        );
+      })
+      .catch(() => {});
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    if (user?.role !== "player" && user?.role !== "athlete") return;
+    if (gcFetchedRef.current) return;
+    gcFetchedRef.current = true;
+    api.get("/gift-cards/unlock-status")
+      .then((r) => {
+        setGcUnlock(r.data);
+        // Don't show notice if they already have a draft or in_review card
+        if (r.data?.draft_id) return;
+        try {
+          const dismissedUntil = parseInt(
+            localStorage.getItem("grs_support_notice_dismissed_until") ?? "0",
+            10
+          );
+          if (Date.now() < dismissedUntil) return;
+        } catch {}
+        // Check for a live card (draft_id only covers draft/in_review)
+        api.get("/gift-cards/mine")
+          .then((mineRes) => {
+            const cards: { status: string }[] = mineRes.data?.data ?? [];
+            const hasOpenOrLive = cards.some((c) =>
+              ["draft", "in_review", "live"].includes(c.status)
+            );
+            if (!hasOpenOrLive) setShowSupportNotice(true);
+          })
+          .catch(() => setShowSupportNotice(true));
+      })
+      .catch(() => {});
+  }, [token, user?.role]);
+
+  // ── Icon palette shortcuts ──────────────────────────────────────────────────
+  const G  = "#1a5c2a"; // section 1 — green icon box
+  const GL = "#c0dd97"; // section 1 — green icon color
+  const O  = "#854f0b"; // section 2 — orange icon box
+  const OL = "#fac775"; // section 2 — orange icon color
+  const DG = "#173404"; // section 3 — dark green icon box
+  const N  = "#232323"; // sections 4 & 5 — neutral icon box
+  const NC = "#cccccc"; // sections 4 & 5 — neutral icon color
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#0e0e0e", paddingBottom: 48 }}>
+
+      {/* ── Header ─────────────────────────────────────────────────────────── */}
+      <div style={{ textAlign: "center", padding: "32px 16px 4px" }}>
+        <div
+          style={{
+            color: "#c8962a",
+            fontSize: 11,
+            fontWeight: 700,
+            letterSpacing: "1px",
+            textTransform: "uppercase",
+          }}
+        >
+          Grassroots Sports
+        </div>
+        <div style={{ color: "#fff", fontSize: 16, fontWeight: 700, marginTop: 4 }}>
+          Player Hub
         </div>
       </div>
 
-      {/* â”€â”€ Live wire ticker â”€â”€ */}
-      <div style={{ backgroundColor: "#fffbeb", borderBottom: "1px solid #fde68a" }}>
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-3">
-          <span className="shrink-0 inline-flex items-center gap-1 rounded text-[9px] font-black uppercase tracking-widest px-2 py-0.5 text-white"
-            style={{ backgroundColor: "#dc2626" }}>
-            <Radio size={9} className="animate-pulse" /> Live
-          </span>
-          <LiveWireTicker />
-        </div>
-      </div>
+      {/* ── Content ────────────────────────────────────────────────────────── */}
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: "0 16px" }}>
 
-      {/* â”€â”€ Sport switcher bar â”€â”€ */}
-      <div style={{ backgroundColor: "white", borderBottom: "1px solid #e5e7eb" }}>
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2.5">
-          <SportSwitcher activeSport={activeSport} onSelect={setActiveSport} size="sm" />
-        </div>
-      </div>
-
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-7">
-
-        {/* â”€â”€ Hero card â”€â”€ */}
-        <div className="rounded-2xl overflow-hidden shadow-sm">
-          <div className="relative px-5 pt-6 pb-5" style={{ background: "#1a5c2a" }}>
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold" style={{ color: "rgba(240,180,41,0.7)" }}>{greeting()},</p>
-                <h2 className="text-2xl font-black mt-0.5 leading-tight truncate" style={{ color: "#f0b429" }}>{user.name || "Athlete"}</h2>
-                <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                    style={{ backgroundColor: "rgba(240,180,41,0.15)", color: "#f0b429", border: "1px solid rgba(240,180,41,0.25)" }}>
-                    <ShieldCheck size={9} /> {currentStage.label} Â· {currentStage.sub}
-                  </span>
-                  {(user as unknown as Record<string, string>).province && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold" style={{ color: "rgba(240,180,41,0.7)" }}>
-                      <MapPin size={9} /> {(user as unknown as Record<string, string>).province}
-                    </span>
-                  )}
-                </div>
+        {/* Onboarding banner — shown until user completes or dismisses */}
+        {showOnboardingBanner && (
+          <div
+            style={{
+              background: "#2a1800",
+              border: "1px solid #c8962a",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginBottom: 12,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#c8962a", fontSize: 13, fontWeight: 700 }}>
+                Finish Get Started and get your poster
               </div>
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm shrink-0"
-                style={{ backgroundColor: "#f0b429", color: "#1a5c2a" }}>{initials}</div>
-            </div>
-
-            {/* Stat tiles */}
-            <div className="grid grid-cols-3 gap-2.5 mt-5">
-              {[
-                { label: "Sessions",    value: sessionCount !== null ? String(sessionCount) : "â€”", Icon: Activity },
-                { label: "Day Streak",  value: streak       !== null ? `${streak}d`         : "â€”", Icon: Flame },
-                { label: "THUTO Score", value: aqScore      !== null ? String(aqScore)       : "â€”", Icon: Star },
-              ].map(({ label, value, Icon }) => (
-                <div key={label} className="rounded-xl px-3 py-2.5 text-center"
-                  style={{ backgroundColor: "rgba(240,180,41,0.07)", border: "1px solid rgba(240,180,41,0.15)" }}>
-                  <Icon size={11} className="mx-auto mb-1" style={{ color: "rgba(240,180,41,0.55)" }} />
-                  <p className="text-base font-black leading-none" style={{ color: "#f0b429" }}>{value}</p>
-                  <p className="text-[9px] uppercase tracking-wide mt-0.5" style={{ color: "rgba(240,180,41,0.55)" }}>{label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-3 divide-x divide-[#1a5c2a]/10"
-            style={{ backgroundColor: "#f0fdf4", borderTop: "1px solid rgba(26,92,42,0.15)" }}>
-            {[
-              { href: "/player/profile",   label: "My Profile" },
-              { href: "/player/progress",  label: "Progress" },
-              { href: "/player/talent-id", label: "Scout CV" },
-            ].map(({ href, label }) => (
-              <Link key={href} href={href}
-                className="py-2.5 text-center text-[10px] font-black uppercase tracking-wider transition-colors hover:text-[#1a5c2a]"
-                style={{ color: "#6b7280" }}>{label}</Link>
-            ))}
-          </div>
-        </div>
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 1 â€” MY PATHWAY
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>1 Â· My Pathway</SectionLabel>
-          {/* Stage progress bar */}
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-sm font-black text-gray-900">{SPORT_PATHWAY_LABEL[activeSport] ?? "My Sports Pathway"}</h3>
-                <p className="text-[11px] text-gray-400 mt-0.5">From grassroots to professional club or college scholarship</p>
+              <div style={{ color: "#b89060", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
+                Tell us what you&apos;re looking for and get your GRS SPORT TIMES poster.
               </div>
-              <Link href="/player/pathway"
-                className="text-[10px] font-black uppercase tracking-wider px-3 py-1.5 rounded-lg transition-colors hover:bg-green-50"
-                style={{ color: "#1a5c2a", border: "1px solid #1a5c2a" }}>
-                Full Plan
+              <Link
+                href="/onboarding"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#c8962a",
+                  color: "#1a3a0a",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "6px 14px",
+                  borderRadius: 8,
+                  textDecoration: "none",
+                }}
+              >
+                Get started
               </Link>
             </div>
-            {/* Progress steps */}
-            <div className="relative">
-              <div className="absolute top-4 left-0 right-0 h-0.5 bg-gray-100" />
-              <div className="absolute top-4 left-0 h-0.5 bg-[#1a5c2a] transition-all"
-                style={{ width: `${(stageIndex / (PATHWAY_STAGES.length - 1)) * 100}%` }} />
-              <div className="relative flex justify-between">
-                {PATHWAY_STAGES.map((stage, i) => {
-                  const done    = i < stageIndex;
-                  const current = i === stageIndex;
-                  const goal    = i === PATHWAY_STAGES.length - 1;
-                  return (
-                    <div key={stage.id} className="flex flex-col items-center gap-1.5" style={{ flex: 1 }}>
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-[10px] border-2 transition-all ${
-                        goal    ? "border-yellow-400 bg-yellow-50" :
-                        current ? "border-[#1a5c2a] bg-[#1a5c2a] text-white" :
-                        done    ? "border-[#1a5c2a] bg-[#1a5c2a]/10 text-[#1a5c2a]" :
-                                  "border-gray-200 bg-white text-gray-300"
-                      }`}>
-                        {goal ? <Trophy size={12} style={{ color: "#d97706" }} /> :
-                         done ? <CheckCircle2 size={12} /> :
-                         current ? <Star size={10} /> : i + 1}
-                      </div>
-                      <div className="text-center">
-                        <p className={`text-[9px] font-black uppercase tracking-wide leading-none ${current ? "text-[#1a5c2a]" : goal ? "text-yellow-600" : done ? "text-gray-500" : "text-gray-300"}`}>
-                          {stage.label.split(" ")[0]}
-                        </p>
-                        <p className={`text-[8px] mt-0.5 font-medium leading-none ${current ? "text-[#1a5c2a]/70" : "text-gray-300"}`}>{stage.sub}</p>
-                      </div>
-                    </div>
+            <button
+              onClick={() => {
+                localStorage.setItem(
+                  "grs_poster_banner_dismissed_until",
+                  String(Date.now() + 3 * 86_400_000)
+                );
+                setShowOnboardingBanner(false);
+              }}
+              style={{
+                color: "#777",
+                fontSize: 20,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                lineHeight: 1,
+                flexShrink: 0,
+                padding: 0,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Profile completeness nudge */}
+        {showProfileBanner && (
+          <div
+            style={{
+              background: "#3a2800",
+              border: "1px solid #c8962a",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginTop: 16,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <span style={{ fontSize: 18, flexShrink: 0 }}>📋</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#fac775", fontSize: 13, fontWeight: 700 }}>
+                Complete your profile to get scouted
+              </div>
+              <div style={{ color: "#b89050", fontSize: 11.5, marginTop: 3, lineHeight: 1.4 }}>
+                Your position and province are missing — scouts use these to find you.
+              </div>
+              <a
+                href="/player/profile"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#c8962a",
+                  color: "#fff",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  borderRadius: 8,
+                  padding: "5px 14px",
+                  textDecoration: "none",
+                }}
+              >
+                Update profile →
+              </a>
+            </div>
+            <button
+              onClick={() => {
+                localStorage.setItem("grs_profile_nudge_dismissed", "1");
+                setShowProfileBanner(false);
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#b89050",
+                fontSize: 16,
+                cursor: "pointer",
+                flexShrink: 0,
+                padding: "0 2px",
+                lineHeight: 1,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Photo nudge */}
+        {showPhotoBanner && (
+          <div
+            style={{
+              background: "#1a1a2e",
+              border: "1px solid #4a6fa5",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginTop: 16,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <span style={{ fontSize: 18, flexShrink: 0 }}>📸</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#93c5fd", fontSize: 13, fontWeight: 700 }}>
+                Add a profile photo to get noticed
+              </div>
+              <div style={{ color: "#6b8fc7", fontSize: 11.5, marginTop: 3, lineHeight: 1.4 }}>
+                Players with a photo are 3× more likely to be viewed by scouts.
+              </div>
+              <a
+                href="/player/profile"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#4a6fa5",
+                  color: "#fff",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  borderRadius: 8,
+                  padding: "5px 14px",
+                  textDecoration: "none",
+                }}
+              >
+                Add photo →
+              </a>
+            </div>
+            <button
+              onClick={() => {
+                localStorage.setItem("grs_photo_nudge_dismissed", "1");
+                setShowPhotoBanner(false);
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#6b8fc7",
+                fontSize: 16,
+                cursor: "pointer",
+                flexShrink: 0,
+                padding: "0 2px",
+                lineHeight: 1,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* WhatsApp number nudge */}
+        {showPhoneBanner && (
+          <div
+            style={{
+              background: "#0d2e1a",
+              border: "1px solid #25a244",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginTop: 16,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <span style={{ fontSize: 18, flexShrink: 0 }}>📱</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#4ade80", fontSize: 13, fontWeight: 700 }}>
+                Add your WhatsApp number
+              </div>
+              <div style={{ color: "#6db88a", fontSize: 11.5, marginTop: 3, lineHeight: 1.4 }}>
+                Get training reminders and AI coaching messages directly on WhatsApp.
+              </div>
+              <a
+                href="/player/profile#phone"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#25a244",
+                  color: "#fff",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  borderRadius: 8,
+                  padding: "5px 14px",
+                  textDecoration: "none",
+                }}
+              >
+                Add number →
+              </a>
+            </div>
+            <button
+              onClick={() => {
+                localStorage.setItem("grs_phone_nudge_dismissed", "1");
+                setShowPhoneBanner(false);
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#6db88a",
+                fontSize: 16,
+                cursor: "pointer",
+                flexShrink: 0,
+                padding: "0 2px",
+                lineHeight: 1,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Community Support Card notice */}
+        {showSupportNotice && (
+          <div
+            style={{
+              background: "#2a1800",
+              border: "1px solid #c8962a",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginTop: 16,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#c8962a", fontSize: 13, fontWeight: 700 }}>
+                Ask your community for support
+              </div>
+              <div style={{ color: "#b89060", fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>
+                Need boots, transport or kit? Create a Community Support Card. Supporters pay your parent, coach or supplier directly. GRS never holds the money.
+              </div>
+              <Link
+                href="/player/gift-card"
+                style={{
+                  display: "inline-block",
+                  marginTop: 8,
+                  background: "#c8962a",
+                  color: "#1a3a0a",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "6px 14px",
+                  borderRadius: 8,
+                  textDecoration: "none",
+                }}
+              >
+                Create my card
+              </Link>
+            </div>
+            <button
+              onClick={() => {
+                try {
+                  localStorage.setItem(
+                    "grs_support_notice_dismissed_until",
+                    String(Date.now() + 7 * 86_400_000)
                   );
-                })}
-              </div>
-            </div>
-            {nextStage && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl p-3"
-                style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0" }}>
-                <ArrowRight size={13} style={{ color: "#1a5c2a" }} />
-                <p className="text-[11px] font-bold text-green-800">
-                  Next stage: <span className="font-black">{nextStage.label}</span> ({nextStage.sub}) â€” keep training and logging sessions to progress.
-                </p>
-              </div>
-            )}
+                } catch {}
+                setShowSupportNotice(false);
+              }}
+              style={{
+                color: "#777",
+                fontSize: 20,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                lineHeight: 1,
+                flexShrink: 0,
+                padding: 0,
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
           </div>
-        </section>
+        )}
 
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 2 â€” TODAY
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>2 Â· Today</SectionLabel>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Daily check-in status */}
-            <Link href="/player/success/checkin"
-              className="group bg-white rounded-2xl border shadow-sm p-4 flex flex-col gap-3 hover:border-[#1a5c2a] transition-all"
-              style={{ borderColor: todayDone ? "#bbf7d0" : "#e5e7eb", backgroundColor: todayDone ? "#f0fdf4" : "white" }}>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 size={15} style={{ color: todayDone ? "#16a34a" : "#d1d5db" }} />
-                <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: todayDone ? "#16a34a" : "#9ca3af" }}>
-                  {todayDone ? "Day Complete" : "Today's Check-In"}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 leading-snug">
-                {todayDone ? "Well done â€” you logged today." : "Tap to log your daily actions and mood."}
-              </p>
-            </Link>
-            {/* Start training */}
-            <Link href="/player/weekly-session"
-              className="group rounded-2xl p-4 flex flex-col gap-3 hover:opacity-90 transition-all shadow-sm"
-              style={{ background: "linear-gradient(135deg, #1a5c2a 0%, #14472a 100%)", border: "1px solid rgba(240,180,41,0.15)" }}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <ClipboardList size={15} style={{ color: "#f0b429" }} />
-                  <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: "#f0b429" }}>GRS Weekly Test</span>
-                </div>
-                {athleticScore !== null && (
-                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full"
-                    style={{ backgroundColor: "rgba(240,180,41,0.2)", color: "#f0b429" }}>
-                    {athleticScore}/100
-                  </span>
-                )}
-              </div>
-              <p className="text-xs leading-snug" style={{ color: "rgba(240,180,41,0.7)" }}>
-                {lastTestDays === null
-                  ? "6-test battery Â· sprint, jump, ball, reaction, balance, endurance"
-                  : lastTestDays === 0
-                  ? "Tested today Â· great work!"
-                  : `Last tested ${lastTestDays}d ago Â· ${lastTestDays >= 7 ? "test due!" : "keep it up"}`}
-              </p>
-              <ArrowRight size={12} style={{ color: "#f0b429" }} className="mt-auto group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-            {/* THUTO AI tip */}
-            <Link href="/player/ai-coach"
-              className="group bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-col gap-3 hover:border-purple-300 transition-all">
-              <div className="flex items-center gap-2">
-                <Brain size={15} style={{ color: "#7c3aed" }} />
-                <span className="text-[10px] font-black uppercase tracking-wider text-purple-700">THUTO AI Coach</span>
-              </div>
-              <p className="text-xs text-gray-500 leading-snug">Ask THUTO anything â€” technique, tactics, nutrition, mental game.</p>
-              <ArrowRight size={12} className="text-purple-400 mt-auto group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-          </div>
-        </section>
-
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 3 â€” MY DRILLS
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>3 Â· My Drills</SectionLabel>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <HubCard href="/player/drills" icon={Dumbbell} iconBg="#dbeafe" iconColor="#2563eb"
-              label="Drill Library" desc="500+ drills Â· age group Â· position-specific" />
-            <HubCard href="/player/sessions/new" icon={Activity} iconBg="#dcfce7" iconColor="#16a34a"
-              label="Log Session" desc="Record training Â· track load Â· save notes" />
-            <HubCard href="/player/sessions" icon={ListChecks} iconBg="#f0fdf4" iconColor="#15803d"
-              label="My Sessions" desc="Full history Â· filter by sport Â· stats" />
-            <HubCard href="/player/position-fit" icon={Crosshair} iconBg="#ffe4e6" iconColor="#dc2626"
-              label="Position Finder" desc="GRS Engine finds your best position" />
-            <HubCard href="/player/pitch" icon={Play} iconBg="#dcfce7" iconColor="#15803d"
-              label="Train Now" desc="Pitch mode Â· live session Â· THUTO coaching" />
-            <HubCard href="/player/training-formats" icon={Layers} iconBg="#dbeafe" iconColor="#1d4ed8"
-              label="Training Formats" desc="Rondo Â· SSG Â· shooting Â· drills" />
-            <HubCard href="/player/conditioning" icon={HeartPulse} iconBg="#fee2e2" iconColor="#dc2626"
-              label="Conditioning" desc="Fitness plans Â· endurance Â· speed work" />
-            <HubCard href="/player/tactics" icon={Layers} iconBg="#f0fdf4" iconColor="#1a5c2a"
-              label="Tactics Academy" desc="Formations Â· your role Â· simulations" />
-          </div>
-        </section>
-
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 4 â€” AI ANALYSIS
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>4 Â· AI Analysis</SectionLabel>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <HubCard href="/player/match-eye" icon={Eye} iconBg="#fee2e2" iconColor="#dc2626"
-              label="Match Eye" desc="Upload match video Â· AI analyses your performance" badge="ai" />
-            <HubCard href="/player/analyse" icon={Sparkles} iconBg="#f3e8ff" iconColor="#9333ea"
-              label="Drill Analysis" desc="Upload video Â· Gemini AI coaching feedback" badge="Free trial" />
-            <HubCard href="/player/biomechanics" icon={Activity} iconBg="#dcfce7" iconColor="#15803d"
-              label="Movement Check" desc="Film a drill Â· AI scores your movement Â· see your weak spots" />
-            <HubCard href="/player/gemini-drills" icon={Wand2} iconBg="#fdf4ff" iconColor="#7c3aed"
-              label="Gemini Drills" desc="AI drill coaching Â· 10 sports Â· guided sessions" />
-            <HubCard href="/player/capture" icon={Camera} iconBg="#f0fdf4" iconColor="#15803d"
-              label="Video Capture" desc="Record live Â· Claude vision Â· instant feedback" />
-            <HubCard href="/player/assessment" icon={Star} iconBg="#fdf4ff" iconColor="#a21caf"
-              label="Athletic Profile" desc="6-test battery Â· jump Â· sprint Â· balance Â· drill analysis" />
-            <HubCard href="/player/goal" icon={Zap} iconBg="#fef3c7" iconColor="#d97706"
-              label="Success Engine" desc="Daily check-in Â· streak Â· goal tracking" />
-            <HubCard href="/player/potential" icon={TrendingUp} iconBg="#dcfce7" iconColor="#16a34a"
-              label="My Potential" desc="THUTO score Â· peak level Â· comparable players" />
-            <HubCard href="/player/valuation" icon={BarChart2} iconBg="#fef3c7" iconColor="#b45309"
-              label="My Valuation" desc="Estimated market value Â· Zimbabwe percentile" />
-            <HubCard href="/player/dna" icon={Dna} iconBg="#ede9fe" iconColor="#7c3aed"
-              label="Player DNA" desc="Playing style fingerprint Â· traits" />
-          </div>
-        </section>
-
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 4b â€” SKILL LAB (sport-specific)
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>4b Â· Skill Lab</SectionLabel>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {(SPORT_SKILL_CARDS[activeSport] ?? SPORT_SKILL_CARDS.football).map((card) => (
-              <HubCard key={card.label} href={card.href} icon={card.icon}
-                iconBg={card.iconBg} iconColor={card.iconColor}
-                label={card.label} desc={card.desc} />
-            ))}
-          </div>
-        </section>
-
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 5 â€” MY ACADEMICS
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>5 Â· My Academics</SectionLabel>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Academic tracker card */}
-            <Link href="/player/academics"
-              className="group bg-white rounded-2xl border border-gray-200 shadow-sm p-5 hover:border-[#1a5c2a] transition-all">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ backgroundColor: "#fef3c7" }}>
-                    <BookMarked size={18} style={{ color: "#d97706" }} />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-black text-gray-900">Academic Tracker</h4>
-                    <p className="text-[11px] text-gray-400 mt-0.5">Grades Â· school Â· scholarship score</p>
-                  </div>
-                </div>
-                <ChevronRight size={14} className="text-gray-300 group-hover:text-[#1a5c2a] group-hover:translate-x-0.5 transition-all mt-1" />
-              </div>
-              <p className="text-xs text-gray-500 mt-4 leading-relaxed">
-                Scouts and colleges look at both your sports ability <em>and</em> your grades.
-                Log your results term by term and track your scholarship readiness.
-              </p>
-              <div className="mt-4 flex items-center gap-2 rounded-lg px-3 py-2"
-                style={{ backgroundColor: "#fffbeb", border: "1px solid #fde68a" }}>
-                <GraduationCap size={12} style={{ color: "#d97706" }} />
-                <p className="text-[10px] font-bold text-amber-700">Two pillars to go pro: Athletics + Academics</p>
-              </div>
-            </Link>
-
-            {/* Scholarship pathway */}
-            <Link href="/player/pathway"
-              className="group rounded-2xl p-5 flex flex-col justify-between hover:opacity-90 transition-all shadow-sm"
-              style={{ background: "linear-gradient(135deg, #1e3a5f 0%, #152d4a 100%)", border: "1px solid rgba(96,165,250,0.15)" }}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center"
-                  style={{ backgroundColor: "rgba(96,165,250,0.13)", border: "1px solid rgba(96,165,250,0.2)" }}>
-                  <Globe size={17} style={{ color: "#60a5fa" }} />
-                </div>
-                <div>
-                  <p className="text-sm font-black" style={{ color: "#f0b429" }}>Scholarship Pathway</p>
-                  <p className="text-[11px] mt-0.5" style={{ color: "rgba(240,180,41,0.65)" }}>NCAA Â· European academies Â· local clubs</p>
-                </div>
-              </div>
-              <p className="text-xs mt-4 leading-relaxed" style={{ color: "rgba(255,255,255,0.6)" }}>
-                Map your route from Zimbabwe to a football scholarship or professional contract. Coach outreach templates included.
-              </p>
-              <div className="flex items-center gap-1.5 mt-4">
-                <ArrowRight size={12} style={{ color: "#f0b429" }} className="group-hover:translate-x-0.5 transition-transform" />
-                <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: "#f0b429" }}>View My Plan</span>
-              </div>
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
-            <HubCard href="/player/business-school" icon={BookOpen} iconBg="#fef3c7" iconColor="#b45309"
-              label="Business School" desc="Sports business · sponsorship · contracts" />
-          </div>
-        </section>
-
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 6 â€” MY SHOWCASE
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>6 Â· My Showcase</SectionLabel>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <HubCard href="/player/talent-id" icon={Award} iconBg="#f3e8ff" iconColor="#9333ea"
-              label="Scout Profile" desc="Visibility Â· Plays Like Â· CV share" />
-            <HubCard href="/player/passport" icon={BookOpen} iconBg="#e0f2fe" iconColor="#0284c7"
-              label="Talent Passport" desc="Shareable QR profile for scouts" />
-            <HubCard href="/player/vault" icon={Video} iconBg="#fce7f3" iconColor="#db2777"
-              label="Highlight Vault" desc="Upload clips Â· reels Â· AI highlights" />
-            <HubCard href="/player/scholarship-reel" icon={TrendingUp} iconBg="#fdf4ff" iconColor="#7c3aed"
-              label="Scholarship Reel" desc="10 best clips Â· scouts see this first" />
-            <HubCard href="/player/showcase" icon={Radio} iconBg="#fce7f3" iconColor="#be185d"
-              label="Showcase Clips" desc="Skill videos Â· AI rating Â· open for scouting" />
-            <HubCard href="/player/media" icon={Layers} iconBg="#ede9fe" iconColor="#6d28d9"
-              label="Media Gallery" desc="Photos Â· videos Â· display order" />
-            <HubCard href="/player/profile" icon={UserCircle} iconBg="#f0fdf4" iconColor="#15803d"
-              label="My Profile" desc="Photo Â· bio Â· stats Â· club Â· school" />
-            <HubCard href="/player/verification" icon={BadgeCheck} iconBg="#dbeafe" iconColor="#1d4ed8"
-              label="Verification" desc="ID check Â· verified badge Â· QR card" />
-            <HubCard href="/player/stats" icon={BarChart2} iconBg="#fef3c7" iconColor="#b45309"
-              label="My Stats" desc="Match stats history Â· all sports" />
-            <HubCard href="/player/progress" icon={TrendingUp} iconBg="#dcfce7" iconColor="#15803d"
-              label="My Progress" desc="Form trends Â· improvement over time" />
-            <HubCard href="/player/milestones" icon={Milestone} iconBg="#fce7f3" iconColor="#db2777"
-              label="Milestones" desc="Achievements Â· goals reached Â· career wins" />
-            <HubCard href="/player/coaching" icon={Users} iconBg="#dbeafe" iconColor="#1d4ed8"
-              label="Find a Coach" desc="Book sessions · match with local coaches" />
-            <HubCard href="/player/notifications" icon={Bell} iconBg="#fef3c7" iconColor="#d97706"
-              label="Notifications" desc="Alerts · scout views · opportunity updates" />
-          </div>
-          {/* Leaderboard + Arena CTAs */}
-          <div className="grid sm:grid-cols-2 gap-3 mt-3">
-            <DarkCTA href="/talent-leaderboard" icon={Trophy} iconColor="#f0b429"
-              title="THUTO Leaderboard" sub="See your national ranking" />
-            <DarkCTA href="/arena" icon={Globe} iconColor="#60a5fa"
-              title="The Arena" sub="Post Â· connect Â· get discovered" />
-          </div>
-        </section>
-
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            SECTION 7 â€” MY STORY
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <section>
-          <SectionLabel>7 Â· My Story</SectionLabel>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <HubCard href="/player/story" icon={BookOpen} iconBg="#f0fdf4" iconColor="#15803d"
-              label="My Story" desc="Your personal journey in football" />
-            <HubCard href="/player/nutrition" icon={TrendingUp} iconBg="#f0fdf4" iconColor="#15803d"
-              label="Nutrition" desc="Meal logging Â· macros Â· recovery" />
-            <HubCard href="/player/subscription" icon={Star} iconBg="#fef3c7" iconColor="#d97706"
-              label="Upgrade" desc="EcoCash Â· Stripe Â· unlock all features" badge="Pro" />
-            <HubCard href="/player/development" icon={Sprout} iconBg="#dcfce7" iconColor="#15803d"
-              label="Development" desc="Long-term tracking Â· growth plan" />
-            <HubCard href="/player/brand" icon={Palette} iconBg="#fce7f3" iconColor="#be185d"
-              label="Brand Studio" desc="Photo Â· profile enhancement Â· image" />
-            <HubCard href="/player/sports" icon={Globe} iconBg="#e0f2fe" iconColor="#0284c7"
-              label="My Sports" desc="Switch sport · multi-sport profile" />
-          </div>
-        </section>
-
-        {/* â”€â”€ 8 Â· Guardian Access â”€â”€ */}
-        <section>
-          <SectionLabel>8 Â· Guardian</SectionLabel>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <HubCard href="/parent/invite" icon={ShieldCheck} iconBg="#dcfce7" iconColor="#15803d"
-              label="Invite Parent" desc="Share a code Â· give guardian access to your progress" />
-            <HubCard href="/parent" icon={UserCircle} iconBg="#eff6ff" iconColor="#2563eb"
-              label="Guardian Hub" desc="Parent dashboard Â· alerts Â· WhatsApp reports" />
-          </div>
-        </section>
-
-        {/* â”€â”€ Weekly Challenges â”€â”€ */}
-        <WeeklyChallenges
-          playerAqScore={aqScore ?? 0}
-          playerSessionCount={sessionCount ?? 0}
-        />
-
-        {/* â”€â”€ Identity footer â”€â”€ */}
-        <div className="rounded-2xl bg-white border border-gray-200 px-4 py-3 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px]"
-              style={{ backgroundColor: "#1a5c2a", color: "#f0b429" }}>{initials}</div>
-            <div>
-              <p className="text-xs font-black uppercase tracking-wide text-gray-900 leading-none">{user.name || "Active Session"}</p>
-              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mt-0.5">
-                {(user as unknown as Record<string, string>).province || "Zimbabwe"} Â· {currentStage.label}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-lg"
-            style={{ backgroundColor: "#f0fdf4", color: "#15803d", border: "1px solid #bbf7d0" }}>
-            <ShieldCheck size={11} /> Sync Active
-          </div>
+        {/* WhatsApp — THUTO on WhatsApp */}
+        <div style={{ marginTop: 16 }}>
+          <WaButton label="Chat with THUTO on WhatsApp" showQr={false} text="HI" />
         </div>
 
-      </main>
+        {/* Festive Skills Challenge card — visible only during seasonal campaign */}
+        {campaign && (
+          <Link
+            href={campaign.kitup_page}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              borderRadius: 16,
+              padding: "14px 16px",
+              marginBottom: 8,
+              marginTop: 20,
+              background: "linear-gradient(90deg, #0f3d1a 0%, #1a5c2a 100%)",
+              color: "#fff",
+              textDecoration: "none",
+              border: "1.5px solid #c8962a44",
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#c8962a", textTransform: "uppercase", letterSpacing: "0.6px", marginBottom: 3 }}>
+                {campaign.theme.challenge_title}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "#fff", lineHeight: 1.4 }}>
+                {campaign.theme.challenge_text}
+              </div>
+            </div>
+            <div style={{ fontSize: 24, flexShrink: 0 }}>&#127849;</div>
+          </Link>
+        )}
+
+        {/* Section 1 — Build my profile */}
+        <SectionLabel label="Build my profile" />
+        <HubCard
+          href="/player/profile"
+          icon={IconUser}
+          iconBg={G}
+          iconColor={GL}
+          title="My Profile"
+          subtitle={profilePct === null ? "Edit your details" : `Edit your details, ${profilePct}% complete`}
+        />
+        <HubCard
+          href="/player/verification"
+          icon={IconShieldCheck}
+          iconBg={G}
+          iconColor={GL}
+          title="Verification"
+          subtitle="Confirm you're really you"
+        />
+        <HubCard
+          href="/player/pathway"
+          icon={IconRoute}
+          iconBg={G}
+          iconColor={GL}
+          title="My Pathway"
+          subtitle="Your stage on the journey"
+        />
+
+        {/* Section 2 — Train & get assessed */}
+        <SectionLabel label="Train & get assessed" />
+        <DrillGroupCard />
+        <HubCard
+          href="/player/biomechanics"
+          icon={IconActivity}
+          iconBg={O}
+          iconColor={OL}
+          title="AI Physical Test"
+          subtitle="Full-body movement scan"
+        />
+        <HubCard
+          href="/player/assessment"
+          icon={IconRun}
+          iconBg={O}
+          iconColor={OL}
+          title="Coach Assisted Football Position Test"
+          subtitle="Sprint, jump, agility + Yo-Yo test"
+        />
+        <HubCard
+          href="/player/drills"
+          icon={IconClipboardList}
+          iconBg={O}
+          iconColor={OL}
+          title="My Drills"
+          subtitle="Practice on your own"
+        />
+        <HubCard
+          href="/player/match-eye"
+          icon={IconVideo}
+          iconBg={O}
+          iconColor={OL}
+          title="Match Eye"
+          subtitle="Upload a clip, get AI feedback"
+        />
+        {hasFeature("positionHubs") && (
+          <HubCard
+            href="/player/gemini-drills"
+            icon={IconTarget}
+            iconBg={O}
+            iconColor={OL}
+            title="AI Football Drill Analysis"
+            subtitle="AI video analysis — populate your Technical radar"
+          />
+        )}
+        {hasFeature("tacticalIqLab") && (
+          <HubCard
+            href="/player/tactical-academy"
+            icon={IconBrain}
+            iconBg={O}
+            iconColor={OL}
+            title="Tactical Academy"
+            subtitle="Learn positioning, shape &amp; decision-making"
+          />
+        )}
+
+        {/* Personal Bests — athletics & swimming only */}
+        {(playerSport === "athletics" || playerSport === "swimming") && (
+          <HubCard
+            href="/player/personal-bests"
+            icon={IconRun}
+            iconBg={O}
+            iconColor={OL}
+            title="Personal Bests"
+            subtitle="Track your PBs across every event"
+          />
+        )}
+
+        {/* Section 3 — Showcase */}
+        <SectionLabel label="Showcase" />
+        <HubCard
+          href="/player/vault"
+          icon={IconFolderStar}
+          iconBg={DG}
+          iconColor={GL}
+          title="Highlight Vault"
+          subtitle="Your video library"
+        />
+        <HubCard
+          href="/player/poster"
+          icon={IconNews}
+          iconBg={DG}
+          iconColor={GL}
+          title="My Poster"
+          subtitle="Your GRS SPORT TIMES poster"
+        />
+
+        {/* Section — Find a Team */}
+        <SectionLabel label="Find a team" />
+        <HubCard
+          href="/player/find-team"
+          icon={IconSearch}
+          iconBg={G}
+          iconColor={GL}
+          title="Find a Team"
+          subtitle="Browse open trials and clubs across Zimbabwe"
+        />
+        {SHOW_LFC_CARD && (
+          <HubCard
+            href="/player/find-team"
+            icon={IconUsers}
+            iconBg={G}
+            iconColor={GL}
+            title="Looking for a club?"
+            subtitle="Signal you&apos;re open — let verified coaches find you"
+          />
+        )}
+
+        {/* Section — Sponsorships */}
+        <SectionLabel label="Sponsorships" />
+        <HubCard
+          href="/sponsorships"
+          icon={IconHeart}
+          iconBg={O}
+          iconColor={OL}
+          title="Athlete Sponsorships"
+          subtitle="Browse sponsorship cases & connect with sponsors"
+        />
+        <HubCard
+          href="/sponsorships/new"
+          icon={IconCoin}
+          iconBg={O}
+          iconColor={OL}
+          title="Submit Your Case"
+          subtitle="Apply for sponsorship — kit, travel or trials"
+        />
+        <GiftCardHubCard unlock={gcUnlock} />
+        <HubCard
+          href="/player/financial-literacy"
+          icon={IconBook}
+          iconBg="#f0fdf4"
+          iconColor="#16a34a"
+          title="Financial Literacy"
+          subtitle="Complete lessons & quiz to earn your sponsorship badge"
+        />
+
+        {/* Section 4 — Academics */}
+        <SectionLabel label="Academics" />
+        <HubCard
+          href="/player/academics"
+          icon={IconBook}
+          iconBg={N}
+          iconColor={NC}
+          title="Study Sessions"
+          subtitle="Balance school &amp; sport"
+        />
+
+        {/* Section 5 — Network */}
+        <SectionLabel label="Network" />
+        <Link
+          href="/arena"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            background: "linear-gradient(135deg, #1a3d4a 0%, #0d2233 100%)",
+            borderRadius: 12,
+            padding: "14px",
+            textDecoration: "none",
+            marginBottom: 8,
+            border: "1px solid #1e5472",
+          }}
+        >
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              background: "#0e3347",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              border: "1px solid #1e6090",
+            }}
+          >
+            <IconWorld size={20} color="#5bc4f5" />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ color: "#fff", fontSize: 13, fontWeight: 600 }}>The Arena</div>
+            <div style={{ color: "#7bbdd4", fontSize: 10.5, marginTop: 2 }}>
+              Sports network · connect with coaches &amp; scouts
+            </div>
+          </div>
+          <IconChevronRight size={16} color="#5bc4f5" />
+        </Link>
+
+        {/* Section 6 — Safety & family */}
+        <SectionLabel label="Safety &amp; family" />
+        <HubCard
+          href="/player/consent"
+          icon={IconLock}
+          iconBg={N}
+          iconColor={NC}
+          title="Consent Management"
+          subtitle="Who can see what"
+        />
+        <HubCard
+          href="/player/guardian"
+          icon={IconUsers}
+          iconBg={N}
+          iconColor={NC}
+          title="Guardian Link"
+          subtitle="Connect a parent"
+        />
+
+      </div>
     </div>
   );
 }

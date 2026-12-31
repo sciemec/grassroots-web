@@ -39,6 +39,10 @@
   "exclude": [
     "node_modules",
     ".agents",
-    ".claude"
+    ".claude",
+    "open-next.config.ts",
+    "playwright.config.ts",
+    "tests",
+    "src/lib/__tests__"
   ]
 }

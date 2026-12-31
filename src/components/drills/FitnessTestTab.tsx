@@ -24,10 +24,23 @@ import {
   Zap, Wind, Activity, Target, Star,
 } from "lucide-react";
 import ReactionTest from "./ReactionTest";
+import { useAuthStore } from "@/lib/auth-store";
 
 const GRS_GREEN = "#1a5c2a";
 const GRS_GOLD  = "#c8962a";
-const AI_URL    = process.env.NEXT_PUBLIC_AI_URL ?? "https://ai.bhora-ai.onrender.com";
+const AI_URL    = process.env.NEXT_PUBLIC_AI_URL ?? "";
+
+// ─── Fitness → Exercise recommendations (rule-based, score < 50 threshold) ───
+const FITNESS_EXERCISE_RECS: Record<
+  "power" | "pace" | "balance" | "endurance" | "reaction",
+  { name: string; category: string; reps: string; benefit: string; why: string }
+> = {
+  power:     { name: "Vertical Jump",               category: "plyometrics", reps: "3 × 8 reps",              benefit: "Vertical jump is the primary physical determinant of heading ability.",          why: "Your jump score shows explosive power needs development." },
+  pace:      { name: "Marker Ladder — One Foot In", category: "agility",     reps: "4 lengths",                benefit: "Mimics sprint mechanics and trains the neuromuscular system for quicker turnover.", why: "Your sprint score shows stride rate and foot speed need work." },
+  balance:   { name: "Single Leg Stance",           category: "stability",   reps: "3 × 30 s each leg",        benefit: "Ankle and knee stability prevents sprains and ACL injuries.",                      why: "Your balance score shows ankle/hip instability that increases injury risk." },
+  endurance: { name: "High-Intensity Circuit",      category: "hiit",        reps: "3 rounds, 40 s on / 20 s off", benefit: "Trains the cardiovascular system to recover between sprint efforts.",            why: "Your endurance score shows technique degrades under fatigue." },
+  reaction:  { name: "Marker Ladder — Two Feet In", category: "agility",     reps: "4 lengths",                benefit: "Develops foot speed and coordination for instant positional adjustments.",           why: "Your reaction score shows neuromuscular response time needs faster activation." },
+};
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -93,7 +106,7 @@ const TESTS: {
   {
     id: "sprint", label: "Sprint Test", emoji: "💨",
     icon: <Wind size={18} />, colour: "#2563eb", optional: false, videoTest: true,
-    drillType: "sprinting",
+    drillType: "sprint",
     duration: "20 seconds",
     whatToDo: "Sprint in a straight line as fast as you can for 20 metres, 3 times. Walk back between each run. Give maximum effort on every sprint.",
     howToRecord: [
@@ -151,7 +164,7 @@ const TESTS: {
       "Place phone sideways so your full body AND the ball are visible",
       "Do NOT hold the ball — drop it from your hands and start juggling",
       "If the ball goes away from camera, bring it back quickly",
-      "Do your best — Gemini can see your body shape even if you lose the ball",
+      "Do your best — THUTO can see your body shape even if you lose the ball",
     ],
     whatAIMeasures: ["Touch quality", "Body shape on receiving", "Dominant foot", "Consistency", "Technique score"],
   },
@@ -315,10 +328,11 @@ export default function FitnessTestTab({ user }: FitnessTestTabProps) {
       const formData = new FormData();
       formData.append("file", file);
 
-      // Ball mastery → Gemini, others → MediaPipe
-      const endpoint = test.id === "ball_mastery"
-        ? `${AI_URL}/analyse-drill?drill_type=general&age_group=${ageGroup}&mode=gemini`
-        : `${AI_URL}/athletic-test?test_type=${test.drillType}&age_group=${ageGroup}`;
+      // Proxy through Next.js so the browser never talks to the Python service directly.
+      // Direct browser→Python calls hit Render's 30s response timeout; the Next.js
+      // route has maxDuration=300 so long MediaPipe analyses complete without dropping.
+      const endpoint =
+        `/api/fitness-test?test_type=${test.drillType}&age_group=${ageGroup}`;
 
       const result = await new Promise<TestScore>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -367,7 +381,28 @@ export default function FitnessTestTab({ user }: FitnessTestTabProps) {
           }
         };
 
-        xhr.onerror = () => { clearInterval(ticker); reject(new Error("Network error")); };
+        xhr.onerror = () => {
+          clearInterval(ticker);
+          console.error("[FitnessTest] upload failed", {
+            endpoint,
+            AI_URL,
+            status: xhr.status,          // 0 = no connection / CORS blocked
+            statusText: xhr.statusText,
+            readyState: xhr.readyState,
+            responseText: xhr.responseText,
+          });
+          const detail = xhr.status > 0
+            ? `HTTP ${xhr.status} from ${endpoint}`
+            : `No response from ${endpoint} — CORS, cold start, or env var missing`;
+          reject(new Error(detail));
+        };
+        // 270 s matches the server-side AbortController so the server error
+        // message always arrives before the browser's own timeout fires.
+        xhr.timeout = 270_000;
+        xhr.ontimeout = () => {
+          clearInterval(ticker);
+          reject(new Error("Analysis timed out — please try a shorter clip (under 60 seconds)"));
+        };
         xhr.open("POST", endpoint);
         xhr.send(formData);
       });
@@ -440,13 +475,13 @@ export default function FitnessTestTab({ user }: FitnessTestTabProps) {
     setProfile(prof);
     setPositions(rankedPositions);
 
-    const token = localStorage.getItem("auth_token");
+    const token = useAuthStore.getState().token;
     if (token && token !== "dev-token") {
       try {
         // Save athletic profile
         await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/athletic-profile`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
           body: JSON.stringify({
             age_group:          ageGroup,
             profile:            prof,
@@ -460,7 +495,7 @@ export default function FitnessTestTab({ user }: FitnessTestTabProps) {
         // Auto-update player position
         await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/profile`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
           body: JSON.stringify({ position: rankedPositions[0].id }),
         });
       } catch { /* silent — results are shown regardless */ }
@@ -987,6 +1022,55 @@ export default function FitnessTestTab({ user }: FitnessTestTabProps) {
             );
           })}
         </div>
+
+        {/* Conditioning recommendations for weak dimensions */}
+        {(() => {
+          const WEAK_DIMS = (
+            ["power", "pace", "balance", "endurance", "reaction"] as const
+          ).filter((dim) => profile[dim] < 50);
+          if (WEAK_DIMS.length === 0) return null;
+          return (
+            <div style={{ background: "#fff", borderRadius: 16, padding: 20, border: "1px solid #e5e5e5" }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#111", marginBottom: 4 }}>
+                Recommended Conditioning
+              </div>
+              <div style={{ fontSize: 11, color: "#666", marginBottom: 14 }}>
+                Exercises matched to your lowest test scores
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {WEAK_DIMS.map((dim) => {
+                  const rec = FITNESS_EXERCISE_RECS[dim];
+                  const dimLabel = dim.charAt(0).toUpperCase() + dim.slice(1);
+                  const dimScore = profile[dim];
+                  return (
+                    <div key={dim} style={{ background: "#fff8f0", border: "1px solid #fed7aa", borderRadius: 10, padding: "12px 14px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                        <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 20, background: "#ffedd5", color: "#c2410c", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                          {rec.category}
+                        </span>
+                        <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: "auto" }}>
+                          {dimLabel} score: <strong style={{ color: "#ef4444" }}>{dimScore}</strong>/100
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: "#111", marginBottom: 2 }}>
+                        {rec.name}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#555", marginBottom: 6 }}>
+                        {rec.reps}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#374151", lineHeight: 1.5, marginBottom: 4 }}>
+                        {rec.benefit}
+                      </div>
+                      <div style={{ fontSize: 10, color: "#c2410c", fontStyle: "italic" }}>
+                        {rec.why}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Saved notice */}
         <div style={{ background: "#f0fdf4", borderRadius: 12, padding: "12px 16px", border: "1px solid #bbf7d0", display: "flex", alignItems: "center", gap: 10 }}>

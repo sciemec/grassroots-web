@@ -11,8 +11,16 @@ const api = axios.create({
 // Attach bearer token from auth store on every request
 api.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
-    const token = useAuthStore.getState().user?.token;
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    const token = useAuthStore.getState().token;
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  // FormData: let the browser set Content-Type: multipart/form-data with its boundary.
+  // The global default "Content-Type: application/json" would otherwise override it,
+  // causing Laravel to parse the body as JSON and never see the uploaded files.
+  if (config.data instanceof FormData) {
+    delete config.headers["Content-Type"];
   }
   return config;
 });

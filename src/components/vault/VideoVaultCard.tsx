@@ -22,6 +22,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useEffect } from 'react';
+import { useAuthStore } from '@/lib/auth-store';
 
 const GRS_GREEN = '#1c3d22';
 
@@ -285,9 +286,9 @@ export function VideoVaultPage() {
 
   // Fetch vault on mount
   useEffect(() => {
-    const token = localStorage.getItem('auth_token');
+    const token = useAuthStore.getState().token;
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/vault`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
     })
       .then(r => r.json())
       .then(data => { setVideos(data.videos ?? []); setLoading(false); })
@@ -297,20 +298,20 @@ export function VideoVaultPage() {
   const filtered = filter === 'all' ? videos : videos.filter(v => v.source === filter);
 
   const handleVisibilityChange = async (videoId: string, visibility: VideoVisibility) => {
-    const token = localStorage.getItem('auth_token');
+    const token = useAuthStore.getState().token;
     await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/vault/${videoId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
       body: JSON.stringify({ visibility }),
     });
     setVideos(vs => vs.map(v => v.id === videoId ? { ...v, visibility } : v));
   };
 
   const handleShareToArena = async (video: VaultVideo, caption: string) => {
-    const token = localStorage.getItem('auth_token');
+    const token = useAuthStore.getState().token;
     await fetch(`${process.env.NEXT_PUBLIC_API_URL}/arena/posts/share-video`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
       body: JSON.stringify({
         video_url:    video.url,
         body:         caption,
@@ -325,10 +326,10 @@ export function VideoVaultPage() {
 
   const handleDelete = async (videoId: string) => {
     if (!confirm('Delete this video?')) return;
-    const token = localStorage.getItem('auth_token');
+    const token = useAuthStore.getState().token;
     await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/vault/${videoId}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
     });
     setVideos(vs => vs.filter(v => v.id !== videoId));
   };

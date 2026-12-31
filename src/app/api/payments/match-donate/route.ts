@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 
+const MATCH_DONATIONS_ENABLED = process.env.MATCH_DONATIONS_ENABLED === "true";
+
 const PAYNOW_ID  = process.env.PAYNOW_INTEGRATION_ID ?? "";
 const PAYNOW_KEY = process.env.PAYNOW_INTEGRATION_KEY ?? "";
 const APP_URL    = process.env.NEXT_PUBLIC_APP_URL ?? "https://grassrootssports.live";
@@ -12,6 +14,9 @@ function buildHash(fields: string[]): string {
 }
 
 export async function POST(req: NextRequest) {
+  if (!MATCH_DONATIONS_ENABLED) {
+    return NextResponse.json({ error: "Match donations are not enabled on this platform." }, { status: 503 });
+  }
   if (!PAYNOW_ID || !PAYNOW_KEY) {
     return NextResponse.json({ error: "Paynow not configured on this server." }, { status: 503 });
   }

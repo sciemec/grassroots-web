@@ -11,16 +11,21 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import {
-  ChevronLeft, Camera, StopCircle, Video, CheckCircle2, AlertCircle,
-  Loader2, Star, Info, History, ChevronDown, ChevronRight,
+  ChevronLeft, Video, CheckCircle2, AlertCircle,
+  Loader2, Info, History, ChevronDown, ChevronRight, Download, Upload,
 } from 'lucide-react';
 import { useAuthStore } from '@/lib/auth-store';
-import { useSubscription } from '@/lib/use-subscription';
 import { postToArena } from '@/lib/arena-poster';
+import { uploadVideoInChunksParallel, getUploadAdvisory, type UploadAdvisory } from '@/lib/upload-chunks';
+import { getUploadStrategy, type UploadStrategyResult } from '@/lib/use-upload-strategy';
+import { enqueueUpload, flushQueue } from '@/lib/upload-queue';
+import { UploadGate } from '@/components/upload/UploadGate';
 import {
   getDrillsForSport, getDrillById, drillStorageKey, allDrillResultsKey,
   type GeminiDrill, type DrillResult,
 } from '@/config/gemini-drills';
+import { downloadDrillResultPdf } from '@/lib/generate-analysis-pdf';
+import { saveAnalysisEvent } from '@/lib/thuto-context';
 
 const GRS_GREEN  = '#1a5c2a';
 const GRS_GOLD   = '#c8962a';
@@ -124,7 +129,7 @@ function ResultDisplay({ result, drill }: { result: DrillResult; drill: GeminiDr
         <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginTop: 2 }}>out of 10</div>
         {result.data_confidence && (
           <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginTop: 6 }}>
-            Gemini confidence: {result.data_confidence}
+            THUTO confidence: {result.data_confidence}
           </div>
         )}
       </div>
@@ -182,7 +187,7 @@ function ResultDisplay({ result, drill }: { result: DrillResult; drill: GeminiDr
         style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
       >
         <Info size={12} color="#999" />
-        <span style={{ fontSize: 11, color: '#999' }}>What Gemini measured in this drill</span>
+        <span style={{ fontSize: 11, color: '#999' }}>What THUTO measured in this drill</span>
         {expanded ? <ChevronDown size={12} color="#999" /> : <ChevronRight size={12} color="#999" />}
       </button>
       {expanded && (
@@ -198,10 +203,31 @@ function ResultDisplay({ result, drill }: { result: DrillResult; drill: GeminiDr
   );
 }
 
+
+function scoreLabel(score: number): string {
+  if (score >= 8) return 'Excellent';
+  if (score >= 6) return 'Good';
+  if (score >= 4) return 'Needs work';
+  return 'Critical';
+}
+
+function scoreLabelColor(score: number): string {
+  if (score >= 8) return '#16a34a';
+  if (score >= 6) return '#ca8a04';
+  if (score >= 4) return '#ea580c';
+  return '#dc2626';
+}
+
+function scoreLabelBg(score: number): string {
+  if (score >= 8) return '#f0fdf4';
+  if (score >= 6) return '#fefce8';
+  if (score >= 4) return '#fff7ed';
+  return '#fef2f2';
+}
+
 export default function GeminiDrillsPage() {
   const user      = useAuthStore((s) => s.user);
   const hydrated  = useAuthStore((s) => s._hasHydrated);
-  const { isPro } = useSubscription();
 
   const [sport, setSport]         = useState<string>('football');
 
@@ -218,15 +244,22 @@ export default function GeminiDrillsPage() {
   const [bestScores, setBestScores] = useState<Record<string, number>>({});
   const [history, setHistory]       = useState<DrillResult[]>([]);
   const [showHistory, setShowHistory] = useState(false);
-
-  const xhrRef            = useRef<XMLHttpRequest | null>(null);
-  const mediaRecorderRef  = useRef<MediaRecorder | null>(null);
-  const recordedChunksRef = useRef<Blob[]>([]);
-  const streamRef         = useRef<MediaStream | null>(null);
-  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [recordingPhase, setRecordingPhase] = useState<'idle' | 'requesting' | 'recording' | 'preview'>('idle');
-  const [countdown, setCountdown]           = useState(30);
-  const [previewUrl, setPreviewUrl]         = useState<string | null>(null);
+  const [lang, setLang]             = useState<'en' | 'en-sn' | 'en-nd'>('en');
+  const [passportSaved,       setPassportSaved]       = useState(false);
+  const [passportSaveError,   setPassportSaveError]   = useState(false);
+  const [passportSavePayload, setPassportSavePayload] = useState<{
+    drill_id: string; drill_name: string; sport: string;
+    scores: Record<string, number>; feedback: string; overall_score: number;
+  } | null>(null);
+  const [arenaShared, setArenaShared] = useState(false);
+  const fileInputRef    = useRef<HTMLInputElement | null>(null);
+  const selectedFileRef = useRef<File | null>(null);
+  const [fileSelected, setFileSelected] = useState(false);
+  const [previewUrl, setPreviewUrl]     = useState<string | null>(null);
+  const [clipAdvisory, setClipAdvisory]     = useState<UploadAdvisory | null>(null);
+  const [gateProbing, setGateProbing]       = useState(false);
+  const [gateStrategy, setGateStrategy]     = useState<UploadStrategyResult | null>(null);
+  const [gatePending, setGatePending]       = useState(false);
 
   // Load best scores from localStorage
   useEffect(() => {
@@ -274,19 +307,40 @@ export default function GeminiDrillsPage() {
     }));
     setHistory(prev => [result, ...prev].slice(0, 20));
 
-    // Persist to backend + Arena (fire-and-forget — never blocks the UI)
-    const apiToken = localStorage.getItem('auth_token');
-    if (apiToken && apiToken !== 'dev-token') {
+    // Save to THUTO player intelligence context
+    saveAnalysisEvent({
+      tool: "gemini-drills",
+      timestamp: result.analysedAt,
+      sport: result.sport,
+      summary: `${result.drillName} drill — scored ${result.overall_score}/100. ${result.top_strength ?? ""}`.trim(),
+      score: result.overall_score,
+      strengths:    result.top_strength    ? [result.top_strength]    : [],
+      improvements: result.key_improvement ? [result.key_improvement] : [],
+    });
+
+    // Persist to backend (non-blocking — shows retry banner on failure)
+    // MediaPipe results skip auto-post: the user chooses via explicit buttons
+    const apiToken = useAuthStore.getState().token;
+    if (apiToken && apiToken !== 'dev-token' && result.engine !== 'mediapipe') {
+      const payload = {
+        drill_id:      result.drillId,
+        drill_name:    result.drillName,
+        sport:         result.sport,
+        scores:        Object.fromEntries(
+          Object.entries(result.scores).map(([k, v]) => [k, Math.round(v.score * 10)])
+        ),
+        feedback:      [result.top_strength, result.key_improvement, result.coach_note].filter(Boolean).join('. '),
+        overall_score: result.overall_score,
+      };
+      setPassportSavePayload(payload);
+      setPassportSaveError(false);
       fetch(`${process.env.NEXT_PUBLIC_API_URL}/drills/${result.drillId}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiToken}` },
-        body: JSON.stringify({
-          overall_score:   result.overall_score,
-          top_strength:    result.top_strength,
-          key_improvement: result.key_improvement,
-          sport:           result.sport,
-        }),
-      }).catch(() => {});
+        body: JSON.stringify(payload),
+      })
+        .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); setPassportSaved(true); })
+        .catch(() => setPassportSaveError(true));
 
       postToArena(
         `Scored ${result.overall_score}/10 on "${result.drillName}" drill`,
@@ -305,135 +359,192 @@ export default function GeminiDrillsPage() {
     }
   }, [user]);
 
-  const handleStartRecording = useCallback(async () => {
-    if (!isPro) return;
-    setRecordingPhase('requesting');
+  const retryPassportSave = useCallback(async () => {
+    if (!passportSavePayload) return;
+    const apiToken = useAuthStore.getState().token;
+    if (!apiToken || apiToken === 'dev-token') return;
+    setPassportSaveError(false);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      streamRef.current = stream;
-      recordedChunksRef.current = [];
-
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : MediaRecorder.isTypeSupported('video/webm')
-        ? 'video/webm'
-        : 'video/mp4';
-
-      const mr = new MediaRecorder(stream, { mimeType });
-      mediaRecorderRef.current = mr;
-      mr.ondataavailable = (ev) => { if (ev.data.size > 0) recordedChunksRef.current.push(ev.data); };
-      mr.onstop = () => {
-        stream.getTracks().forEach(t => t.stop());
-        const blob = new Blob(recordedChunksRef.current, { type: mimeType });
-        const url = URL.createObjectURL(blob);
-        setPreviewUrl(url);
-        setRecordingPhase('preview');
-      };
-
-      mr.start(1000);
-      setRecordingPhase('recording');
-      setCountdown(30);
-      let secs = 30;
-      countdownTimerRef.current = setInterval(() => {
-        secs -= 1;
-        setCountdown(secs);
-        if (secs <= 0) {
-          clearInterval(countdownTimerRef.current!);
-          mr.stop();
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/drills/${passportSavePayload.drill_id}/analyze`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiToken}` },
+          body: JSON.stringify({
+            drill_name:    passportSavePayload.drill_name,
+            sport:         passportSavePayload.sport,
+            scores:        passportSavePayload.scores,
+            feedback:      passportSavePayload.feedback,
+            overall_score: passportSavePayload.overall_score,
+          }),
         }
-      }, 1000);
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setPassportSaved(true);
     } catch {
-      setRecordingPhase('idle');
-      setUpload({ phase: 'error', progress: 0, result: null, error: 'Camera access denied. Please allow camera access and try again.' });
+      setPassportSaveError(true);
     }
-  }, [isPro]);
+  }, [passportSavePayload]);
 
-  const handleStopRecording = useCallback(() => {
-    if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-    if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
+  const handleFileSelect = useCallback((file: File) => {
+    if (!file) return;
+    selectedFileRef.current = file;
+    setClipAdvisory(getUploadAdvisory(file));
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    setFileSelected(true);
   }, []);
 
-  const handleUploadRecording = useCallback(async () => {
-    if (!selected || recordedChunksRef.current.length === 0) return;
-    const mimeType = recordedChunksRef.current[0]?.type ?? 'video/webm';
-    const blob = new Blob(recordedChunksRef.current, { type: mimeType });
-
-    setRecordingPhase('idle');
-    setPreviewUrl(null);
-    setUpload({ phase: 'getting_url', progress: 0, result: null, error: null });
-
+  // Run MediaPipe pose analysis on a video file (returns null on failure — never throws)
+  const fetchMediaPipeResult = useCallback(async (videoFile: File): Promise<DrillResult | null> => {
+    if (!selected?.mediapipe_drill_type) return null;
     try {
-      // Step 1: Get Gemini resumable upload URL (reuses match-eye upload route)
-      const initRes = await fetch('/api/match-eye/upload', {
-        method: 'POST',
-        headers: {
-          'content-type': blob.type || 'video/webm',
-          'x-content-length': String(blob.size),
-        },
-      });
-      if (!initRes.ok) throw new Error('Failed to get upload URL');
-      const { uploadUrl } = await initRes.json() as { uploadUrl: string };
+      const formData = new FormData();
+      formData.append('file', videoFile);
+      const res = await fetch(
+        `/api/fitness-test?test_type=${encodeURIComponent(selected.mediapipe_drill_type)}&age_group=senior`,
+        { method: 'POST', body: formData },
+      );
+      if (!res.ok) return null;
+      const data = await res.json() as { mechanics?: Record<string, { score: number; measurable: boolean; detail: string }>; summary?: string };
+      const mechanics = data.mechanics ?? {};
+      const scores: Record<string, { score: number; observation: string; measurable?: boolean }> = {};
+      let total = 0; let count = 0;
+      let bestKey = ''; let bestVal = -1;
+      for (const [key, m] of Object.entries(mechanics)) {
+        const normalized = Math.round((m.score / 10) * 10) / 10;
+        scores[key] = { score: normalized, observation: m.detail, measurable: m.measurable };
+        total += normalized; count++;
+        if (m.score > bestVal) { bestVal = m.score; bestKey = key; }
+      }
+      const overall_score = count > 0 ? Math.round((total / count) * 10) / 10 : 0;
+      const dimMap = Object.fromEntries(selected.dimensions.map(d => [d.key, d]));
+      const bestLabel = dimMap[bestKey]?.label ?? bestKey.replace(/_/g, ' ');
+      return {
+        drillId: selected.id, drillName: selected.name, sport: selected.sport,
+        passportLabel: selected.name, overall_score, scores,
+        top_strength: data.summary ?? (bestKey ? `Strong ${bestLabel} technique detected by pose analysis.` : 'Good technique shown.'),
+        key_improvement: '', coach_note: '', data_confidence: 'pose-only',
+        analysedAt: new Date().toISOString(), engine: 'mediapipe',
+      };
+    } catch { return null; }
+  }, [selected]);
 
-      // Step 2: Upload blob directly to Google via XHR (bypass Vercel 4MB limit)
-      setUpload(prev => ({ ...prev, phase: 'uploading', progress: 0 }));
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhrRef.current = xhr;
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable) {
-            setUpload(prev => ({ ...prev, progress: Math.round((ev.loaded / ev.total) * 100) }));
-          }
-        };
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else reject(new Error(`Upload failed: ${xhr.status}`));
-        };
-        xhr.onerror = () => reject(new Error('Network error during upload'));
-        xhr.open('PUT', uploadUrl);
-        xhr.setRequestHeader('Content-Type', blob.type || 'video/webm');
-        xhr.setRequestHeader('X-Goog-Upload-Command', 'upload, finalize');
-        xhr.setRequestHeader('X-Goog-Upload-Offset', '0');
-        xhr.send(blob);
-      });
+  // Shared: run Gemini analysis after any upload, optionally merging MediaPipe scores
+  const runDrillAnalysis = useCallback(async (
+    uploadData: { fileUri?: string; fileName?: string },
+    mpResultPromise?: Promise<DrillResult | null> | null,
+  ) => {
+    if (!selected) return;
+    const { fileUri, fileName } = uploadData;
+    if (!fileUri) throw new Error('Upload server did not return a file URI');
+    setUpload(prev => ({ ...prev, phase: 'processing', progress: 100 }));
 
-      // Parse Google's response to get the file URI
-      let googleResponse: { file?: { uri?: string; name?: string } } = {};
-      try { googleResponse = JSON.parse(xhrRef.current?.responseText ?? '{}'); } catch { /* ignore */ }
-      const fileUri  = googleResponse.file?.uri  ?? '';
-      const fileName = googleResponse.file?.name ?? '';
-      if (!fileUri) throw new Error('Google did not return a file URI');
-
-      // Step 3: Analyse with Gemini
-      setUpload(prev => ({ ...prev, phase: 'processing', progress: 100 }));
-      const analyseRes = await fetch('/api/gemini-drill-analysis', {
+    // Run Gemini + MediaPipe in parallel (MediaPipe may already be in-flight)
+    const [analyseRes, mpResult] = await Promise.all([
+      fetch('/api/gemini-drill-analysis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileUri, fileName, drillId: selected.id }),
-      });
+      }),
+      mpResultPromise ?? Promise.resolve(null),
+    ]);
 
-      if (!analyseRes.ok) {
-        const err = await analyseRes.json().catch(() => ({ error: 'Analysis failed' }));
-        throw new Error(err.error ?? 'Gemini analysis failed');
-      }
+    if (!analyseRes.ok) {
+      const err = await analyseRes.json().catch(() => ({ error: 'Analysis failed' }));
+      throw new Error((err as { error?: string }).error ?? 'Gemini analysis failed');
+    }
+    const geminiResult = await analyseRes.json() as DrillResult;
 
-      const result = await analyseRes.json() as DrillResult;
-      saveDrillResult(result);
-      setUpload({ phase: 'done', progress: 100, result, error: null });
+    // Merge: use MediaPipe objective scores + Gemini coaching narrative
+    const result: DrillResult = mpResult
+      ? {
+          ...geminiResult,
+          scores: Object.fromEntries(
+            Object.entries(geminiResult.scores).map(([key, gs]) => {
+              const ms = mpResult.scores?.[key];
+              return [key, { score: ms?.score ?? gs.score, observation: gs.observation, measurable: ms?.measurable }];
+            })
+          ),
+          overall_score: mpResult.overall_score,
+          engine: 'combined',
+          data_confidence: 'pose+gemini',
+        }
+      : geminiResult;
 
+    saveDrillResult(result);
+    setUpload({ phase: 'done', progress: 100, result, error: null });
+  }, [selected, saveDrillResult]);
+
+  // File upload → direct upload (live connection path)
+  const handleUploadRecording = useCallback(async () => {
+    if (!selected || !selectedFileRef.current) return;
+
+    if (clipAdvisory?.limitError) {
+      setUpload({ phase: 'error', progress: 0, result: null, error: clipAdvisory.limitError });
+      return;
+    }
+
+    setFileSelected(false);
+    setPreviewUrl(null);
+    setUpload({ phase: 'uploading', progress: 0, result: null, error: null });
+
+    try {
+      const videoFile = selectedFileRef.current;
+
+      // Start MediaPipe immediately (runs in parallel with the Gemini upload)
+      const mpPromise = fetchMediaPipeResult(videoFile);
+
+      const uploadData = await uploadVideoInChunksParallel(
+        videoFile,
+        (pct) => setUpload(prev => ({ ...prev, progress: pct })),
+      );
+      await runDrillAnalysis(uploadData, mpPromise);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       setUpload({ phase: 'error', progress: 0, result: null, error: message });
     }
-  }, [selected, saveDrillResult]);
+  }, [selected, clipAdvisory, fetchMediaPipeResult, runDrillAnalysis]);
+
+  // Gate check: called when user taps "Send to Gemini"
+  const handleGateSendToGemini = useCallback(async () => {
+    if (!selected || !selectedFileRef.current) return;
+    if (clipAdvisory?.limitError) {
+      setUpload({ phase: 'error', progress: 0, result: null, error: clipAdvisory.limitError });
+      return;
+    }
+    setGateProbing(true);
+    setGatePending(true);
+    try {
+      const strategy = await getUploadStrategy();
+      setGateProbing(false);
+      setGateStrategy(strategy);
+      if (strategy.mode === 'live') {
+        setGatePending(false);
+        setGateStrategy(null);
+        void handleUploadRecording();
+      }
+      // else: gate UI (UploadGate) shows, user chooses force/queue
+    } catch {
+      setGateProbing(false);
+      setGatePending(false);
+      void handleUploadRecording(); // probe failed — attempt upload anyway
+    }
+  }, [selected, clipAdvisory, handleUploadRecording]);
+
 
   const resetUpload = () => {
-    if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-    if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
-    if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
-    setRecordingPhase('idle');
+    selectedFileRef.current = null;
+    setFileSelected(false);
     setPreviewUrl(null);
-    setCountdown(30);
-    recordedChunksRef.current = [];
+    setClipAdvisory(null);
+    setGateProbing(false);
+    setGateStrategy(null);
+    setGatePending(false);
+    setPassportSaved(false);
+    setPassportSaveError(false);
+    setPassportSavePayload(null);
+    setArenaShared(false);
     setUpload({ phase: 'idle', progress: 0, result: null, error: null });
   };
 
@@ -449,7 +560,7 @@ export default function GeminiDrillsPage() {
           </Link>
           <div>
             <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>Video Drill Analysis</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.65)' }}>Gemini 2.0 Flash · sees motion, not just frames</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.65)' }}>THUTO · sees motion, not just frames</div>
           </div>
         </div>
       </div>
@@ -478,10 +589,10 @@ export default function GeminiDrillsPage() {
         {/* What Gemini can do — info banner */}
         <div style={{ background: '#eaf3de', borderRadius: 12, padding: '12px 14px', border: '1px solid #c3dfa0', marginBottom: 16 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: GRS_GREEN, marginBottom: 4 }}>
-            How Gemini analyses your video
+            How THUTO analyses your video
           </div>
           <div style={{ fontSize: 11, color: '#3a6b2a', lineHeight: 1.6 }}>
-            Gemini 2.0 Flash processes your full clip at 1 frame per second — it sees motion across time, not just one frozen image. It can read acceleration, body shape, foot surface, cut sharpness, and technique without any special equipment. Just record on your phone and upload.
+            THUTO processes your full clip at 1 frame per second — it sees motion across time, not just one frozen image. It can read acceleration, body shape, foot surface, cut sharpness, and technique without any special equipment. Just record on your phone and upload.
           </div>
         </div>
 
@@ -554,6 +665,71 @@ export default function GeminiDrillsPage() {
                 </div>
               </div>
 
+              {/* Language selector */}
+              {selected.protocol && selected.protocol.length > 0 && (
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
+                    Instructions language / Mutauro / Ulimi
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {([
+                      { id: 'en',    label: 'English only' },
+                      { id: 'en-sn', label: 'English + ChiShona' },
+                      { id: 'en-nd', label: 'English + isiNdebele' },
+                    ] as const).map(opt => (
+                      <button
+                        key={opt.id}
+                        onClick={() => setLang(opt.id)}
+                        style={{
+                          flex: 1, borderRadius: 8, border: '1.5px solid',
+                          padding: '6px 4px', fontSize: 10, fontWeight: 600, cursor: 'pointer',
+                          background: lang === opt.id ? GRS_GREEN : '#fff',
+                          color: lang === opt.id ? '#fff' : '#555',
+                          borderColor: lang === opt.id ? GRS_GREEN : '#e5e5e5',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ASCII Diagram */}
+              {selected.diagram && (
+                <div style={{ background: '#f8faff', border: '1px solid #dbeafe', borderRadius: 10, padding: '10px 12px', marginBottom: 10, overflowX: 'auto' }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#3b82f6', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
+                    Drill diagram
+                  </div>
+                  <pre style={{ fontSize: 11, color: '#1e3a5f', fontFamily: 'monospace', lineHeight: 1.6, whiteSpace: 'pre', margin: 0 }}>
+                    {selected.diagram}
+                  </pre>
+                </div>
+              )}
+
+              {/* Step-by-step protocol */}
+              {selected.protocol && selected.protocol.length > 0 && (
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+                    Step-by-step instructions
+                  </div>
+                  {(lang === 'en-sn' ? (selected.protocolSn ?? selected.protocol) :
+                    lang === 'en-nd' ? (selected.protocolNd ?? selected.protocol) :
+                    selected.protocol).map((step, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 10, marginBottom: 8 }}>
+                      <div style={{
+                        flexShrink: 0, width: 22, height: 22, borderRadius: '50%',
+                        background: GRS_GREEN, color: '#fff',
+                        fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        {i + 1}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#333', lineHeight: 1.6, paddingTop: 2 }}>{step}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* What to record */}
               <div style={{ background: '#f0fdf4', borderRadius: 10, padding: '10px 12px', marginBottom: 10 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: GRS_GREEN, marginBottom: 4 }}>How to record this</div>
@@ -564,7 +740,7 @@ export default function GeminiDrillsPage() {
               </div>
 
               {/* What Gemini will measure */}
-              <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 6 }}>Gemini will score:</div>
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 6 }}>THUTO will score:</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {selected.dimensions.map(d => (
                   <div key={d.key} title={d.tip} style={{ fontSize: 11, background: '#f5f5f5', color: '#555', padding: '3px 8px', borderRadius: 20, cursor: 'help' }}>
@@ -574,68 +750,52 @@ export default function GeminiDrillsPage() {
               </div>
             </div>
 
-            {/* Record / analysis flow — idle */}
-            {upload.phase === 'idle' && recordingPhase === 'idle' && (
+            {/* Upload flow — file picker */}
+            {upload.phase === 'idle' && !fileSelected && (
               <>
-                {!isPro && (
-                  <div style={{ background: '#fffbeb', border: '1px solid #f0b429', borderRadius: 12, padding: '14px 16px', marginBottom: 4 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#92400e', marginBottom: 4 }}>🔒 Premium Feature</div>
-                    <div style={{ fontSize: 12, color: '#92400e', marginBottom: 10 }}>Subscribe to record videos and get Gemini AI coaching scores.</div>
-                    <Link href="/player/subscription" style={{ display: 'inline-block', padding: '8px 18px', background: '#c8962a', color: '#fff', borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>
-                      View plans →
-                    </Link>
+                {selected.mediapipe_drill_type && (
+                  <div style={{ background: '#eff6ff', borderRadius: 12, padding: '10px 14px', border: '1px solid #bfdbfe' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8', marginBottom: 2 }}>Pose + THUTO combined</div>
+                    <div style={{ fontSize: 11, color: '#1e40af', lineHeight: 1.6 }}>
+                      Both engines run on your clip at once — AI scores precision mechanics, THUTO adds coaching context.
+                    </div>
                   </div>
                 )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="video/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileSelect(file);
+                    e.target.value = '';
+                  }}
+                />
+
                 <button
-                  onClick={handleStartRecording}
+                  onClick={() => fileInputRef.current?.click()}
                   style={{
                     width: '100%', padding: '18px', borderRadius: 14,
-                    background: isPro ? GRS_GREEN : '#9ca3af', color: '#fff', fontWeight: 700, fontSize: 15,
-                    border: 'none', cursor: isPro ? 'pointer' : 'not-allowed',
+                    background: GRS_GREEN, color: '#fff', fontWeight: 700, fontSize: 15,
+                    border: 'none', cursor: 'pointer',
                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
-                    opacity: isPro ? 1 : 0.6,
                   }}
-                  disabled={!isPro}
                 >
-                  <Camera size={18} />
-                  {isPro ? 'Record 30-second video for Gemini' : '🔒 Unlock to record videos'}
+                  <Upload size={18} />
+                  Choose video to upload
                 </button>
                 <div style={{ textAlign: 'center', fontSize: 11, color: '#aaa' }}>
-                  Records 30 seconds from your camera · Gemini analyses motion over time
+                  {selected.mediapipe_drill_type
+                    ? 'Pose tracking · THUTO coaching · upload from your camera roll'
+                    : 'Upload a clip from your phone or computer · THUTO analyses motion over time'}
                 </div>
               </>
             )}
 
-            {/* Requesting camera access */}
-            {upload.phase === 'idle' && recordingPhase === 'requesting' && (
-              <div style={{ background: '#fff', borderRadius: 14, padding: '24px', border: '1px solid #e5e5e5', textAlign: 'center' }}>
-                <Loader2 size={28} color={GRS_GREEN} style={{ margin: '0 auto 12px', animation: 'spin 1s linear infinite' }} />
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#333' }}>Requesting camera access…</div>
-                <div style={{ fontSize: 11, color: '#888', marginTop: 6 }}>Allow camera access when prompted by your browser</div>
-                <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-              </div>
-            )}
-
-            {/* Recording countdown */}
-            {upload.phase === 'idle' && recordingPhase === 'recording' && (
-              <div style={{ background: '#fff', borderRadius: 14, padding: '24px', border: `2px solid ${GRS_GREEN}`, textAlign: 'center' }}>
-                <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#fef2f2', border: '3px solid #dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 28, fontWeight: 900, color: '#dc2626' }}>
-                  {countdown}
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#333', marginBottom: 4 }}>Recording…</div>
-                <div style={{ fontSize: 12, color: '#666', marginBottom: 16 }}>{selected.whatToRecord}</div>
-                <button
-                  onClick={handleStopRecording}
-                  style={{ padding: '10px 24px', borderRadius: 10, background: '#dc2626', color: '#fff', fontWeight: 700, fontSize: 13, border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                >
-                  <StopCircle size={16} />
-                  Stop early
-                </button>
-              </div>
-            )}
-
             {/* Preview before sending to Gemini */}
-            {upload.phase === 'idle' && recordingPhase === 'preview' && previewUrl && (
+            {upload.phase === 'idle' && fileSelected && previewUrl && (
               <div style={{ background: '#fff', borderRadius: 14, padding: '16px', border: '1px solid #e5e5e5' }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#333', marginBottom: 10 }}>Preview your clip</div>
                 <video
@@ -643,21 +803,61 @@ export default function GeminiDrillsPage() {
                   controls
                   style={{ width: '100%', borderRadius: 10, background: '#000', marginBottom: 12, maxHeight: 280, objectFit: 'contain' }}
                 />
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button
-                    onClick={() => { setRecordingPhase('idle'); setPreviewUrl(null); recordedChunksRef.current = []; }}
-                    style={{ flex: 1, padding: '12px', borderRadius: 10, background: '#fff', color: '#555', fontWeight: 600, fontSize: 13, border: '1px solid #d1d5db', cursor: 'pointer' }}
-                  >
-                    Retake
-                  </button>
-                  <button
-                    onClick={handleUploadRecording}
-                    style={{ flex: 2, padding: '12px', borderRadius: 10, background: GRS_GREEN, color: '#fff', fontWeight: 700, fontSize: 13, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-                  >
-                    <Video size={16} />
-                    Send to Gemini
-                  </button>
-                </div>
+                {clipAdvisory && (
+                  <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 10, display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{clipAdvisory.sizeMB.toFixed(1)} MB</span>
+                    <span>Est. {clipAdvisory.estimatedTime}</span>
+                  </div>
+                )}
+                {clipAdvisory?.sizeWarning && (
+                  <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8, padding: '8px 12px', marginBottom: 10, fontSize: 12, color: '#92400e' }}>
+                    ⚠️ {clipAdvisory.sizeWarning}
+                  </div>
+                )}
+                {gatePending && (gateProbing || gateStrategy) ? (
+                  <UploadGate
+                    strategy={gateStrategy}
+                    probing={gateProbing}
+                    onForceUpload={() => {
+                      setGatePending(false);
+                      setGateStrategy(null);
+                      flushQueue();
+                      void handleUploadRecording();
+                    }}
+                    onQueue={() => {
+                      const vf = selectedFileRef.current;
+                      if (!vf) return;
+                      // Start MediaPipe immediately — runs while video waits in queue
+                      const mpPromise = fetchMediaPipeResult(vf);
+                      setGatePending(false);
+                      setGateStrategy(null);
+                      setFileSelected(false);
+                      setPreviewUrl(null);
+                      setUpload({ phase: 'uploading', progress: 0, result: null, error: null });
+                      enqueueUpload(vf, (pct) => setUpload(prev => ({ ...prev, progress: pct })))
+                        .then((uploadData) => runDrillAnalysis(uploadData, mpPromise))
+                        .catch((err: unknown) => {
+                          setUpload({ phase: 'error', progress: 0, result: null, error: err instanceof Error ? err.message : 'Unknown error' });
+                        });
+                    }}
+                  />
+                ) : (
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button
+                      onClick={() => { selectedFileRef.current = null; setFileSelected(false); setPreviewUrl(null); setClipAdvisory(null); fileInputRef.current?.click(); }}
+                      style={{ flex: 1, padding: '12px', borderRadius: 10, background: '#fff', color: '#555', fontWeight: 600, fontSize: 13, border: '1px solid #d1d5db', cursor: 'pointer' }}
+                    >
+                      Choose different file
+                    </button>
+                    <button
+                      onClick={handleGateSendToGemini}
+                      style={{ flex: 2, padding: '12px', borderRadius: 10, background: GRS_GREEN, color: '#fff', fontWeight: 700, fontSize: 13, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                    >
+                      <Video size={16} />
+                      Send to THUTO
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -677,9 +877,10 @@ export default function GeminiDrillsPage() {
             {upload.phase === 'processing' && (
               <div style={{ background: '#fff', borderRadius: 14, padding: '32px 24px', border: '1px solid #e5e5e5', textAlign: 'center' }}>
                 <Loader2 size={36} color={GRS_GREEN} className="animate-spin" style={{ margin: '0 auto 16px', animation: 'spin 1s linear infinite' }} />
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#333', marginBottom: 6 }}>Gemini is watching your video…</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#333', marginBottom: 6 }}>Analysing your technique…</div>
                 <div style={{ fontSize: 12, color: '#888', lineHeight: 1.6 }}>
-                  Gemini 2.0 Flash processes every second of your clip — reading body shape, foot surface, acceleration, and technique across the full video.
+                  THUTO processes every second of your clip — reading body shape, foot surface, acceleration, and technique.
+                  {selected?.mediapipe_drill_type ? ' Pose tracking is running in parallel.' : ''}
                 </div>
                 <div style={{ fontSize: 11, color: '#aaa', marginTop: 12 }}>This takes 30–90 seconds</div>
                 <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -688,11 +889,52 @@ export default function GeminiDrillsPage() {
 
             {upload.phase === 'done' && upload.result && (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#16a34a' }}>
-                  <CheckCircle2 size={16} />
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>Analysis complete — results saved to your profile</span>
-                </div>
+                {passportSaved ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#16a34a' }}>
+                    <CheckCircle2 size={16} />
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>
+                      {upload.result.engine === 'combined'
+                        ? 'Combined pose + THUTO analysis complete — saved to your Talent Passport'
+                        : 'Analysis complete — saved to your Talent Passport'}
+                    </span>
+                  </div>
+                ) : passportSaveError ? (
+                  <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '0.5rem 0.875rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <span style={{ fontSize: 13, color: '#dc2626' }}>Your result didn&apos;t save to your profile — tap to retry</span>
+                    <button
+                      onClick={retryPassportSave}
+                      style={{ backgroundColor: '#dc2626', color: '#fff', border: 'none', borderRadius: 8, padding: '0.375rem 0.75rem', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#16a34a' }}>
+                    <CheckCircle2 size={16} />
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>
+                      {upload.result.engine === 'combined'
+                        ? 'Combined pose + THUTO analysis complete'
+                        : 'Analysis complete'}
+                    </span>
+                  </div>
+                )}
+
                 <ResultDisplay result={upload.result} drill={selected} />
+
+                {/* PDF download — always available */}
+                <button
+                  onClick={() => downloadDrillResultPdf(upload.result!, selected)}
+                  style={{
+                    width: '100%', padding: '12px', borderRadius: 12,
+                    background: '#fff', color: '#374151', fontWeight: 700, fontSize: 13,
+                    border: '1px solid #d1d5db', cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  }}
+                >
+                  <Download size={15} />
+                  Download PDF Report
+                </button>
+
                 <button
                   onClick={resetUpload}
                   style={{
@@ -723,7 +965,7 @@ export default function GeminiDrillsPage() {
 
         {/* Gemini cannot measure — disclaimer */}
         <div style={{ marginTop: 24, padding: '10px 14px', borderRadius: 10, background: '#f5f5f5', border: '1px solid #e5e5e5' }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: '#888', textTransform: 'uppercase', marginBottom: 4 }}>Gemini cannot measure</div>
+          <div style={{ fontSize: 10, fontWeight: 600, color: '#888', textTransform: 'uppercase', marginBottom: 4 }}>THUTO cannot measure</div>
           <div style={{ fontSize: 11, color: '#999', lineHeight: 1.6 }}>
             Exact speed in km/h · precise angles · heart rate · offside position · distance covered
           </div>

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Dumbbell, Award,
   ArrowLeft, GraduationCap,
-  AlertTriangle, Download, Flame, Filter, X, Bell
+  AlertTriangle, Download, Flame, Filter, X, Bell, BookmarkCheck, Trash2
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import WeeklyChallenges from "@/components/challenges/WeeklyChallenges";
@@ -22,6 +22,24 @@ import {
 import { getSportDrills, SPORT_POSITION_MAP } from "@/lib/sport-drills";
 import FitnessTestTab from "@/components/drills/FitnessTestTab";
 import SportSwitcher from "@/components/ui/SportSwitcher";
+
+interface SavedDrillEntry {
+  domain:         string;
+  percentile:     number;
+  targetPhase:    string;
+  name:           string;
+  description:    string;
+  duration:       string;
+  equipment:      string[];
+  coachingPoints: string[];
+}
+
+interface SavedDrillPlan {
+  id:        number;
+  savedAt:   string;
+  position:  string;
+  drills:    SavedDrillEntry[];
+}
 
 const TIER_CONFIG: Record<number, { label: string; color: string; bg: string; source: string; flag: string }> = {
   1: { label: "Spark",   color: "#888780", bg: "#f1efe8", source: "GRS Original",             flag: "🇿🇼" },
@@ -70,9 +88,41 @@ export default function FootballDrillsLabPage() {
   const [completedDrills, setCompletedDrills] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving,  setIsSaving]  = useState(false);
-  const [activeTab, setActiveTab] = useState<"drills" | "challenges" | "coach" | "fitness">("drills");
+  const [activeTab, setActiveTab] = useState<"drills" | "challenges" | "coach" | "fitness" | "saved">("drills");
+  const [savedPlans,        setSavedPlans]        = useState<SavedDrillPlan[]>([]);
+  const [savedPlansLoading, setSavedPlansLoading] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== "saved") return;
+    setSavedPlansLoading(true);
+    const token = typeof window !== "undefined" ? useAuthStore.getState().token : null;
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/drill-plans`, {
+      headers: { Authorization: `Bearer ${token ?? ""}` },
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((json) => {
+        const plans: SavedDrillPlan[] = (json?.data ?? []).map(
+          (p: { id: string | number; saved_at?: string; savedAt?: string; position: string; drills: SavedDrillEntry[] | string }) => ({
+            id:       p.id,
+            savedAt:  p.saved_at ?? p.savedAt ?? "",
+            position: p.position,
+            drills:   typeof p.drills === "string" ? JSON.parse(p.drills) : p.drills,
+          }),
+        );
+        setSavedPlans(plans);
+      })
+      .catch(() => {
+        // API failed — fall back to localStorage
+        try {
+          const raw = localStorage.getItem("gs_saved_drill_plans");
+          setSavedPlans(raw ? JSON.parse(raw) : []);
+        } catch { setSavedPlans([]); }
+      })
+      .finally(() => setSavedPlansLoading(false));
+  }, [activeTab]);
   const [tierProgress, setTierProgress] = useState<TierProgress | null>(null);
   const [expandedDrill, setExpandedDrill] = useState<string | null>(null);
+  const [highlightId,   setHighlightId]   = useState<string | null>(null);
   const [coachTip,   setCoachTip]   = useState<string>("");
   const [tipLoading, setTipLoading] = useState(false);
 
@@ -93,6 +143,17 @@ export default function FootballDrillsLabPage() {
   const [filterDifficulty, setFilterDifficulty] = useState<1 | 2 | 3 | "all">("all");
   const [showFilters,      setShowFilters]      = useState(false);
 
+  // Coach-assigned drills
+  interface AssignedDrill {
+    id: string;
+    drillName: string;
+    formatLabel: string;
+    playerNames: string;
+    message: string | null;
+    assignedAt: string;
+  }
+  const [assignedDrills, setAssignedDrills] = useState<AssignedDrill[]>([]);
+
   useEffect(() => {
     if (!hydrated) return;
     if (!user) { router.replace("/login"); return; }
@@ -111,7 +172,7 @@ export default function FootballDrillsLabPage() {
 
         const playerId = user.id ?? "me";
         const tierRes = await fetch(`/api/drills?playerId=${playerId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem("auth_token") ?? ""}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         });
         if (tierRes.ok) setTierProgress(await tierRes.json());
 
@@ -135,7 +196,7 @@ export default function FootballDrillsLabPage() {
         }
 
         // Load mastery counts from backend
-        const apiToken = localStorage.getItem("auth_token");
+        const apiToken = useAuthStore.getState().token;
         if (apiToken && apiToken !== "dev-token") {
           try {
             const masteryRes = await fetch(
@@ -157,6 +218,19 @@ export default function FootballDrillsLabPage() {
               }
             }
           } catch { /* silent — mastery loads from localStorage fallback */ }
+
+          // Load coach-assigned drills
+          try {
+            const assignedRes = await fetch(
+              `${process.env.NEXT_PUBLIC_API_URL}/player/assigned-drills`,
+              { headers: { Authorization: `Bearer ${apiToken}` } }
+            );
+            if (assignedRes.ok) {
+              const assignedJson = await assignedRes.json();
+              const arr = Array.isArray(assignedJson.data) ? assignedJson.data : [];
+              setAssignedDrills(arr);
+            }
+          } catch { /* silent */ }
         }
 
         // Set default age group from user's age_group field
@@ -199,6 +273,21 @@ export default function FootballDrillsLabPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, user, router]);
 
+  // Read ?highlight=drill_id from URL, auto-expand + scroll to that drill
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("highlight");
+    if (!id) return;
+    setHighlightId(id);
+    setExpandedDrill(id);
+    // Scroll after a brief delay to allow render
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`drill-${id}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, []);
+
   // When sport changes, reset to the first position of the new sport
   useEffect(() => {
     const drillSet: Record<string, PositionTrack> = playerSport === "football"
@@ -233,11 +322,11 @@ export default function FootballDrillsLabPage() {
       if (justCompleted) {
         await fetch("/api/drills", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("auth_token") ?? ""}` },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
           body: JSON.stringify({ action: "complete", playerId, drillId: justCompleted }),
         });
         const tierRes = await fetch(`/api/drills?playerId=${playerId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem("auth_token") ?? ""}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         });
         if (tierRes.ok) setTierProgress(await tierRes.json());
       }
@@ -262,7 +351,7 @@ export default function FootballDrillsLabPage() {
       setMasteryMap(prev => ({ ...prev, [drillId]: (prev[drillId] ?? 0) + 1 }));
 
       // Persist mastery to backend (fire-and-forget)
-      const apiToken = localStorage.getItem("auth_token");
+      const apiToken = useAuthStore.getState().token;
       if (apiToken && apiToken !== "dev-token" && drill) {
         fetch(
           `${process.env.NEXT_PUBLIC_API_URL}/player/drill-completions/${drillId}`,
@@ -394,7 +483,6 @@ export default function FootballDrillsLabPage() {
   const tierCfg        = TIER_CONFIG[tierProgress?.currentTier ?? 1];
   const gender         = typeof window !== "undefined" ? localStorage.getItem("player_gender") ?? "male" : "male";
   const coachName      = gender === "female" ? "Amara" : "THUTO";
-  const isPremiumUser  = user?.role === "admin" || (user as { subscription_tier?: string } | null)?.subscription_tier === "pro";
   const activeFilterCount = (filterCategory !== "all" ? 1 : 0) + (filterEquipment !== "all" ? 1 : 0) + (filterDifficulty !== "all" ? 1 : 0);
 
   // useMemo MUST be before any early return (Rules of Hooks)
@@ -426,18 +514,19 @@ export default function FootballDrillsLabPage() {
   const freeDrills = filteredDrills.filter(d => !d.is_premium);
   const proDrills  = filteredDrills.filter(d =>  d.is_premium);
   const drillCard = (drill: typeof filteredDrills[0], i: number) => (
-    <DrillCard
-      key={drill.id}
-      drill={drill}
-      index={i}
-      isDone={completedDrills.includes(drill.id)}
-      isExpanded={expandedDrill === drill.id}
-      isPremiumUser={isPremiumUser}
-      onToggleExpand={(id) => setExpandedDrill(expandedDrill === id ? null : id)}
-      onMarkDone={toggleDrillCompletion}
-      ageGroup={ageGroup}
-      masteryCount={masteryMap[drill.id] ?? 0}
-    />
+    <div key={drill.id} id={`drill-${drill.id}`}>
+      <DrillCard
+        drill={drill}
+        index={i}
+        isDone={completedDrills.includes(drill.id)}
+        isExpanded={expandedDrill === drill.id}
+        onToggleExpand={(id) => setExpandedDrill(expandedDrill === id ? null : id)}
+        onMarkDone={toggleDrillCompletion}
+        ageGroup={ageGroup}
+        masteryCount={masteryMap[drill.id] ?? 0}
+        isHighlighted={drill.id === highlightId}
+      />
+    </div>
   );
 
   return (
@@ -499,7 +588,7 @@ export default function FootballDrillsLabPage() {
 
         {/* Tabs */}
         <div className="max-w-5xl mx-auto flex mt-3">
-          {(["drills", "challenges", "coach", "fitness"] as const).map((tab, i) => (
+          {(["drills", "challenges", "coach", "fitness", "saved"] as const).map((tab, i) => (
             <button key={tab}
               onClick={() => { setActiveTab(tab); if (tab === "coach") fetchCoachTip(); }}
               className="flex-1 py-2.5 text-xs font-black uppercase tracking-wider transition-all"
@@ -509,7 +598,7 @@ export default function FootballDrillsLabPage() {
                 color: activeTab === tab ? "#1c3d22" : "rgba(255,255,255,0.6)",
                 border: "none", cursor: "pointer",
               }}>
-              {tab === "drills" ? "My drills" : tab === "challenges" ? "Challenges" : tab === "coach" ? "My coach" : "⚡ Fitness"}
+              {tab === "drills" ? "My drills" : tab === "challenges" ? "Challenges" : tab === "coach" ? "My coach" : tab === "fitness" ? "⚡ Fitness" : "🔖 Saved"}
             </button>
           ))}
         </div>
@@ -832,17 +921,6 @@ export default function FootballDrillsLabPage() {
                               <div className="flex-1 h-px" style={{ background: "#ede9fe" }} />
                               <span className="text-[9px]" style={{ color: "#7c3aed" }}>{proDrills.length} drills</span>
                             </div>
-                            {!isPremiumUser && (
-                              <div className="flex items-center justify-between px-4 py-3 rounded-xl border"
-                                style={{ background: "#faf7ff", borderColor: "#e9d5ff" }}>
-                                <p className="text-xs text-gray-600">Unlock all Advanced drills + Gemini AI feedback</p>
-                                <Link href="/player/subscription"
-                                  className="text-[10px] font-black px-3 py-1.5 rounded-lg text-white flex-shrink-0 ml-3"
-                                  style={{ background: "#7c3aed" }}>
-                                  Upgrade →
-                                </Link>
-                              </div>
-                            )}
                             {proDrills.map((drill) =>
                               drillCard(drill, filteredDrills.indexOf(drill))
                             )}
@@ -893,8 +971,123 @@ export default function FootballDrillsLabPage() {
         )}
 
         {/* ── TAB: MY COACH ── */}
+        {/* ── TAB: SAVED DRILL PLANS ── */}
+        {activeTab === "saved" && (
+          <div className="space-y-5">
+            {savedPlansLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <div className="animate-spin rounded-full h-7 w-7 border-2 border-[#1c3d22] border-t-transparent" />
+              </div>
+            ) : savedPlans.length === 0 ? (
+              <div className="rounded-2xl border border-[#1c3d22] bg-[#f1efe8] p-10 text-center">
+                <BookmarkCheck className="mx-auto mb-3 h-10 w-10 text-[#1c3d22]/30" />
+                <p className="font-black text-[#1c3d22]">No saved plans yet</p>
+                <p className="mt-1 text-sm text-gray-500">
+                  Complete the field tests on the <a href="/player/assessment" className="underline text-[#1c3d22]">Assessment page</a> and save a drill plan.
+                </p>
+              </div>
+            ) : (
+              savedPlans.map((plan) => (
+                <div key={plan.id} className="rounded-2xl border border-[#1c3d22]/20 bg-white overflow-hidden shadow-sm">
+                  {/* Plan header */}
+                  <div className="flex items-center justify-between bg-[#1c3d22] px-5 py-3">
+                    <div>
+                      <p className="font-black text-white capitalize">{plan.position} Drill Plan</p>
+                      <p className="text-xs text-white/60">
+                        Saved {new Date(plan.savedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        const updated = savedPlans.filter((p) => p.id !== plan.id);
+                        setSavedPlans(updated);
+                        localStorage.setItem("gs_saved_drill_plans", JSON.stringify(updated));
+                      }}
+                      className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white transition-colors"
+                      title="Delete plan"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {/* Drills */}
+                  <div className="divide-y divide-gray-100">
+                    {plan.drills.map((drill, i) => (
+                      <div key={i} className="p-4">
+                        <div className="mb-2 flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-[#c8962a]/15 px-2 py-0.5 text-xs font-bold text-[#c8962a] capitalize">
+                            {drill.domain.replace(/([A-Z])/g, " $1").trim()}
+                          </span>
+                          <span className="rounded-full bg-[#1c3d22]/10 px-2 py-0.5 text-xs font-medium text-[#1c3d22] capitalize">
+                            {drill.targetPhase} phase
+                          </span>
+                          <span className="ml-auto text-xs text-gray-400">{drill.percentile}% vs benchmark</span>
+                        </div>
+                        <p className="mb-1 font-bold text-[#1c3d22]">{drill.name}</p>
+                        <p className="mb-2 text-sm text-gray-600">{drill.description}</p>
+                        <div className="mb-2 flex flex-wrap gap-3 text-xs text-gray-500">
+                          <span>⏱ {drill.duration}</span>
+                          <span>🎽 {drill.equipment.length > 0 ? drill.equipment.join(", ") : "No equipment needed"}</span>
+                        </div>
+                        {drill.coachingPoints.length > 0 && (
+                          <ul className="space-y-0.5">
+                            {drill.coachingPoints.map((pt, j) => (
+                              <li key={j} className="flex items-start gap-1.5 text-xs text-gray-600">
+                                <span className="mt-0.5 text-[#1c3d22] shrink-0">›</span>
+                                {pt}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
         {activeTab === "coach" && (
           <div className="space-y-4">
+
+            {/* ── Drills assigned by real coach ── */}
+            {assignedDrills.length > 0 ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-[#1c3d22]">Drills from your coach</h4>
+                  <div className="flex-1 h-px bg-[#1c3d22]/20" />
+                  <span className="text-[9px] text-gray-400">{assignedDrills.length} assigned</span>
+                </div>
+                {assignedDrills.map((a) => (
+                  <div key={a.id} className="bg-white border border-[#1c3d22]/20 rounded-2xl p-4 shadow-sm">
+                    <div className="flex items-start justify-between gap-2 mb-1">
+                      <div>
+                        <p className="text-sm font-black text-[#1c3d22]">{a.drillName}</p>
+                        <span className="inline-block text-[9px] font-bold uppercase tracking-wider bg-[#f0b429]/20 text-[#c8962a] px-2 py-0.5 rounded-full mt-1">
+                          {a.formatLabel}
+                        </span>
+                      </div>
+                      <span className="text-[9px] text-gray-400 whitespace-nowrap shrink-0">
+                        {new Date(a.assignedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                      </span>
+                    </div>
+                    {a.message && (
+                      <p className="text-xs text-gray-600 italic leading-relaxed border-l-2 border-[#1c3d22]/30 pl-3 mt-2">
+                        &ldquo;{a.message}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-white border border-gray-200 rounded-2xl p-5 text-center shadow-sm">
+                <Dumbbell className="mx-auto text-gray-300 mb-2" size={24} />
+                <p className="text-xs font-bold text-gray-400">No drills assigned yet</p>
+                <p className="text-[10px] text-gray-300 mt-1">Your coach will assign drills from FutureFit</p>
+              </div>
+            )}
+
             <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-12 h-12 rounded-full bg-[#1c3d22] flex items-center justify-center font-black text-[#f0b429] text-xl flex-shrink-0">

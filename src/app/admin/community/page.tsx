@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { Trash2, Plus } from "lucide-react";
+import { useAuthStore } from "@/lib/auth-store";
+import { Trash2, Plus, ArrowLeft } from "lucide-react";
 
 interface District {
   id: string;
@@ -13,10 +16,19 @@ interface District {
 }
 
 export default function CommunityPage() {
+  const router      = useRouter();
+  const user        = useAuthStore((s) => s.user);
+  const hasHydrated = useAuthStore((s) => s._hasHydrated);
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [province, setProvince] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+    if (!user) { router.replace("/login"); return; }
+    if (user.role !== "admin") { router.replace("/dashboard"); }
+  }, [hasHydrated, user, router]);
 
   const { data: districts, isLoading } = useQuery<District[]>({
     queryKey: ["poverty-districts"],
@@ -24,6 +36,7 @@ export default function CommunityPage() {
       const res = await api.get("/admin/poverty-districts");
       return res.data?.data ?? res.data;
     },
+    enabled: !!user && user.role === "admin",
   });
 
   const add = useMutation({
@@ -51,13 +64,21 @@ export default function CommunityPage() {
     "Matabeleland North", "Matabeleland South", "Midlands",
   ];
 
+  if (!hasHydrated || !user) return null;
+
   return (
-    <div className="p-6 max-w-4xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-balance">Community Access</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage poverty districts — players in these areas get free premium access
-        </p>
+    <main className="gs-watermark overflow-auto p-6">
+      <div className="max-w-4xl">
+      <div className="mb-6 flex items-center gap-3">
+        <Link href="/admin" className="rounded-lg p-1.5 hover:bg-muted transition-colors">
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold text-white">Community Access</h1>
+          <p className="text-sm text-muted-foreground">
+            Manage poverty districts — players in these areas get free premium access
+          </p>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -133,6 +154,7 @@ export default function CommunityPage() {
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </main>
   );
 }

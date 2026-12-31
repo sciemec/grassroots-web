@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { PublicNavbar } from "@/components/layout/public-navbar";
 
-const EFFECTIVE_DATE = "1 March 2026";
-const CONTACT_EMAIL = "support@grassrootssports.live";
+const EFFECTIVE_DATE = "December 28, 2026";
+const CONTACT_EMAIL = "info@grassrootssports.live";
 
 export default function TermsPage() {
   return (
@@ -90,7 +90,7 @@ export default function TermsPage() {
           <section>
             <h2 className="mb-3 text-xl font-bold text-white">6. AI-Generated Content</h2>
             <p>
-              The Platform uses Claude AI (Anthropic) and on-device machine learning to generate coaching feedback,
+              The Platform uses Google Gemini, GROQ, and on-device machine learning to generate coaching feedback,
               tactical insights, scouting reports, and training plans. This content is:
             </p>
             <ul className="ml-4 mt-2 list-disc space-y-2">
@@ -174,7 +174,30 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="mb-3 text-xl font-bold text-white">14. Contact Us</h2>
+            <h2 className="mb-3 text-xl font-bold text-white">14. Verification fee</h2>
+            <p>
+              Creating a GRS account is free. To enter the GRS Skill Challenge, a player must first complete
+              identity verification. Verification has a one-time fee of US$1, unless GRS announces a period
+              when it is waived. Pay only the official GRS EcoCash number shown inside your GRS account; GRS
+              does not ask for payment anywhere else. Paying the fee does not guarantee a verified status. GRS
+              reviews each identity document, and the fee is not refunded after review, except where GRS cannot
+              complete the review. Players under 18 need a parent or guardian&apos;s consent.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-3 text-xl font-bold text-white">15. Skill Challenge and Rankings</h2>
+            <p>
+              Skill Challenge entries are scored by GRS and ranked monthly in the GRS Rankings, from Amateur to
+              Elite. Each quarter, GRS may share top-ranked players&apos; profiles with coaches and scouts. Being
+              ranked or shown to a coach or scout does not guarantee a trial, selection or any opportunity. When
+              you submit a video, you confirm that it shows you and that you are allowed to share it. GRS may
+              remove entries that are not genuine.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-3 text-xl font-bold text-white">16. Contact Us</h2>
             <p>
               Questions about these Terms? Contact us at{" "}
               <a href={`mailto:${CONTACT_EMAIL}`} className="text-green-400 hover:underline">{CONTACT_EMAIL}</a>
@@ -186,7 +209,7 @@ export default function TermsPage() {
         {/* Footer links */}
         <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-[#f0b429]/10 pt-8 text-sm text-green-500">
           <Link href="/" className="hover:text-green-300 transition-colors">← Back to home</Link>
-          <Link href="/privacy" className="hover:text-green-300 transition-colors">Privacy Policy →</Link>
+          <Link href="/privacy-policy" className="hover:text-green-300 transition-colors">Privacy Policy →</Link>
         </div>
       </div>
     </div>

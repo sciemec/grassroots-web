@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback } from "react";
 import { X, Upload, CheckCircle2, AlertCircle, Film } from "lucide-react";
+import { useAuthStore } from "@/lib/auth-store";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 
@@ -84,12 +85,12 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
 
     try {
       // 1. Get presigned URL from Laravel
-      const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null;
+      const token = typeof window !== "undefined" ? useAuthStore.getState().token : null;
       const presignRes = await fetch(`${API}/upload/presigned`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token && token !== "dev-token" ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token && token !== "dev-token" ? { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } : {}),
         },
         body: JSON.stringify({
           filename:    `fan-hub/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, "0")}/${crypto.randomUUID()}.${f.name.split(".").pop()}`,
@@ -98,10 +99,10 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
       });
 
       if (!presignRes.ok) throw new Error("Could not get upload URL. Please try again.");
-      const { upload_url, key, public_url } = await presignRes.json() as {
-        upload_url: string;
+      const { uploadUrl: upload_url, key, publicUrl: public_url } = await presignRes.json() as {
+        uploadUrl: string;
         key: string;
-        public_url: string;
+        publicUrl: string;
       };
 
       // 2. PUT directly to R2 with progress tracking
@@ -140,21 +141,26 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
     setErrorMsg("");
 
     try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null;
-      const res = await fetch(`${API}/fan-hub/videos`, {
+      const token = typeof window !== "undefined" ? useAuthStore.getState().token : null;
+      const res = await fetch(`${API}/media`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token && token !== "dev-token" ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token && token !== "dev-token" ? { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } : {}),
         },
         body: JSON.stringify({
-          title:         title.trim(),
-          clip_type:     clipType,
-          province:      province || null,
-          uploader_name: uploaderName.trim() || null,
-          r2_key:        r2Key,
-          r2_url:        r2Url,
-          file_size_bytes: file?.size ?? null,
+          r2_key:     r2Key,
+          r2_url:     r2Url,
+          media_type: "video",
+          title:      title.trim(),
+          context:    "fan_hub",
+          visibility: "public",
+          metadata: {
+            clip_type:     clipType,
+            province:      province || null,
+            uploader_name: uploaderName.trim() || null,
+          },
+          size_bytes: file?.size ?? null,
         }),
       });
 

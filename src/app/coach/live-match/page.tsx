@@ -18,7 +18,6 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
-import { Sidebar } from "@/components/layout/sidebar";
 import { queryAI } from "@/lib/ai-query";
 import { MatchEvent, MatchPhase, MatchSetup } from "./_types";
 import { EventLogger } from "./_components/event-logger";
@@ -27,6 +26,7 @@ import { LiveStatsSidebar } from "./_components/live-stats-sidebar";
 import { useCommentary } from "@/lib/use-commentary";
 import { SPORTS } from "@/config/sports";
 import { postToArena } from "@/lib/arena-poster";
+import MatchZonePitch from "@/components/analyst/MatchZonePitch";
 
 /** Formations / systems per sport — omitted for individual sports */
 const SPORT_FORMATIONS: Record<string, string[]> = {
@@ -44,6 +44,51 @@ const DEFAULT_SETUP: MatchSetup = {
   sport: "football",
   formation: "4-3-3",
 };
+
+/** Zone inference for live-logged events (no Gemini zone data available).
+ *  Home team attacks toward top_*, away team attacks toward bot_*. */
+const LIVE_EVENT_ZONE: Record<string, { home: string; away: string }> = {
+  goal:           { home: "top_center", away: "bot_center" },
+  shot_on_target: { home: "top_center", away: "bot_center" },
+  assist:         { home: "top_right",  away: "bot_left"   },
+  yellow_card:    { home: "mid_center", away: "mid_center" },
+  red_card:       { home: "mid_center", away: "mid_center" },
+  foul:           { home: "mid_center", away: "mid_center" },
+  injury:         { home: "mid_center", away: "mid_center" },
+  sub:            { home: "bot_center", away: "top_center" },
+};
+
+const LIVE_EVENT_TYPE_MAP: Record<string, string> = {
+  goal:           "goal",
+  shot_on_target: "other",
+  assist:         "other",
+  yellow_card:    "yellow_card",
+  red_card:       "red_card",
+  foul:           "free_kick",
+  injury:         "injury",
+  sub:            "substitution",
+};
+
+function toLiveZonedEvents(
+  events: MatchEvent[],
+  homeTeam: string,
+  awayTeam: string,
+) {
+  return events.map((e) => {
+    const isHome = e.team === "home";
+    const zones  = LIVE_EVENT_ZONE[e.type] ?? { home: "mid_center", away: "mid_center" };
+    return {
+      minute:             e.minute,
+      audio_time_seconds: e.minute * 60,
+      event_type:         LIVE_EVENT_TYPE_MAP[e.type] ?? "other",
+      team:               isHome ? homeTeam : awayTeam,
+      player:             e.player || null,
+      description:        `${e.player ? `${e.player} — ` : ""}${e.type.replace(/_/g, " ")} (${e.minute}')`,
+      zone:               isHome ? zones.home : zones.away,
+      zone_source:        "formation_default" as const,
+    };
+  });
+}
 
 /** Setup form before match starts. */
 function SetupForm({
@@ -176,7 +221,7 @@ function HalftimePanel({
           <div className="space-y-2 animate-pulse">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Claude is building your halftime report…
+              THUTO is building your halftime report…
             </div>
             <div className="h-3 w-3/4 rounded bg-muted" />
             <div className="h-3 w-full rounded bg-muted" />
@@ -354,13 +399,13 @@ export default function LiveMatchPage() {
     } catch { /* non-critical — patterns will still work from coach_matches */ }
 
     // ── POST match to backend + coach gamification (fire-and-forget) ─────────
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = useAuthStore.getState().token;
     if (token && token !== 'dev-token') {
       const API = process.env.NEXT_PUBLIC_API_URL;
 
       fetch(`${API}/matches`, {
         method:  'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         body: JSON.stringify({
           opponent:     record.opponent,
           venue:        record.venue,
@@ -379,7 +424,7 @@ export default function LiveMatchPage() {
       if (user?.id) {
         fetch('/api/gamification', {
           method:  'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
           body: JSON.stringify({
             playerId:      String(user.id),
             action:        'match_completed',
@@ -443,7 +488,6 @@ export default function LiveMatchPage() {
 
   return (
     <div className="flex h-screen bg-background dark">
-      <Sidebar />
       <main className="flex flex-1 flex-col overflow-hidden bg-zinc-950 text-white">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
@@ -546,6 +590,16 @@ export default function LiveMatchPage() {
                 </Link>
               </div>
 
+              {/* Zone pitch review */}
+              {events.length > 0 && (
+                <MatchZonePitch
+                  events={toLiveZonedEvents(events, setup.homeTeam, setup.awayTeam)}
+                  audioCur={Infinity}
+                  homeTeam={setup.homeTeam}
+                  awayTeam={setup.awayTeam}
+                />
+              )}
+
               {/* WhatsApp Report */}
               <div className="rounded-xl border border-green-500/30 bg-green-500/5 p-5 space-y-3">
                 <div className="flex items-center gap-2">
@@ -621,7 +675,7 @@ export default function LiveMatchPage() {
                 </div>
               </div>
 
-              {/* Right: live stats */}
+              {/* Right: live stats + zone pitch */}
               <div className="space-y-4">
                 <LiveStatsSidebar
                   homeScore={homeScore}
@@ -631,6 +685,14 @@ export default function LiveMatchPage() {
                   events={events}
                   elapsedSeconds={elapsed}
                 />
+                {events.length > 0 && (
+                  <MatchZonePitch
+                    events={toLiveZonedEvents(events, setup.homeTeam, setup.awayTeam)}
+                    audioCur={elapsed}
+                    homeTeam={setup.homeTeam}
+                    awayTeam={setup.awayTeam}
+                  />
+                )}
               </div>
             </div>
           )}

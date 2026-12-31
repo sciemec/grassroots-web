@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/lib/auth-store';
 import { Download } from 'lucide-react';
+import { GRS_MARK_B64 } from '@/lib/brand';
 
 type CardStyle = 'gold' | 'green' | 'dark';
 
@@ -80,11 +81,11 @@ function roundRect(
   ctx.closePath();
 }
 
-function drawCard(
+async function drawCard(
   ctx: CanvasRenderingContext2D,
   data: PlayerCardData,
   style: CardStyle
-) {
+): Promise<void> {
   const W = 360, H = 520;
   const T = THEMES[style];
 
@@ -105,6 +106,12 @@ function drawCard(
   roundRect(ctx, 12, 12, 336, 4, 3);
   ctx.fillStyle = T.stripe;
   ctx.fill();
+
+  // Logo — top-left, loaded from base64 (no network request)
+  const logo = new Image();
+  logo.src = GRS_MARK_B64;
+  await logo.decode();
+  ctx.drawImage(logo, 24, 22, 16, 18);
 
   // Platform name
   ctx.fillStyle = T.accent;
@@ -318,7 +325,8 @@ function drawCard(
 }
 
 export default function MyCardPage() {
-  const { token, user } = useAuthStore();
+  const token = useAuthStore((s) => s.token);
+  const user  = useAuthStore((s) => s.user);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playerData, setPlayerData] = useState<PlayerCardData | null>(null);
   const [selectedStyle, setSelectedStyle] = useState<CardStyle>('gold');
@@ -332,7 +340,7 @@ export default function MyCardPage() {
     const fetchData = async () => {
       try {
         const res = await fetch(`${apiUrl}/profile`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         });
         if (!res.ok) throw new Error('fetch failed');
         const json = await res.json();
@@ -342,7 +350,7 @@ export default function MyCardPage() {
         let scoutViews = 0;
         try {
           const vr = await fetch(`${apiUrl}/players/${json.player_id}/view-count`, {
-            headers: { Authorization: `Bearer ${token}` },
+            headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
           });
           if (vr.ok) {
             const vj = await vr.json();
@@ -386,7 +394,7 @@ export default function MyCardPage() {
     if (!canvasRef.current || !playerData) return;
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
-    drawCard(ctx, playerData, selectedStyle);
+    drawCard(ctx, playerData, selectedStyle).catch(console.error);
   }, [playerData, selectedStyle]);
 
   const handleDownload = () => {

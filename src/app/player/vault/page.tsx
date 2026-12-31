@@ -4,18 +4,40 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Film, Upload, Trash2, Play, X, Plus, Copy, Check,
-  HardDrive, Tag, Clock, AlertCircle, ChevronRight, Loader2, WifiOff, Share2,
+  HardDrive, Tag, Clock, AlertCircle, ChevronRight, Loader2, WifiOff, Share2, Camera,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { Sidebar } from "@/components/layout/sidebar";
 import { postToArena } from "@/lib/arena-poster";
 import api from "@/lib/api";
+import { getUploadStrategy, type UploadStrategyResult } from "@/lib/use-upload-strategy";
+import { flushQueue } from "@/lib/upload-queue";
+import { UploadGate } from "@/components/upload/UploadGate";
 
 function round1(n: number) { return Math.round(n * 10) / 10; }
 
 // ─── localStorage fallback ────────────────────────────────────────────────────
 
 const LS_KEY = "grassroots_vault_videos";
+
+// Adapts a user_media record from /media?context=vault into PlayerVideo shape
+function adaptMediaToVideo(m: Record<string, unknown>): PlayerVideo {
+  const meta = (m.metadata as Record<string, unknown>) ?? {};
+  const sizeBytes = Number(m.size_bytes ?? 0);
+  return {
+    id:            String(m.id),
+    title:         String(m.title ?? meta.description ?? "Untitled"),
+    description:   meta.description ? String(meta.description) : undefined,
+    r2_key:        String(m.r2_key ?? ""),
+    tag:           (meta.tag as VideoTag) ?? "Skills",
+    duration:      m.duration_seconds ? Number(m.duration_seconds) : undefined,
+    size_mb:       sizeBytes > 0 ? Math.round((sizeBytes / (1024 * 1024)) * 10) / 10 : 0,
+    thumbnail_url: m.thumbnail_url ? String(m.thumbnail_url) : undefined,
+    video_url:     String(m.r2_url ?? ""),
+    created_at:    String(m.created_at ?? ""),
+  };
+}
+
 
 function loadLocalVideos(): PlayerVideo[] {
   try { return JSON.parse(localStorage.getItem(LS_KEY) ?? "[]"); } catch { return []; }
@@ -56,6 +78,23 @@ const TAG_COLORS: Record<VideoTag, string> = {
 };
 
 const TAG_OPTIONS: VideoTag[] = ["Goals", "Skills", "Assists", "Defending", "Full Match"];
+
+const TAG_STYLE: Record<VideoTag, { color: string; bg: string }> = {
+  Goals:        { color: "#166534", bg: "#dcfce7" },
+  Skills:       { color: "#1e40af", bg: "#dbeafe" },
+  Assists:      { color: "#92400e", bg: "#fef3c7" },
+  Defending:    { color: "#9f1239", bg: "#ffe4e6" },
+  "Full Match": { color: "#581c87", bg: "#f3e8ff" },
+};
+
+function timeAgoVault(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 30)  return `${days}d ago`;
+  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
+  return `${Math.floor(days / 365)}y ago`;
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -117,6 +156,9 @@ function UploadPanel({ onUploaded, localMode }: { onUploaded: (v: PlayerVideo) =
     file: null, title: "", tag: "Skills", description: "",
     progress: 0, uploading: false, error: "", dragging: false,
   });
+  const [gateProbing, setGateProbing]   = useState(false);
+  const [gateStrategy, setGateStrategy] = useState<UploadStrategyResult | null>(null);
+  const [showRecorder, setShowRecorder] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const set = (patch: Partial<UploadState>) =>
@@ -143,7 +185,7 @@ function UploadPanel({ onUploaded, localMode }: { onUploaded: (v: PlayerVideo) =
     if (file) acceptFile(file);
   }
 
-  async function handleUpload() {
+  async function doUpload() {
     if (!state.file || !state.title.trim()) {
       set({ error: "Please add a title." });
       return;
@@ -168,7 +210,7 @@ function UploadPanel({ onUploaded, localMode }: { onUploaded: (v: PlayerVideo) =
         }),
       });
       if (!presignRes.ok) throw new Error("presign");
-      const { uploadUrl, key } = await presignRes.json() as { uploadUrl: string; key: string; publicUrl: string };
+      const { uploadUrl, key, publicUrl: serverPublicUrl } = await presignRes.json() as { uploadUrl: string; key: string; publicUrl: string };
 
       // Step 2 — PUT file directly to R2 (progress via XHR for accurate %)
       await new Promise<void>((resolve, reject) => {
@@ -184,15 +226,24 @@ function UploadPanel({ onUploaded, localMode }: { onUploaded: (v: PlayerVideo) =
       });
       set({ progress: 92 });
 
-      // Step 3 — save metadata to Laravel
-      const res = await api.post("/player/vault/metadata", {
-        r2_key:      key,
-        title:       state.title,
-        tag:         state.tag,
-        description: state.description || undefined,
-        size_mb:     sizeMb,
+      // Step 3 — save metadata to unified /media endpoint
+      // Use publicUrl from the server (has access to R2_PUBLIC_URL) — never reconstruct client-side
+      const publicUrl = serverPublicUrl || "";
+      const res = await api.post("/media", {
+        r2_key:     key,
+        r2_url:     publicUrl,
+        media_type: "video",
+        title:      state.title,
+        context:    "vault",
+        visibility: "private",
+        metadata: {
+          tag:         state.tag,
+          description: state.description || undefined,
+        },
+        size_bytes: state.file?.size,
       });
-      onUploaded(res.data.video);
+      const saved = res.data?.data ?? res.data;
+      onUploaded(adaptMediaToVideo(saved as Record<string, unknown>));
       // Post to Arena feed (fire-and-forget)
       postToArena(
         `Added "${state.title}" to my Highlight Vault.`,
@@ -220,10 +271,27 @@ function UploadPanel({ onUploaded, localMode }: { onUploaded: (v: PlayerVideo) =
         if (inputRef.current) inputRef.current.value = "";
         return;
       }
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-        "Upload failed. Please try again.";
+      const errData = (err as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })?.response?.data;
+      const fieldError = errData?.errors ? Object.values(errData.errors).flat()[0] : undefined;
+      const msg = fieldError ?? errData?.message ?? "Upload failed. Please try again.";
       set({ uploading: false, error: msg });
+    }
+  }
+
+  async function handleUpload() {
+    if (!state.file || !state.title.trim()) { set({ error: "Please add a title." }); return; }
+    setGateProbing(true);
+    try {
+      const strategy = await getUploadStrategy();
+      setGateProbing(false);
+      if (strategy.mode === "live") {
+        void doUpload();
+      } else {
+        setGateStrategy(strategy);
+      }
+    } catch {
+      setGateProbing(false);
+      void doUpload(); // probe failed — attempt anyway
     }
   }
 
@@ -270,6 +338,26 @@ function UploadPanel({ onUploaded, localMode }: { onUploaded: (v: PlayerVideo) =
           </>
         )}
       </div>
+
+      {/* Record short clip */}
+      <div className="my-3 flex items-center gap-3 text-xs text-muted-foreground">
+        <div className="h-px flex-1 bg-[#f0b429]/10" />
+        <span>or</span>
+        <div className="h-px flex-1 bg-[#f0b429]/10" />
+      </div>
+      <button
+        onClick={() => setShowRecorder(true)}
+        className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#f0b429]/20 px-4 py-2.5 text-sm font-semibold text-[#f0b429] transition-colors hover:bg-[#f0b429]/5"
+      >
+        <Camera className="h-4 w-4" /> Record Short Clip (max 60s)
+      </button>
+
+      {showRecorder && (
+        <RecordClipModal
+          onRecorded={(file) => { acceptFile(file); setShowRecorder(false); }}
+          onClose={() => setShowRecorder(false)}
+        />
+      )}
 
       {state.error && (
         <div className="mb-4 flex items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-400">
@@ -323,17 +411,228 @@ function UploadPanel({ onUploaded, localMode }: { onUploaded: (v: PlayerVideo) =
         </div>
       )}
 
-      <button
-        onClick={handleUpload}
-        disabled={state.uploading || !state.file}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+      {gateProbing || gateStrategy ? (
+        <div className="mt-4">
+          <UploadGate
+            strategy={gateStrategy}
+            probing={gateProbing}
+            onForceUpload={() => { setGateStrategy(null); flushQueue(); void doUpload(); }}
+            onQueue={() => {
+              setGateStrategy(null);
+              set({ error: "Connection too weak for video upload. Connect to WiFi and tap Upload again." });
+            }}
+          />
+        </div>
+      ) : (
+        <button
+          onClick={handleUpload}
+          disabled={state.uploading || !state.file}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+        >
+          {state.uploading ? (
+            <><Loader2 className="h-4 w-4 animate-spin" /> Uploading…</>
+          ) : gateProbing ? (
+            <><Loader2 className="h-4 w-4 animate-spin" /> Checking connection…</>
+          ) : (
+            <><Upload className="h-4 w-4" /> Upload Video</>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─── Record Clip Modal ────────────────────────────────────────────────────────
+
+const MAX_RECORD_SECONDS = 60;
+
+function RecordClipModal({
+  onRecorded,
+  onClose,
+}: {
+  onRecorded: (file: File) => void;
+  onClose: () => void;
+}) {
+  const [phase, setPhase]         = useState<"idle" | "recording" | "done">("idle");
+  const [secondsLeft, setSeconds] = useState(MAX_RECORD_SECONDS);
+  const [error, setError]         = useState("");
+
+  const streamRef   = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef   = useRef<Blob[]>([]);
+  const timerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopTimerRef= useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewRef  = useRef<HTMLVideoElement>(null);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      timerRef.current && clearInterval(timerRef.current);
+      stopTimerRef.current && clearTimeout(stopTimerRef.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  async function startRecording() {
+    setError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      streamRef.current = stream;
+      if (previewRef.current) {
+        previewRef.current.srcObject = stream;
+        previewRef.current.play().catch(() => {});
+      }
+
+      chunksRef.current = [];
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+      const recorder = new MediaRecorder(stream, { mimeType });
+      recorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: "video/webm" });
+        const file = new File([blob], `clip-${Date.now()}.webm`, { type: "video/webm" });
+        onRecorded(file);
+      };
+
+      recorder.start(100); // collect chunks every 100ms
+      setPhase("recording");
+      setSeconds(MAX_RECORD_SECONDS);
+
+      // Countdown tick
+      timerRef.current = setInterval(() => {
+        setSeconds((s) => {
+          if (s <= 1) {
+            timerRef.current && clearInterval(timerRef.current);
+            return 0;
+          }
+          return s - 1;
+        });
+      }, 1000);
+
+      // Auto-stop at 60s
+      stopTimerRef.current = setTimeout(() => {
+        stopRecording();
+      }, MAX_RECORD_SECONDS * 1000);
+
+    } catch {
+      setError("Camera access denied. Please allow camera and microphone permissions.");
+    }
+  }
+
+  function stopRecording() {
+    timerRef.current && clearInterval(timerRef.current);
+    stopTimerRef.current && clearTimeout(stopTimerRef.current);
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.stop();
+    }
+    setPhase("done");
+  }
+
+  // SVG ring progress
+  const radius = 28;
+  const circumference = 2 * Math.PI * radius;
+  const progress = phase === "recording" ? secondsLeft / MAX_RECORD_SECONDS : 1;
+  const dashOffset = circumference * (1 - progress);
+
+  return (
+    <div
+      style={{
+        position: "fixed", inset: 0, zIndex: 9000,
+        background: "rgba(0,0,0,0.85)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}
+      onClick={onClose}
+    >
+      <div
+        style={{
+          background: "#111", borderRadius: 16, padding: 24,
+          width: "min(380px, 95vw)", display: "flex", flexDirection: "column", gap: 16,
+        }}
+        onClick={(e) => e.stopPropagation()}
       >
-        {state.uploading ? (
-          <><Loader2 className="h-4 w-4 animate-spin" /> Uploading…</>
-        ) : (
-          <><Upload className="h-4 w-4" /> Upload Video</>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span style={{ color: "#f0b429", fontWeight: 700, fontSize: 14 }}>
+            Record Clip
+          </span>
+          <button
+            onClick={onClose}
+            style={{ background: "rgba(255,255,255,0.1)", border: "none", borderRadius: "50%",
+              width: 28, height: 28, color: "#fff", cursor: "pointer", fontSize: 16,
+              display: "flex", alignItems: "center", justifyContent: "center" }}
+          >
+            ×
+          </button>
+        </div>
+
+        {/* Live preview */}
+        <video
+          ref={previewRef}
+          muted
+          playsInline
+          style={{ width: "100%", borderRadius: 10, background: "#000",
+            aspectRatio: "16/9", objectFit: "cover" }}
+        />
+
+        {/* Countdown ring */}
+        {phase === "recording" && (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+            <svg width={70} height={70}>
+              <circle cx={35} cy={35} r={radius}
+                fill="none" stroke="#333" strokeWidth={4} />
+              <circle cx={35} cy={35} r={radius}
+                fill="none" stroke="#f0b429" strokeWidth={4}
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                strokeLinecap="round"
+                transform="rotate(-90 35 35)" />
+              <text x={35} y={40} textAnchor="middle"
+                fill="#fff" fontSize={14} fontWeight={700}>
+                {secondsLeft}s
+              </text>
+            </svg>
+            <span style={{ color: "#f0b429", fontSize: 12, fontWeight: 600 }}>
+              Recording… tap Stop when done
+            </span>
+          </div>
         )}
-      </button>
+
+        {error && (
+          <p style={{ color: "#f87171", fontSize: 12, textAlign: "center" }}>{error}</p>
+        )}
+
+        {/* Controls */}
+        {phase === "idle" && (
+          <button
+            onClick={startRecording}
+            style={{ background: "#1a5c2a", color: "#f0b429", border: "none", borderRadius: 10,
+              padding: "12px", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex",
+              alignItems: "center", justifyContent: "center", gap: 8 }}
+          >
+            <Camera size={16} /> Start Recording
+          </button>
+        )}
+        {phase === "recording" && (
+          <button
+            onClick={stopRecording}
+            style={{ background: "#dc2626", color: "#fff", border: "none", borderRadius: 10,
+              padding: "12px", fontWeight: 700, fontSize: 14, cursor: "pointer" }}
+          >
+            Stop &amp; Use Clip
+          </button>
+        )}
+        {phase === "done" && (
+          <p style={{ color: "#4ade80", fontSize: 13, textAlign: "center", fontWeight: 600 }}>
+            Clip ready — add a title and upload below.
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -350,177 +649,153 @@ function VideoCard({
   onToggleSelect,
 }: {
   video: PlayerVideo;
-  onPlay: (v: PlayerVideo) => void;
+  onPlay?: (v: PlayerVideo) => void;
   onDelete: (id: string) => void;
   onShareToArena?: (v: PlayerVideo) => void;
   selected?: boolean;
   selectable?: boolean;
   onToggleSelect?: (id: string) => void;
 }) {
+  const [playing,  setPlaying]  = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   async function handleDelete(e: React.MouseEvent) {
     e.stopPropagation();
     if (!confirm(`Delete "${video.title}"?`)) return;
     setDeleting(true);
-    // Local videos (id starts with "local-") don't need an API call
-    if (video.id.startsWith("local-")) {
-      onDelete(video.id);
-      return;
-    }
+    if (video.id.startsWith("local-")) { onDelete(video.id); return; }
     try {
-      await api.delete(`/player/vault/${video.id}`);
+      await api.delete(`/media/${video.id}`);
       onDelete(video.id);
-    } catch {
-      // If delete fails (backend down), remove locally anyway
-      onDelete(video.id);
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status !== 404) {
+        onDelete(video.id);
+      }
     }
   }
 
-  return (
-    <div
-      onClick={() => {
-        if (selectable) onToggleSelect?.(video.id);
-        else onPlay(video);
-      }}
-      className={`group relative cursor-pointer overflow-hidden rounded-xl border transition-all ${
-        selected
-          ? "border-primary bg-primary/10 ring-1 ring-primary"
-          : "border-[#f0b429]/15 bg-card/60 hover:border-[#f0b429]/25 hover:bg-card"
-      }`}
-    >
-      {/* Thumbnail / poster */}
-      <div className="relative aspect-video w-full overflow-hidden bg-black/40">
-        {video.thumbnail_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={video.thumbnail_url}
-            alt={video.title}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center">
-            <span className="text-4xl">⚽</span>
-          </div>
-        )}
-        {/* Play overlay */}
-        {!selectable && (
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-            <div className="rounded-full bg-black/60 p-3">
-              <Play className="h-6 w-6 text-white" />
-            </div>
-          </div>
-        )}
-        {/* Select checkbox */}
-        {selectable && (
+  // ── Selectable tile — used inside Create Reel modal ───────────────────────
+  if (selectable) {
+    return (
+      <div
+        onClick={() => onToggleSelect?.(video.id)}
+        className={`group relative cursor-pointer overflow-hidden rounded-xl border transition-all ${
+          selected
+            ? "border-primary bg-primary/10 ring-1 ring-primary"
+            : "border-[#f0b429]/15 bg-card/60 hover:border-[#f0b429]/25 hover:bg-card"
+        }`}
+      >
+        <div className="relative aspect-video w-full overflow-hidden bg-black/40">
+          {video.thumbnail_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={video.thumbnail_url} alt={video.title} className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full items-center justify-center"><span className="text-4xl">⚽</span></div>
+          )}
           <div className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${
             selected ? "border-primary bg-primary" : "border-[#f0b429]/60 bg-black/40"
           }`}>
             {selected && <Check className="h-3.5 w-3.5 text-white" />}
           </div>
-        )}
-        {/* Tag badge */}
-        <div className="absolute left-2 top-2">
-          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${TAG_COLORS[video.tag]}`}>
-            {video.tag}
-          </span>
-        </div>
-      </div>
-
-      {/* Info */}
-      <div className="p-3">
-        <p className="truncate text-sm font-medium text-[#f0b429]">{video.title}</p>
-        {!selectable && onShareToArena && video.video_url && !video.id.startsWith("local-") && (
-          <button
-            onClick={(e) => { e.stopPropagation(); onShareToArena(video); }}
-            className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-green-400 hover:text-green-300 transition-colors"
-          >
-            <Share2 className="h-3 w-3" /> Share to Arena
-          </button>
-        )}
-        <div className="mt-1.5 flex items-center justify-between">
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Clock className="h-3 w-3" />
-              {formatDuration(video.duration)}
-            </span>
-            <span className="flex items-center gap-1">
-              <HardDrive className="h-3 w-3" />
-              {formatSize(video.size_mb)}
-            </span>
-          </div>
-          {!selectable && (
-            <button
-              onClick={handleDelete}
-              disabled={deleting}
-              className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100 disabled:opacity-40"
-            >
-              {deleting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" />
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Video Modal ──────────────────────────────────────────────────────────────
-
-function VideoModal({ video, onClose }: { video: PlayerVideo; onClose: () => void }) {
-  useEffect(() => {
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [onClose]);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-3xl rounded-2xl bg-card shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[#f0b429]/15 px-5 py-4">
-          <div>
-            <h3 className="font-semibold text-[#f0b429]">{video.title}</h3>
-            <span className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${TAG_COLORS[video.tag]}`}>
+          <div className="absolute left-2 top-2">
+            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${TAG_COLORS[video.tag]}`}>
               {video.tag}
             </span>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-[#f0b429]">
-            <X className="h-5 w-5" />
-          </button>
         </div>
-        <div className="p-4">
-          {video.video_url ? (
-            <video
-              src={video.video_url}
-              controls
-              autoPlay
-              className="w-full rounded-lg bg-black"
-              style={{ maxHeight: "60vh" }}
-            />
-          ) : (
-            <div className="flex aspect-video w-full items-center justify-center rounded-lg bg-black/40 text-center text-sm text-muted-foreground">
-              <div>
-                <WifiOff className="mx-auto mb-2 h-8 w-8 opacity-40" />
-                <p>Video saved locally — playback available after upload to cloud storage.</p>
-              </div>
-            </div>
-          )}
-          {video.description && (
-            <p className="mt-3 text-sm text-muted-foreground">{video.description}</p>
-          )}
+        <div className="p-2">
+          <p className="truncate text-xs font-medium text-[#f0b429]">{video.title}</p>
         </div>
       </div>
+    );
+  }
+
+  // ── Normal list row (matches coach video library style) ───────────────────
+  const tagStyle = TAG_STYLE[video.tag] ?? { color: "#374151", bg: "#f3f4f6" };
+
+  return (
+    <div style={{ backgroundColor: "white", borderRadius: 12, padding: "14px 18px", border: "1px solid #e5e7eb" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        {/* Thumbnail */}
+        <div style={{ width: 40, height: 40, borderRadius: 8, flexShrink: 0, overflow: "hidden",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          background: video.thumbnail_url ? undefined : "#f0fdf4" }}>
+          {video.thumbnail_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={video.thumbnail_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : (
+            <Film size={18} color="#1a5c2a" />
+          )}
+        </div>
+
+        {/* Title + meta */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 3 }}>
+            <span style={{ fontWeight: 700, fontSize: 14, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {video.title}
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: tagStyle.color,
+              backgroundColor: tagStyle.bg, padding: "1px 8px", borderRadius: 10 }}>
+              {video.tag}
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>
+            {video.duration ? formatDuration(video.duration) : ""}
+            {video.duration && video.size_mb ? " · " : ""}
+            {video.size_mb ? formatSize(video.size_mb) : ""}
+            {video.created_at ? ` · ${timeAgoVault(video.created_at)}` : ""}
+          </p>
+        </div>
+
+        {/* Delete */}
+        <button onClick={handleDelete} disabled={deleting} title="Delete"
+          style={{ background: "none", border: "none", cursor: "pointer", color: "#d1d5db", padding: 4, flexShrink: 0 }}>
+          {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+        </button>
+      </div>
+
+      {/* Action buttons */}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <button onClick={() => setPlaying((p) => !p)}
+          style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 12px",
+            backgroundColor: playing ? "#1a3d26" : "#1a5c2a", color: "white",
+            borderRadius: 7, fontSize: 12, fontWeight: 700, border: "none", cursor: "pointer" }}>
+          {playing ? <><X size={11} /> Close</> : <><Play size={11} fill="white" /> Play</>}
+        </button>
+
+        {onShareToArena && video.video_url && !video.id.startsWith("local-") && (
+          <button onClick={() => onShareToArena(video)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 12px",
+              backgroundColor: "#f3f4f6", color: "#374151",
+              borderRadius: 7, fontSize: 12, fontWeight: 700, border: "1px solid #e5e7eb", cursor: "pointer" }}>
+            <Share2 size={11} /> Share to Arena
+          </button>
+        )}
+
+        {video.video_url && (
+          <a href={video.video_url} download target="_blank" rel="noreferrer"
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 12px",
+              backgroundColor: "#f3f4f6", color: "#374151",
+              borderRadius: 7, fontSize: 12, fontWeight: 700, textDecoration: "none", border: "1px solid #e5e7eb" }}>
+            <HardDrive size={11} /> Download
+          </a>
+        )}
+      </div>
+
+      {/* Inline player */}
+      {playing && (
+        <div style={{ marginTop: 14 }}>
+          {video.video_url ? (
+            <video controls autoPlay src={video.video_url}
+              style={{ width: "100%", display: "block", borderRadius: 10, backgroundColor: "#000", maxHeight: 420 }} />
+          ) : (
+            <div style={{ padding: 24, backgroundColor: "#f9fafb", borderRadius: 10, textAlign: "center", fontSize: 13, color: "#9ca3af" }}>
+              Video saved locally — playback available after upload to cloud storage.
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -562,10 +837,9 @@ function CreateReelModal({
       });
       onCreated(res.data.share_url, title);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-        "Failed to create reel.";
-      setError(msg);
+      const reelErrData = (err as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })?.response?.data;
+      const reelFieldError = reelErrData?.errors ? Object.values(reelErrData.errors).flat()[0] : undefined;
+      setError(reelFieldError ?? reelErrData?.message ?? "Failed to create reel.");
       setCreating(false);
     }
   }
@@ -688,8 +962,8 @@ function ShareToArenaModal({
     setError("");
     try {
       await api.post("/arena/posts/share-video", {
-        video_id: video.id,
-        body:     caption.trim() || `New video: ${video.title}`,
+        video_url: video.video_url,
+        body:      caption.trim() || `New video: ${video.title}`,
       });
       onShared();
     } catch (err: unknown) {
@@ -764,13 +1038,12 @@ function ShareToArenaModal({
 
 export default function PlayerVaultPage() {
   const router = useRouter();
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
 
   const [videos, setVideos] = useState<PlayerVideo[]>([]);
   const [storage, setStorage] = useState<StorageInfo>({ used_mb: 0, limit_mb: 500 });
   const [loading, setLoading] = useState(true);
   const [localMode, setLocalMode] = useState(false);
-  const [playingVideo, setPlayingVideo] = useState<PlayerVideo | null>(null);
   const [showReelModal, setShowReelModal] = useState(false);
   const [shareLink, setShareLink] = useState<{ url: string; title: string } | null>(null);
   const [shareTarget, setShareTarget] = useState<PlayerVideo | null>(null);
@@ -778,19 +1051,32 @@ export default function PlayerVaultPage() {
 
   const fetchVault = useCallback(async () => {
     try {
-      const res = await api.get("/player/vault");
-      setVideos(res.data.videos ?? []);
-      setStorage(res.data.storage);
+      // Try unified /media endpoint first
+      const res = await api.get("/media?context=vault");
+      const raw = res.data?.data ?? res.data?.items ?? res.data;
+      const arr = Array.isArray(raw) ? raw : (raw?.data ?? []);
+      const vids: PlayerVideo[] = arr.map((m: Record<string, unknown>) => adaptMediaToVideo(m));
+      const usedBytes = arr.reduce((sum: number, m: Record<string, unknown>) => sum + Number(m.size_bytes ?? 0), 0);
+      setVideos(vids);
+      const limitMb = (user as { has_premium?: boolean })?.has_premium ? 5120 : 500;
+      setStorage({ used_mb: Math.round((usedBytes / (1024 * 1024)) * 10) / 10, limit_mb: limitMb });
       setLocalMode(false);
-    } catch (err: unknown) {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      // 404/405 = backend controller not yet deployed → use localStorage
-      if (!status || status === 404 || status === 405 || status >= 500) {
-        const local = loadLocalVideos();
-        setVideos(local);
-        const usedMb = local.reduce((sum, v) => sum + (v.size_mb ?? 0), 0);
-        setStorage({ used_mb: usedMb, limit_mb: 500 });
-        setLocalMode(true);
+    } catch {
+      // Fall back to legacy /player/vault endpoint
+      try {
+        const res = await api.get("/player/vault");
+        setVideos(res.data.videos ?? []);
+        setStorage(res.data.storage ?? { used_mb: 0, limit_mb: 500 });
+        setLocalMode(false);
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (!status || status === 404 || status === 405 || status >= 500) {
+          const local = loadLocalVideos();
+          setVideos(local);
+          const usedMb = local.reduce((sum, v) => sum + (v.size_mb ?? 0), 0);
+          setStorage({ used_mb: usedMb, limit_mb: 500 });
+          setLocalMode(true);
+        }
       }
     } finally {
       setLoading(false);
@@ -798,7 +1084,7 @@ export default function PlayerVaultPage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return; // guests see empty vault
+    if (!user) { setLoading(false); return; } // guests see empty vault
     if (user.role !== "player" && user.role !== "admin") { router.push("/dashboard"); return; }
     fetchVault();
   }, [user, router, fetchVault]);
@@ -842,15 +1128,15 @@ export default function PlayerVaultPage() {
       <main className="flex-1 overflow-auto p-6 pt-16 lg:pt-6">
         {/* Header */}
         <div className="mb-6">
-          <p className="text-xs font-medium uppercase tracking-widest text-accent">
-            Player Hub
-          </p>
+          <a href="/player" className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-[#f0b429] transition-colors">
+            <ChevronRight className="h-3.5 w-3.5 rotate-180" /> Player Hub
+          </a>
           <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold text-[#f0b429]">
             <Film className="h-6 w-6 text-primary" />
             Highlight Vault
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Upload, manage and share your best football moments with scouts
+            Upload, manage and share your best sports highlights with scouts
           </p>
         </div>
 
@@ -863,7 +1149,7 @@ export default function PlayerVaultPage() {
               <p className="text-xs text-muted-foreground">Upload skill clips for scouts</p>
             </div>
           </a>
-          <a href="/player/capture" className="flex items-center gap-3 rounded-xl border border-[#f0b429]/15 bg-card/60 px-4 py-3 transition-colors hover:bg-[#f0b429]/5">
+          <a href="/player/match-eye" className="flex items-center gap-3 rounded-xl border border-[#f0b429]/15 bg-card/60 px-4 py-3 transition-colors hover:bg-[#f0b429]/5">
             <span className="text-xl">📷</span>
             <div>
               <p className="text-sm font-semibold text-[#f0b429]">Moment Capture</p>
@@ -879,8 +1165,7 @@ export default function PlayerVaultPage() {
             <div>
               <p className="text-sm font-semibold text-amber-300">Local mode — cloud storage not connected</p>
               <p className="mt-0.5 text-xs text-amber-400/80">
-                Videos are saved on this device only. Scouts cannot view them yet.
-                Ask Nigel to run <code className="rounded bg-black/30 px-1">php artisan migrate --force</code> on Render to enable cloud storage.
+                Videos are saved on this device only. Scouts cannot view them yet. Cloud storage is temporarily unavailable — your clips are safe and will sync automatically when the connection is restored.
               </p>
             </div>
           </div>
@@ -921,9 +1206,9 @@ export default function PlayerVaultPage() {
             </div>
 
             {loading ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="aspect-video animate-pulse rounded-xl bg-muted" />
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="animate-pulse rounded-xl bg-muted" style={{ height: 72 }} />
                 ))}
               </div>
             ) : videos.length === 0 ? (
@@ -935,12 +1220,11 @@ export default function PlayerVaultPage() {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 {videos.map((video) => (
                   <VideoCard
                     key={video.id}
                     video={video}
-                    onPlay={setPlayingVideo}
                     onDelete={handleDeleted}
                     onShareToArena={setShareTarget}
                   />
@@ -971,11 +1255,6 @@ export default function PlayerVaultPage() {
           </div>
         </div>
       </main>
-
-      {/* Video playback modal */}
-      {playingVideo && (
-        <VideoModal video={playingVideo} onClose={() => setPlayingVideo(null)} />
-      )}
 
       {/* Create reel modal */}
       {showReelModal && (

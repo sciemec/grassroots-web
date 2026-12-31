@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import {
   Camera, Plus, Eye, Star, ChevronRight, Upload,
   Loader2, Video, X, ToggleLeft, ToggleRight,
@@ -11,6 +11,9 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { postToArena } from "@/lib/arena-poster";
 import { extractFrames } from "@/lib/extract-frames";
 import api from "@/lib/api";
+import { getUploadStrategy, type UploadStrategyResult } from "@/lib/use-upload-strategy";
+import { enqueueUpload, flushQueue } from "@/lib/upload-queue";
+import { UploadGate } from "@/components/upload/UploadGate";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,6 +55,26 @@ type Phase = "idle" | "extracting" | "uploading" | "analysing" | "done" | "error
 
 const LS_KEY = "grassroots_showcase_clips";
 
+// Adapts a user_media record from /media?context=showcase into ShowcaseClip shape
+function adaptMediaToClip(m: Record<string, unknown>): ShowcaseClip {
+  const meta = (m.metadata as Record<string, unknown>) ?? {};
+  const fb   = (m.ai_feedback as Record<string, unknown>) ?? {};
+  return {
+    id:               String(m.id),
+    skill_type:       (meta.skill_type as SkillType) ?? "dribbling",
+    video_url:        String(m.r2_url ?? ""),
+    ai_rating:        Number(fb.score ?? meta.ai_rating ?? 7),
+    top_strength:     String(fb.strengths ?? meta.top_strength ?? ""),
+    position_fit:     Array.isArray(meta.position_fit) ? (meta.position_fit as string[]) : [],
+    scout_note:       String(fb.scout_note ?? ""),
+    development_flag: String(fb.improvements ?? meta.development_flag ?? ""),
+    open_for_scouting: m.visibility === "public" || m.visibility === "scout_visible",
+    view_count:       Number(m.view_count ?? 0),
+    created_at:       String(m.created_at ?? ""),
+  };
+}
+
+
 function loadLocalClips(): ShowcaseClip[] {
   if (typeof window === "undefined") return [];
   try { return JSON.parse(localStorage.getItem(LS_KEY) ?? "[]"); } catch { return []; }
@@ -86,7 +109,7 @@ const FALLBACK: AIAnalysis = {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function ShowcasePage() {
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
 
   const [clips, setClips]               = useState<ShowcaseClip[]>([]);
   const [localMode, setLocalMode]       = useState(false);
@@ -96,24 +119,40 @@ export default function ShowcasePage() {
   const [phase, setPhase]               = useState<Phase>("idle");
   const [progress, setProgress]         = useState(0);
   const [errorMsg, setErrorMsg]         = useState("");
-  const [shareClipId, setShareClipId]   = useState<string | null>(null);
+  const [shareClipId, setShareClipId]     = useState<string | null>(null);
+  const [uploadVisibility, setUploadVisibility] = useState<"private" | "team" | "public">("private");
+  const [gateProbing, setGateProbing]   = useState(false);
+  const [gateStrategy, setGateStrategy] = useState<UploadStrategyResult | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load clips — try API, fall back to localStorage
   useEffect(() => {
+    // Try unified /media endpoint first, fall back to legacy /player/showcase
     api
-      .get("/player/showcase")
+      .get("/media?context=showcase")
       .then((res) => {
-        const _r = res.data?.data ?? res.data; const data: ShowcaseClip[] = Array.isArray(_r) ? _r : [];
+        const raw = res.data?.data ?? res.data?.items ?? res.data;
+        const arr = Array.isArray(raw) ? raw : (raw?.data ?? []);
+        const data: ShowcaseClip[] = arr.map((m: Record<string, unknown>) => adaptMediaToClip(m));
         setClips(data);
         setLocalMode(false);
         saveLocalClips(data);
       })
-      .catch(() => {
-        setClips(loadLocalClips());
-        setLocalMode(true);
-      });
+      .catch(() =>
+        api.get("/player/showcase")
+          .then((res) => {
+            const _r = res.data?.data ?? res.data;
+            const data: ShowcaseClip[] = Array.isArray(_r) ? _r : [];
+            setClips(data);
+            setLocalMode(false);
+            saveLocalClips(data);
+          })
+          .catch(() => {
+            setClips(loadLocalClips());
+            setLocalMode(true);
+          })
+      );
   }, []);
 
   // ── Modal reset ────────────────────────────────────────────────────────────
@@ -125,6 +164,9 @@ export default function ShowcasePage() {
     setPhase("idle");
     setProgress(0);
     setErrorMsg("");
+    setUploadVisibility("private");
+    setGateProbing(false);
+    setGateStrategy(null);
   };
 
   // ── File validation ────────────────────────────────────────────────────────
@@ -161,14 +203,14 @@ export default function ShowcasePage() {
 
   // ── Main analysis flow ─────────────────────────────────────────────────────
 
-  const handleAnalyse = async () => {
-    if (!selectedSkill || !videoFile || !user) return;
+  const doAnalyse = useCallback(async (file: File) => {
+    if (!selectedSkill || !user) return;
 
     try {
       // 1 — Extract frames
       setPhase("extracting");
       setProgress(0);
-      const frames = await extractFrames(videoFile, (pct) =>
+      const frames = await extractFrames(file, (pct) =>
         setProgress(Math.round(pct * 0.4)),
       );
 
@@ -181,17 +223,17 @@ export default function ShowcasePage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            filename:    videoFile.name,
-            contentType: videoFile.type,
-            folder:      "showcase",
+            filename:    file.name,
+            contentType: file.type,
+            source:      "showcase",
           }),
         });
         if (presignRes.ok) {
           const { uploadUrl, publicUrl } = await presignRes.json();
           await fetch(uploadUrl, {
             method:  "PUT",
-            body:    videoFile,
-            headers: { "Content-Type": videoFile.type },
+            body:    file,
+            headers: { "Content-Type": file.type },
           });
           videoUrl = publicUrl;
         }
@@ -201,9 +243,7 @@ export default function ShowcasePage() {
       // 3 — AI analysis: Gemini vision (3-step) → text-only fallback
       setPhase("analysing");
 
-      const token = typeof window !== "undefined"
-        ? localStorage.getItem("auth_token") ?? ""
-        : "";
+      const token = useAuthStore.getState().token ?? "";
 
       let analysis: AIAnalysis = { ...FALLBACK };
       let geminiSucceeded = false;
@@ -213,8 +253,8 @@ export default function ShowcasePage() {
         const initRes = await fetch("/api/match-eye/upload", {
           method:  "POST",
           headers: {
-            "x-upload-content-type":   videoFile.type,
-            "x-upload-content-length": String(videoFile.size),
+            "x-upload-content-type":   file.type,
+            "x-upload-content-length": String(file.size),
           },
         });
 
@@ -226,7 +266,7 @@ export default function ShowcasePage() {
             (resolve, reject) => {
               const xhr = new XMLHttpRequest();
               xhr.open("PUT", uploadUrl);
-              xhr.setRequestHeader("Content-Type", videoFile.type);
+              xhr.setRequestHeader("Content-Type", file.type);
               xhr.upload.onprogress = (e) => {
                 if (e.lengthComputable)
                   setProgress(60 + Math.round((e.loaded / e.total) * 18));
@@ -240,7 +280,7 @@ export default function ShowcasePage() {
                 }
               };
               xhr.onerror = () => reject(new Error("network"));
-              xhr.send(videoFile);
+              xhr.send(file);
             },
           );
 
@@ -310,7 +350,7 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
             method:  "POST",
             headers: {
               "Content-Type":  "application/json",
-              "Authorization": `Bearer ${token}`,
+              "Authorization": `Bearer ${useAuthStore.getState().token ?? ""}`,
             },
             body: JSON.stringify({
               message:       PROMPT,
@@ -348,17 +388,30 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
         position_fit:     analysis.position_fit,
         scout_note:       analysis.scout_note,
         development_flag: analysis.development_flag,
-        open_for_scouting: true,
+        open_for_scouting: uploadVisibility === "public",
         view_count:       0,
         created_at:       new Date().toISOString(),
       };
 
       try {
-        const saved = await api.post("/player/showcase", {
-          ...newClip,
-          position_fit: analysis.position_fit,
+        const saved = await api.post("/media", {
+          r2_key:     videoUrl ? videoUrl.split("/").slice(-3).join("/") : `local/showcase/${Date.now()}`,
+          r2_url:     videoUrl || "",
+          media_type: "video",
+          title:      `${selectedSkill} showcase`,
+          context:    "showcase",
+          visibility: uploadVisibility,
+          metadata: {
+            skill_type:       selectedSkill,
+            ai_rating:        analysis.skill_rating,
+            top_strength:     analysis.top_strength,
+            position_fit:     analysis.position_fit,
+            scout_note:       analysis.scout_note,
+            development_flag: analysis.development_flag,
+          },
+          size_bytes: file.size,
         });
-        newClip.id = saved.data?.id ?? newClip.id;
+        newClip.id = saved.data?.data?.id ?? saved.data?.id ?? newClip.id;
       } catch { /* backend not ready — localStorage only */ }
 
       const updated = [newClip, ...clips];
@@ -379,7 +432,26 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
       );
       setPhase("error");
     }
-  };
+  }, [selectedSkill, user, clips, uploadVisibility]);
+
+  // ── Gate wrapper ───────────────────────────────────────────────────────────
+
+  const handleAnalyse = useCallback(async () => {
+    if (!selectedSkill || !videoFile) return;
+    setGateProbing(true);
+    try {
+      const strategy = await getUploadStrategy();
+      setGateProbing(false);
+      if (strategy.mode === "live") {
+        void doAnalyse(videoFile);
+      } else {
+        setGateStrategy(strategy);
+      }
+    } catch {
+      setGateProbing(false);
+      void doAnalyse(videoFile); // probe failed — attempt anyway
+    }
+  }, [selectedSkill, videoFile, doAnalyse]);
 
   // ── Clip actions ───────────────────────────────────────────────────────────
 
@@ -391,8 +463,8 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
     saveLocalClips(updated);
     try {
       const clip = updated.find((c) => c.id === clipId);
-      await api.patch(`/player/showcase/${clipId}/toggle-scouting`, {
-        open_for_scouting: clip?.open_for_scouting,
+      await api.patch(`/media/${clipId}`, {
+        visibility: clip?.open_for_scouting ? "public" : "private",
       });
     } catch { /* localStorage updated */ }
   };
@@ -401,7 +473,7 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
     const updated = clips.filter((c) => c.id !== clipId);
     setClips(updated);
     saveLocalClips(updated);
-    try { await api.delete(`/player/showcase/${clipId}`); } catch { /* ok */ }
+    try { await api.delete(`/media/${clipId}`); } catch { /* ok */ }
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -440,8 +512,7 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
             <div>
               <p className="text-sm font-semibold text-amber-300">Local mode — clips not yet visible to scouts</p>
               <p className="mt-0.5 text-xs text-amber-400/80">
-                Your clips are saved on this device. Scouts cannot discover them until the backend is deployed.
-                Ask Nigel to run <code className="rounded bg-black/30 px-1">php artisan migrate --force</code> on Render.
+                Your clips are saved on this device. Sign in to make them visible to scouts.
               </p>
             </div>
           </div>
@@ -472,7 +543,7 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
                 key={clip.id}
                 clip={clip}
                 playerName={user?.name ?? "Player"}
-                playerId={user?.id ?? ""}
+                playerId={user?.id ?? null}
                 onToggleScouting={() => toggleScouting(clip.id)}
                 onDelete={() => deleteClip(clip.id)}
                 shareOpen={shareClipId === clip.id}
@@ -551,6 +622,17 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
               {/* Idle — form */}
               {phase === "idle" && (
                 <>
+                  {!user ? (
+                    <div className="py-6 text-center">
+                      <p className="mb-1 text-sm font-semibold text-[#f0b429]">Sign in to analyse clips with AI</p>
+                      <p className="mb-5 text-xs text-muted-foreground">
+                        Create a free account — scouts will be able to find you.
+                      </p>
+                      <a href="/login" className="block w-full rounded-xl bg-[#1a5c2a] py-3 text-sm font-bold text-white mb-2 text-center">Sign in →</a>
+                      <a href="/register" className="block w-full rounded-xl border border-zinc-700 py-3 text-sm font-bold text-zinc-300 hover:bg-zinc-800 transition-colors text-center">Join free →</a>
+                    </div>
+                  ) : (
+                  <>
                   {/* Skill type */}
                   <p className="mb-3 text-sm font-medium text-[#f0b429]">
                     What skill are you showing? <span className="text-red-400">*</span>
@@ -601,17 +683,99 @@ Assess the player and return ONLY a valid JSON object — no extra text, no mark
                     }}
                   />
 
+                  {/* Visibility picker */}
+                  <div className="mt-4">
+                    <p className="mb-2 text-sm font-medium text-[#f0b429]">Who can see this clip?</p>
+                    <div className="flex items-center rounded-lg border border-[#f0b429]/20 overflow-hidden bg-[#f0b429]/5 w-fit">
+                      {(["private", "team", "public"] as const).map((v, i) => {
+                        const labels = { private: "🔒 Private", team: "🔗 Team", public: "🌍 Public" };
+                        const active = uploadVisibility === v;
+                        return (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => setUploadVisibility(v)}
+                            className="px-3 py-2 text-xs font-bold transition-colors"
+                            style={{
+                              background: active ? "#f0b429" : "transparent",
+                              color: active ? "#1a3a1a" : "#9ca3af",
+                              borderRight: i < 2 ? "1px solid rgba(240,180,41,0.2)" : undefined,
+                            }}
+                          >
+                            {labels[v]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {uploadVisibility === "private" && "Only you can see this clip."}
+                      {uploadVisibility === "team" && "Anyone with the link can watch."}
+                      {uploadVisibility === "public" && "Visible in scout discovery feeds."}
+                    </p>
+                  </div>
+
                   {errorMsg && (
                     <p className="mt-2 text-xs text-red-400">{errorMsg}</p>
                   )}
 
-                  <button
-                    onClick={handleAnalyse}
-                    disabled={!selectedSkill || !videoFile}
-                    className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#f0b429] py-3 text-sm font-semibold text-[#1a3a1a] transition-colors hover:bg-[#f5c542] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <ChevronRight className="h-4 w-4" /> Analyse with AI
-                  </button>
+                  {gateProbing || gateStrategy ? (
+                    <div className="mt-5">
+                      <UploadGate
+                        strategy={gateStrategy}
+                        probing={gateProbing}
+                        onForceUpload={() => {
+                          const f = videoFile!;
+                          setGateStrategy(null);
+                          flushQueue();
+                          void doAnalyse(f);
+                        }}
+                        onQueue={() => {
+                          const f = videoFile!;
+                          setGateStrategy(null);
+                          setPhase("uploading");
+                          enqueueUpload(f, setProgress)
+                            .then(async ({ fileUri, fileName }) => {
+                              setPhase("analysing");
+                              const token = useAuthStore.getState().token ?? "";
+                              const mimeType = f.type || "video/mp4";
+                              let analysis: AIAnalysis = { ...FALLBACK };
+                              try {
+                                const res = await fetch("/api/analyse-from-uri", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ fileUri, fileName, mimeType, sport: "football", drill: selectedSkill, position: "player", token }),
+                                });
+                                if (res.ok) {
+                                  const { feedback } = await res.json() as { feedback?: string };
+                                  const m = feedback?.match(/\{[\s\S]*\}/);
+                                  if (m) {
+                                    const p = JSON.parse(m[0]) as Partial<AIAnalysis>;
+                                    analysis = { skill_rating: Number(p.skill_rating) || FALLBACK.skill_rating, top_strength: p.top_strength || FALLBACK.top_strength, position_fit: p.position_fit || FALLBACK.position_fit, scout_note: p.scout_note || FALLBACK.scout_note, development_flag: p.development_flag || FALLBACK.development_flag };
+                                  }
+                                }
+                              } catch { /* use fallback */ }
+                              const newClip: ShowcaseClip = { id: Date.now().toString(), skill_type: selectedSkill!, video_url: "", ai_rating: analysis.skill_rating, top_strength: analysis.top_strength, position_fit: analysis.position_fit, scout_note: analysis.scout_note, development_flag: analysis.development_flag, open_for_scouting: uploadVisibility === "public", view_count: 0, created_at: new Date().toISOString() };
+                              try { const saved = await api.post("/media", { r2_key: `local/showcase/${Date.now()}`, r2_url: fileUri, media_type: "video", title: `${selectedSkill} showcase`, context: "showcase", visibility: uploadVisibility, metadata: { skill_type: selectedSkill, ...analysis } }); newClip.id = saved.data?.data?.id ?? saved.data?.id ?? newClip.id; } catch { /* ok */ }
+                              const updated = [newClip, ...clips];
+                              setClips(updated);
+                              saveLocalClips(updated);
+                              setPhase("done");
+                            })
+                            .catch(() => { setErrorMsg("Upload failed. Please try again."); setPhase("error"); });
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <button
+                      onClick={handleAnalyse}
+                      disabled={!selectedSkill || !videoFile}
+                      className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#f0b429] py-3 text-sm font-semibold text-[#1a3a1a] transition-colors hover:bg-[#f5c542] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {gateProbing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronRight className="h-4 w-4" />} Analyse with AI
+                    </button>
+                  )}
+                  </>
+                  )}
                 </>
               )}
 
@@ -637,7 +801,7 @@ function ClipCard({
 }: {
   clip: ShowcaseClip;
   playerName: string;
-  playerId: string;
+  playerId: string | null;
   onToggleScouting: () => void;
   onDelete: () => void;
   shareOpen: boolean;
@@ -646,7 +810,9 @@ function ClipCard({
 }) {
   const [copied, setCopied] = useState(false);
 
-  const profileUrl = `https://grassrootssports.live/player/public/${playerId}`;
+  const profileUrl = playerId
+    ? `https://grassrootssports.live/player/public/${playerId}`
+    : null;
 
   const scoutCardText =
     `🌟 GrassRoots Sports — Skill Showcase\n` +
@@ -656,7 +822,7 @@ function ClipCard({
     `Positions: ${clip.position_fit.join(", ")}\n\n` +
     `Scout Note: "${clip.scout_note}"\n\n` +
     (clip.video_url ? `Watch clip: ${clip.video_url}\n` : "") +
-    `Full profile: ${profileUrl}`;
+    (profileUrl ? `Full profile: ${profileUrl}` : "");
 
   const whatsappUrl =
     `https://wa.me/?text=${encodeURIComponent(scoutCardText)}`;
@@ -664,7 +830,7 @@ function ClipCard({
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(
-        clip.video_url || profileUrl
+        clip.video_url || profileUrl || ""
       );
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -775,6 +941,14 @@ function ClipCard({
             Share with Scout
           </p>
 
+          {!playerId ? (
+            <div className="py-2 text-center">
+              <p className="mb-3 text-xs text-muted-foreground">Sign in to share your profile link with scouts.</p>
+              <a href="/login" className="block w-full rounded-lg bg-[#1a5c2a] py-2 text-xs font-bold text-white text-center mb-2">Sign in →</a>
+              <a href="/register" className="block w-full rounded-lg border border-zinc-600 py-2 text-xs font-bold text-zinc-300 text-center">Join free →</a>
+            </div>
+          ) : (
+          <>
           {/* Video / profile link */}
           <div className="mb-3 flex items-center gap-2 rounded-lg bg-black/30 px-3 py-2">
             <p className="flex-1 truncate text-xs text-muted-foreground">
@@ -822,6 +996,8 @@ function ClipCard({
               {scoutCardText}
             </pre>
           </details>
+          </>
+          )}
         </div>
       )}
     </div>

@@ -16,6 +16,7 @@
 
 import { useState, useCallback } from 'react';
 import type { GRSResult } from '@/lib/grs-engine';
+import { useAuthStore } from '@/lib/auth-store';
 
 export interface SubmitResult {
   saved:          boolean;
@@ -55,53 +56,15 @@ export function useSessionSubmit() {
     let drillData: any = null;
 
     // Read auth token once — passed to all three proxy routes so Laravel can authenticate
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = useAuthStore.getState().token;
     const authHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...(token && token !== 'dev-token' ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token && token !== 'dev-token' ? { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } : {}),
     };
 
     try {
-      // ── Step 1: Save the test session to PostgreSQL ──────────────────────
-      const sessionRes = await fetch('/api/sessions', {
-        method:  'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          playerId,
-          ageGroup:         result.ageGroup,
-          position:         result.position,
-          sessionDate:      result.sessionDate,
-          // Raw measurements
-          sprintTime:       result.domains.linearSpeed.raw || null,
-          jumpHeight:       result.domains.explosivePower.raw || null,
-          chitimaTotalSec:  result.domains.endurance.raw || null,
-          reactionCatch:    result.domains.cognitiveSpeed.raw || null,
-          jugglingSeq:      result.domains.ballMastery.raw || null,
-          // Scores
-          aqScore:          result.aq,
-          sprintPercentile: result.domains.linearSpeed.percentile,
-          jumpPercentile:   result.domains.explosivePower.percentile,
-          balancePercentile: result.domains.balance.percentile,
-          reactionPercentile: result.domains.cognitiveSpeed.percentile,
-          chitimaPercentile: result.domains.endurance.percentile,
-          ballPercentile:   result.domains.ballMastery.percentile,
-          tier:             result.tier,
-          // Position quotients
-          pqStriker:        result.pq.striker,
-          pqWinger:         result.pq.winger,
-          pqMidfielder:     result.pq.midfielder,
-          pqDefender:       result.pq.defender,
-          pqGoalkeeper:     result.pq.goalkeeper,
-          // Narrative
-          scoutNarrative:   result.scoutNarrative,
-          coachVerified:    result.coachVerified,
-          verifiedBy:       result.verifiedBy,
-          injuryRisk:       result.injuryRiskFlag,
-          balanceAsymmetry: result.balanceAsymmetry,
-        }),
-      });
-
-      if (!sessionRes.ok) errors.push('Failed to save test session');
+      // ── Step 1 (removed): session save now handled directly by callers
+      //    via api.post('/sessions/grs-test', ...) before calling submit().
 
       // ── Step 2: Update gamification ──────────────────────────────────────
       const gamRes = await fetch('/api/gamification', {

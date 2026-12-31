@@ -95,7 +95,7 @@ async function loadData<T>(
   // 2. Fetch fresh from API
   try {
     const res = await fetch(`${API_URL}${endpoint}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
     });
     if (res.ok) {
       const json = await res.json();
@@ -120,7 +120,7 @@ export default function SchoolCoachPage() {
 
   // Load data — API first, localStorage cache, seed fallback
   useEffect(() => {
-    const t = token ?? localStorage.getItem("auth_token") ?? "";
+    const t = token ?? "";
     const go = async () => {
       setLoading(true);
       await Promise.allSettled([

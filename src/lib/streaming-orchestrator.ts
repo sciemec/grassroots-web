@@ -8,7 +8,7 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 // 1. PRODUCER: Stream LLM text and buffer into sentences
 // ============================================================
 export class CommentaryProducer {
-  private model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
+  private model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
   private buffer = '';
   private sentenceEndings = new Set(['.', '!', '?', '\n']);
 
@@ -125,8 +125,8 @@ export class CommentaryConsumer {
   private audioQueue: string[] = [];
   private isProcessing = false;
   private icecastStream: any = null;
-  private speechModel = genAI.getGenerativeModel({ 
-    model: 'gemini-2.5-flash-preview-tts' 
+  private speechModel = genAI.getGenerativeModel({
+    model: process.env.NEXT_PUBLIC_GEMINI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts',
   });
 
   constructor(icecastUrl?: string) {

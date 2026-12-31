@@ -11,6 +11,7 @@ const PUBLIC_ROUTES = [
   '/about',
   '/pricing',
   '/privacy',
+  '/privacy-policy',
   '/terms',
   // All hub routes are open to guests (explore-first model)
   '/player',
@@ -18,6 +19,7 @@ const PUBLIC_ROUTES = [
   '/scout',
   '/fan',
   '/analyst',
+  '/guardian',
   '/streaming',
   '/video-studio',
   '/video-analysis',

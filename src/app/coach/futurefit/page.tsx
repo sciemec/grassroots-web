@@ -23,9 +23,9 @@ import {
   Loader2, Send, Sparkles, Flag, Map, Globe, Star, ClipboardList,
   Printer, UserPlus, Check, X, Trash2, BookOpen, AlertCircle,
 } from "lucide-react";
-import { Sidebar } from "@/components/layout/sidebar";
 import { ProGate } from "@/components/ui/pro-gate";
 import { findRelevantSessions } from "@/lib/football-knowledge";
+import { useAuthStore } from "@/lib/auth-store";
 import {
   FORMATS_TABLE, FORMAT_COLORS, TRAINING_FORMATS, PATHWAY_STEPS,
   ECD_STAGES, THREE_V_THREE_RULES, THREE_V_THREE_COACHING_TIPS,
@@ -34,7 +34,7 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Tab = "pathway" | "formats" | "3v3" | "saved" | "log" | "chat";
+type Tab = "pathway" | "formats" | "3v3" | "saved" | "log" | "assigned" | "chat";
 
 interface SavedItem {
   id: string;
@@ -947,6 +947,14 @@ function LogModal({
 
 // ─── Assign Modal ─────────────────────────────────────────────────────────────
 
+interface SquadMember {
+  id: string;
+  name: string;
+  position: string;
+  shirt_no: number | null;
+  player_user_id: string | null;
+}
+
 function AssignModal({
   drillName,
   formatLabel,
@@ -958,24 +966,65 @@ function AssignModal({
   onSave: (a: Omit<DrillAssignment, "id" | "assignedAt">) => void;
   onClose: () => void;
 }) {
-  const [playerNames, setPlayerNames] = useState("");
-  const [message, setMessage]         = useState("");
-  const [sent, setSent]               = useState(false);
+  const [squad, setSquad]               = useState<SquadMember[]>([]);
+  const [squadLoading, setSquadLoading] = useState(true);
+  const [selectedIds, setSelectedIds]   = useState<Set<string>>(new Set());
+  const [extraNames, setExtraNames]     = useState("");
+  const [message, setMessage]           = useState("");
+  const [sent, setSent]                 = useState(false);
+
+  const api   = process.env.NEXT_PUBLIC_API_URL;
+  const token = useAuthStore.getState().token;
+
+  useEffect(() => {
+    fetch(`${api}/coach/squad`, { headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } })
+      .then((r) => r.ok ? r.json() : Promise.reject())
+      .then((j) => setSquad(Array.isArray(j.data) ? j.data : []))
+      .catch(() => setSquad([]))
+      .finally(() => setSquadLoading(false));
+  }, [api, token]);
+
+  const toggleMember = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  // Build the player_names display string from selections + extra text
+  const linkedMembers  = squad.filter((m) => m.player_user_id && selectedIds.has(m.player_user_id));
+  const linkedNames    = linkedMembers.map((m) => m.name).join(", ");
+  const combinedNames  = [linkedNames, extraNames.trim()].filter(Boolean).join(", ");
+  const canSend        = combinedNames.length > 0;
 
   const handleSend = async () => {
-    if (!playerNames.trim()) return;
+    if (!canSend) return;
 
-    const payload = { drillName, formatLabel, playerNames: playerNames.trim(), message: message.trim() };
+    const playerUserIds = Array.from(selectedIds);
+    const payload = {
+      drillName,
+      formatLabel,
+      playerNames:    combinedNames,
+      playerUserIds,
+      message:        message.trim(),
+    };
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/drill-assignments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("auth_token")}` },
-        body: JSON.stringify(payload),
+      const res = await fetch(`${api}/coach/drill-assignments`, {
+        method:  "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
+        body:    JSON.stringify({
+          drill_name:       drillName,
+          format_label:     formatLabel,
+          player_names:     combinedNames,
+          player_user_ids:  playerUserIds,
+          message:          message.trim() || undefined,
+        }),
       });
       if (!res.ok) throw new Error("api-error");
     } catch {
-      // fallback: save to localStorage
+      // fallback: save to localStorage only
     }
 
     onSave(payload);
@@ -983,9 +1032,12 @@ function AssignModal({
     setTimeout(onClose, 1500);
   };
 
+  const linkedSquad   = squad.filter((m) => m.player_user_id);
+  const unlinkedSquad = squad.filter((m) => !m.player_user_id);
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center">
-      <div className="w-full max-w-md rounded-t-3xl border border-[#f0b429]/10 bg-[#0f2318] p-6 sm:rounded-3xl">
+      <div className="w-full max-w-md rounded-t-3xl border border-[#f0b429]/10 bg-[#0f2318] p-6 sm:rounded-3xl max-h-[90vh] overflow-y-auto">
         {sent ? (
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-green-500/20 mb-4">
@@ -1004,33 +1056,207 @@ function AssignModal({
               </div>
               <button onClick={onClose} className="rounded-xl p-2 text-white/30 hover:text-white transition-colors"><X className="h-5 w-5" /></button>
             </div>
+
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 flex gap-2 mb-4">
               <AlertCircle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-              <p className="text-sm text-amber-300/80 leading-relaxed">Players will receive this drill as a recommendation in their Training tab.</p>
+              <p className="text-sm text-amber-300/80 leading-relaxed">Linked players get an in-app notification and can see this drill in their Training tab.</p>
             </div>
+
             <div className="space-y-4">
+              {/* Linked squad members — checkboxes */}
+              {squadLoading ? (
+                <p className="text-sm text-white/30 py-2">Loading squad...</p>
+              ) : linkedSquad.length > 0 ? (
+                <div>
+                  <label className="text-sm uppercase tracking-widest text-white/50 font-semibold">Squad Members</label>
+                  <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {linkedSquad.map((m) => {
+                      const checked = selectedIds.has(m.player_user_id!);
+                      return (
+                        <button
+                          key={m.player_user_id}
+                          onClick={() => toggleMember(m.player_user_id!)}
+                          className={`w-full flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                            checked
+                              ? "bg-[#f0b429]/15 border border-[#f0b429]/40"
+                              : "bg-white/5 border border-white/10 hover:bg-white/10"
+                          }`}
+                        >
+                          <div className={`h-4 w-4 rounded flex items-center justify-center shrink-0 border ${
+                            checked ? "bg-[#f0b429] border-[#f0b429]" : "border-white/30"
+                          }`}>
+                            {checked && <Check className="h-3 w-3 text-[#1a3a1a]" />}
+                          </div>
+                          <span className="text-sm text-white font-medium flex-1">{m.name}</span>
+                          <span className="text-xs text-white/40">{m.shirt_no != null ? `#${m.shirt_no} · ` : ""}{m.position}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Unlinked members hint */}
+              {unlinkedSquad.length > 0 && (
+                <p className="text-xs text-white/30 -mt-1">
+                  {unlinkedSquad.length} squad member{unlinkedSquad.length > 1 ? "s" : ""} not linked to an account — add their names below.
+                </p>
+              )}
+
+              {/* Free-text for unlinked members */}
               <div>
-                <label className="text-sm uppercase tracking-widest text-white/50 font-semibold">Player Names</label>
-                <textarea value={playerNames} onChange={(e) => setPlayerNames(e.target.value)} rows={3}
-                  placeholder="One per line or comma-separated&#10;e.g. Tinashe Moyo, Farai Dube"
-                  className="mt-1.5 w-full rounded-xl border border-[#f0b429]/10 bg-white/5 px-4 py-2.5 text-base text-white placeholder-white/30 outline-none focus:border-[#f0b429]/40 transition-all resize-none" />
+                <label className="text-sm uppercase tracking-widest text-white/50 font-semibold">
+                  {linkedSquad.length > 0 ? "Additional Players (unlinked)" : "Player Names"}
+                </label>
+                <textarea
+                  value={extraNames}
+                  onChange={(e) => setExtraNames(e.target.value)}
+                  rows={2}
+                  placeholder={linkedSquad.length > 0 ? "Any players without an account…" : "One per line or comma-separated\ne.g. Tinashe Moyo, Farai Dube"}
+                  className="mt-1.5 w-full rounded-xl border border-[#f0b429]/10 bg-white/5 px-4 py-2.5 text-base text-white placeholder-white/30 outline-none focus:border-[#f0b429]/40 transition-all resize-none"
+                />
               </div>
+
               <div>
                 <label className="text-sm uppercase tracking-widest text-white/50 font-semibold">Message to Players (optional)</label>
-                <input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Focus on your first touch this week"
-                  className="mt-1.5 w-full rounded-xl border border-[#f0b429]/10 bg-white/5 px-4 py-2.5 text-base text-white placeholder-white/30 outline-none focus:border-[#f0b429]/40 transition-all" />
+                <input
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="e.g. Focus on your first touch this week"
+                  className="mt-1.5 w-full rounded-xl border border-[#f0b429]/10 bg-white/5 px-4 py-2.5 text-base text-white placeholder-white/30 outline-none focus:border-[#f0b429]/40 transition-all"
+                />
               </div>
             </div>
+
             <div className="mt-5 flex gap-2">
               <button onClick={onClose} className="flex-1 rounded-xl border border-[#f0b429]/10 py-2.5 text-base text-white/50 hover:text-white transition-colors">Cancel</button>
-              <button onClick={handleSend} disabled={!playerNames.trim()}
+              <button onClick={handleSend} disabled={!canSend}
                 className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#f0b429] py-2.5 text-base font-bold text-[#1a3a1a] disabled:opacity-40 transition-opacity">
-                <UserPlus className="h-4 w-4" /> Assign Drill
+                <UserPlus className="h-4 w-4" />
+                Assign{selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
               </button>
             </div>
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+// ─── AssignedTab ──────────────────────────────────────────────────────────────
+
+function AssignedTab({
+  localAssignments,
+  onDelete,
+  onFetched,
+}: {
+  localAssignments: DrillAssignment[];
+  onDelete: (id: string) => void;
+  onFetched: (items: DrillAssignment[]) => void;
+}) {
+  const [items, setItems]     = useState<DrillAssignment[]>(localAssignments);
+  const [loading, setLoading] = useState(true);
+
+  const api   = process.env.NEXT_PUBLIC_API_URL;
+  const token = useAuthStore.getState().token;
+
+  useEffect(() => {
+    if (!token) { setLoading(false); return; }
+    fetch(`${api}/coach/drill-assignments`, {
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
+    })
+      .then((r) => r.ok ? r.json() : Promise.reject())
+      .then((j) => {
+        const fetched: DrillAssignment[] = (Array.isArray(j.data) ? j.data : []).map(
+          (a: Record<string, unknown>) => ({
+            id:          String(a.id),
+            drillName:   String(a.drill_name   ?? a.drillName   ?? ""),
+            formatLabel: String(a.format_label ?? a.formatLabel ?? ""),
+            playerNames: String(a.player_names ?? a.playerNames ?? ""),
+            message:     a.message ? String(a.message) : "",
+            assignedAt:  String(a.assigned_at  ?? a.assignedAt  ?? ""),
+          }),
+        );
+        setItems(fetched);
+        onFetched(fetched);
+      })
+      .catch(() => { /* keep localAssignments already in state */ })
+      .finally(() => setLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleDelete = async (id: string) => {
+    setItems((prev) => prev.filter((a) => a.id !== id));
+    onDelete(id);
+    try {
+      await fetch(`${api}/coach/drill-assignments/${id}`, {
+        method:  "DELETE",
+        headers: { Authorization: `Bearer ${token ?? ""}` },
+      });
+    } catch { /* silent — local state already updated */ }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="h-6 w-6 animate-spin text-[#f0b429]/60" />
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="px-5 py-12 text-center">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f0b429]/10">
+          <Send className="h-6 w-6 text-[#f0b429]/60" />
+        </div>
+        <p className="text-sm font-bold text-white/50">No assignments sent yet</p>
+        <p className="mt-1 text-xs text-white/30">
+          Use the Assign button on any drill in the Formats tab to send it to your players.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-5 py-4 space-y-3">
+      <p className="text-xs font-bold uppercase tracking-widest text-white/30 mb-1">
+        {items.length} assignment{items.length !== 1 ? "s" : ""} sent
+      </p>
+      {items.map((a) => (
+        <div key={a.id} className="rounded-2xl border border-[#f0b429]/10 bg-[#0f2318] p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-white leading-snug">{a.drillName}</p>
+              <div className="mt-1 flex items-center gap-2 flex-wrap">
+                <span className="rounded-full bg-[#f0b429]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#f0b429]">
+                  {a.formatLabel}
+                </span>
+                <span className="text-[10px] text-white/30">
+                  {a.assignedAt
+                    ? new Date(a.assignedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+                    : ""}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-white/50">
+                <span className="font-semibold text-white/70">To: </span>{a.playerNames}
+              </p>
+              {a.message && (
+                <p className="mt-1.5 border-l-2 border-[#f0b429]/30 pl-2 text-xs italic text-white/40 leading-relaxed">
+                  &ldquo;{a.message}&rdquo;
+                </p>
+              )}
+            </div>
+            <button
+              onClick={() => handleDelete(a.id)}
+              className="shrink-0 rounded-xl p-2 text-white/20 hover:text-red-400 hover:bg-red-400/10 transition-colors"
+              title="Remove assignment"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -1112,6 +1338,19 @@ export default function FutureFitPage() {
     });
   }, []);
 
+  const handleDeleteAssignment = useCallback((id: string) => {
+    setAssignments((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      lsSet(LS_ASSIGNMENTS, next);
+      return next;
+    });
+  }, []);
+
+  const handleAssignmentsFetched = useCallback((fetched: DrillAssignment[]) => {
+    setAssignments(fetched);
+    lsSet(LS_ASSIGNMENTS, fetched);
+  }, []);
+
   // ── Open modals from FormatsTab ───────────────────────────────────────────
   const handleOpenLog = useCallback((fmt: TrainingFormat) => {
     setLogPresetFmt(fmt);
@@ -1173,13 +1412,13 @@ export default function FutureFitPage() {
     { key: "formats", label: "Formats",  icon: Flag         },
     { key: "3v3",     label: "3v3",      icon: Users        },
     { key: "saved",   label: "Saved",    icon: Star,        badge: savedItems.length    },
-    { key: "log",     label: "Log",      icon: ClipboardList,badge: sessionLogs.length  },
-    { key: "chat",    label: "THUTO",    icon: Brain        },
+    { key: "log",      label: "Log",      icon: ClipboardList, badge: sessionLogs.length  },
+    { key: "assigned", label: "Assigned", icon: Send,          badge: assignments.length },
+    { key: "chat",     label: "THUTO",    icon: Brain        },
   ];
 
   return (
     <div className="flex h-screen bg-background">
-      <Sidebar />
 
       <main className="gs-watermark flex-1 overflow-auto">
         <ProGate feature="FutureFit Junior Development Hub" preview={false}>
@@ -1230,7 +1469,14 @@ export default function FutureFitPage() {
         )}
         {activeTab === "3v3"     && <ThreeVThreeTab />}
         {activeTab === "saved"   && <SavedTab saved={savedItems} onRemove={handleRemoveSaved} />}
-        {activeTab === "log"     && <LogTab logs={sessionLogs} onDelete={handleDeleteLog} onAdd={() => setShowLogModal(true)} />}
+        {activeTab === "log"      && <LogTab logs={sessionLogs} onDelete={handleDeleteLog} onAdd={() => setShowLogModal(true)} />}
+        {activeTab === "assigned" && (
+          <AssignedTab
+            localAssignments={assignments}
+            onDelete={handleDeleteAssignment}
+            onFetched={handleAssignmentsFetched}
+          />
+        )}
 
         {/* Chat tab */}
         {activeTab === "chat" && (

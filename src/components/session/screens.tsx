@@ -9,8 +9,9 @@
 // Split into separate files in production; combined here for Claude Code.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import api from '@/lib/api';
 import {
   InstructionCard, MeasurementInput, CounterInput,
   QualityRating, NavBar, SessionTimer,
@@ -18,6 +19,7 @@ import {
 } from './shared';
 import type { Position } from '@/lib/grs-engine';
 import type { SessionConfig } from '@/lib/session-manager';
+import { useAuthStore } from '@/lib/auth-store';
 
 const BG     = '#111111';
 const CARD   = '#1c1c1c';
@@ -31,11 +33,26 @@ const GREEN  = '#2ecc71';
 // SETUP SCREEN
 // ═══════════════════════════════════════════════════════════════════════════════
 export function SetupScreen({ onAdvance, onUpdate }: TestScreenProps) {
-  const [playerName, setPlayerName] = useState('');
-  const [age,        setAge]        = useState<number>(14);
-  const [gender,     setGender]     = useState<'male' | 'female'>('male');
-  const [position,   setPosition]   = useState<Position>('midfielder');
-  const [verifiedBy, setVerifiedBy] = useState('');
+  const authUser = useAuthStore((s) => s.user);
+  const isCoach  = authUser?.role === 'coach' || authUser?.role === 'admin';
+
+  const [playerName,    setPlayerName]    = useState('');
+  const [age,           setAge]           = useState<number>(14);
+  const [gender,        setGender]        = useState<'male' | 'female'>('male');
+  const [position,      setPosition]      = useState<Position>('midfielder');
+  const [verifiedBy,    setVerifiedBy]    = useState('');
+  const [squadMemberId, setSquadMemberId] = useState('');
+  const [squadMembers,  setSquadMembers]  = useState<{ id: string; name: string; position: string | null }[]>([]);
+  const [squadLoading,  setSquadLoading]  = useState(false);
+
+  useEffect(() => {
+    if (!isCoach) return;
+    setSquadLoading(true);
+    api.get('/coach/squad')
+      .then((res) => setSquadMembers(res.data?.data ?? []))
+      .catch(() => { /* squad unavailable — coach can still proceed without linking */ })
+      .finally(() => setSquadLoading(false));
+  }, [isCoach]);
 
   const ALL_TESTS = ['t1_jump','t2_sprint','t3_balance','t4_reaction','t5_endurance','t6_ball'] as const;
   const [selectedTests, setSelectedTests] = useState<string[]>([...ALL_TESTS]);
@@ -66,7 +83,9 @@ export function SetupScreen({ onAdvance, onUpdate }: TestScreenProps) {
     (sum, t) => sum + parseInt(TEST_META[t]?.duration ?? '5'), 0
   );
 
-  const canStart = playerName.trim().length > 0 && verifiedBy.trim().length > 0 && selectedTests.length > 0;
+  const canStart = playerName.trim().length > 0
+    && (isCoach ? !!squadMemberId : verifiedBy.trim().length > 0)
+    && selectedTests.length > 0;
 
   const handleStart = () => {
     const config: SessionConfig = {
@@ -75,8 +94,11 @@ export function SetupScreen({ onAdvance, onUpdate }: TestScreenProps) {
       gender,
       position,
       sessionDate:   new Date().toISOString().split('T')[0],
-      verifiedBy:    verifiedBy.trim(),
-      coachVerified: true,
+      verifiedBy:    verifiedBy.trim() || authUser?.name || 'Coach',
+      coachVerified: isCoach,
+      // squad_member_id is sent to the backend; not player_user_id.
+      // Players submitting for themselves leave both undefined.
+      squadMemberId: isCoach && squadMemberId ? squadMemberId : undefined,
       activeTests:   [...selectedTests, 'results'] as any,
     };
     onUpdate({ config, startedAt: new Date().toISOString() });
@@ -226,6 +248,58 @@ export function SetupScreen({ onAdvance, onUpdate }: TestScreenProps) {
               />
             </div>
 
+            {/* Squad picker — coaches and admins must select a player */}
+            {isCoach && (
+              <div>
+                <div style={{ fontSize: 11, color: MUTED, fontWeight: 600, marginBottom: 6 }}>
+                  Squad player <span style={{ color: '#e55' }}>*</span>
+                </div>
+                {squadLoading ? (
+                  <div style={{ fontSize: 12, color: MUTED, padding: '10px 0' }}>Loading squad…</div>
+                ) : squadMembers.length === 0 ? (
+                  <div style={{ fontSize: 12, color: MUTED, padding: '10px 0' }}>
+                    No active squad members found. Add players on the Squad page first.
+                  </div>
+                ) : (
+                  <div style={{ maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {squadMembers.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSquadMemberId(m.id)}
+                        style={{
+                          padding: '10px 12px', borderRadius: 10, cursor: 'pointer',
+                          textAlign: 'left', display: 'flex', alignItems: 'center', gap: 10,
+                          border: squadMemberId === m.id ? `1.5px solid ${GOLD}` : `1px solid ${BORDER}`,
+                          background: squadMemberId === m.id ? `${GOLD}18` : '#161616',
+                        }}
+                      >
+                        <span style={{
+                          width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
+                          background: '#1c3d22', color: '#4ade80',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 12, fontWeight: 700,
+                        }}>
+                          {(m.name ?? '?')[0].toUpperCase()}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: TEXT }}>{m.name}</div>
+                          {m.position && (
+                            <div style={{ fontSize: 10, color: MUTED, marginTop: 1 }}>{m.position}</div>
+                          )}
+                        </div>
+                        {squadMemberId === m.id && (
+                          <span style={{ marginLeft: 'auto', fontSize: 10, color: GOLD, fontWeight: 700 }}>
+                            Selected
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
           </div>
         </div>
 
@@ -291,7 +365,9 @@ export function SetupScreen({ onAdvance, onUpdate }: TestScreenProps) {
         >
           {canStart
             ? `Start session — ${selectedTests.length} test${selectedTests.length !== 1 ? 's' : ''}`
-            : 'Enter player name and coach name to begin'}
+            : isCoach
+              ? 'Enter player name and select a squad player to begin'
+              : 'Enter player name and coach name to begin'}
         </button>
       </div>
 

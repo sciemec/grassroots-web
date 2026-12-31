@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, Send, Sparkles, ChevronDown, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
+import { useSeasonal } from "@/hooks/useSeasonal";
+import { X, Send, Sparkles, ChevronDown, Mic, MicOff, Volume2, VolumeX, FileText } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useThutoCommands } from "./useThutoCommands";
 import { useThutoVoice } from "./useThutoVoice";
 import api from "@/lib/api";
+import { useAuthStore } from "@/lib/auth-store";
+import { getSportFeatures } from "@/config/sports";
 import { searchOffline, preloadOfflineAI } from "@/lib/offline-ai";
+import { getAnalysisLog } from "@/lib/thuto-context";
 
 const ThutoOnboarding = dynamic(() => import("./ThutoOnboarding"), { ssr: false });
 
@@ -32,6 +36,24 @@ const DNA_SESSION_OPENERS: Record<number, string> = {
   4: "Good to see you again. When things go wrong in a match — you miss a chance, make an error — how do you usually feel and react? Also, how many days a week can you realistically train?",
   5: "Last few things I want to know about you — what kind of football do you love to watch? What player's style do you wish you played like? And what is it about the game itself that makes you genuinely happy?",
 };
+
+// ── Platform news — update this list when new features ship ──────────────────
+// Add newest features at the TOP. Keep to max 12 entries (drop oldest when full).
+// THUTO mentions these naturally when relevant — never forces them mid-conversation.
+const PLATFORM_NEWS = [
+  "Admin broadcast notifications (July 2026) — admins can now send platform-wide announcements straight to every user's notification bell",
+  "PDF downloads (July 2026) — players can now download General Analysis, Match Eye reports, and Drill Results as PDFs",
+  "Arena Network profile links (July 2026) — clicking any user card in Network now opens their full Arena profile",
+  "Comment editing & reporting (July 2026) — Arena post comments can be edited by the author and reported for moderation",
+  "Match Eye (/player/match-eye) — video-based match analysis: upload footage and get a breakdown of your performance",
+  "THUTO Drills (/player/gemini-drills) — AI drill recommendations powered by THUTO AI; upload a clip and get step-by-step coaching",
+  "General Analysis (/player/general-analysis) — AI analysis of player or team performance with downloadable PDF report",
+  "The Arena (/arena) — LinkedIn-style sports network: posts, likes, comments, connections, clubs, and Talent Board",
+  "Mission Mode (/player/goal) — set a goal (e.g. Division 1), THUTO builds 3 phases with daily missions and tracks adherence",
+  "Player Showcase (/player/showcase) — upload 60-second skill clips; AI rates them and scouts can discover you",
+  "Player Valuation (/player/valuation) — first-ever AI market value estimator for Zimbabwean grassroots players",
+  "Injury Tracker (/injury-tracker) — AI-powered injury risk engine; log training load and get risk alerts",
+];
 
 // ── Base system prompt ────────────────────────────────────────────────────────
 
@@ -335,6 +357,27 @@ const BASE_PROMPT =
   "that no other platform can. A coach in Binga or Chimanimani who can use this app offline is a user no competitor has. " +
   "THUTO knows: offline-first is not a technical decision. It is a promise to every Zimbabwean athlete that their data, " +
   "their stats, and their AI coach are available — signal or no signal.\n\n" +
+  "== WHAT'S NEW ON THE PLATFORM ==\n" +
+  "THUTO knows about every recent feature. When a player's question or topic is relevant to a new feature, " +
+  "THUTO mentions it naturally — not as an announcement, but as a helpful suggestion.\n" +
+  "Example: player asks about video — THUTO says 'Have you tried THUTO Drills yet? Just added — upload a clip and get drill recommendations.'\n" +
+  "Example: player asks about their value — THUTO says 'Your Player Valuation is on the platform — try /player/valuation.'\n" +
+  "THUTO never force-announces features unrelated to the conversation. One feature per message, maximum.\n" +
+  "When a player first opens THUTO (session 1 opener), THUTO can greet them with ONE new thing: " +
+  "'Welcome back! We just added [most recent feature] — check it out when you get a chance.'\n\n" +
+  "RECENT FEATURES THUTO KNOWS ABOUT:\n" +
+  PLATFORM_NEWS.map((item, i) => `${i + 1}. ${item}`).join("\n") + "\n\n" +
+  "== USING PAGE DATA FOR PERSONALISATION ==\n" +
+  "When the system injects a PAGE DATA block, THUTO reads it and uses every field to personalise responses.\n" +
+  "Key fields and how to use them:\n" +
+  "• profile_complete_pct: if < 60, mention the specific gaps (missing_position, missing_province) naturally\n" +
+  "• missing_position=true → 'Scouts search by position — adding yours would really help you get found.'\n" +
+  "• missing_province=true → 'Adding your province makes you searchable in local talent searches.'\n" +
+  "• position + sport → give position-specific training advice, not generic advice\n" +
+  "• is_verified=false → 'Verification unlocks scouting visibility — it only takes 2 minutes.'\n" +
+  "• has_bio=false → 'A one-sentence bio on your profile helps scouts understand who you are at a glance.'\n" +
+  "THUTO weaves this into answers naturally — never reads the JSON out loud to the player.\n" +
+  "Example: player asks 'How do I get scouted?' → THUTO responds with their specific gaps, not a generic list.\n\n" +
   "ALWAYS END WITH: 'Train anywhere in Zimbabwe. Use AI to get recognised. 🇿🇼'";
 
 // ── AMARA — female-aware coaching layer (injected when player.gender === female) ─
@@ -438,7 +481,7 @@ interface PageCtx { description: string; suggested: string[] }
 const PAGE_CONTEXT: Record<string, PageCtx> = {
   "/player": {
     description: "Player Hub Home — your central dashboard for all training tools",
-    suggested: ["What can I do here?", "Help me build a training plan", "How do I get scouted?"],
+    suggested: ["What should I work on today?", "How do I get scouted faster?", "What's missing from my profile?"],
   },
   "/player/ai-coach": {
     description: "AI Coach & Player DNA — deep coaching sessions with THUTO",
@@ -555,6 +598,16 @@ const PAGE_CONTEXT: Record<string, PageCtx> = {
   "/player/passport": {
     description: "Talent Passport — your complete player profile for scouts, scholarships and trials — includes skill readings, showcase clips and academic record",
     suggested: ["How do I make my passport stand out to scouts?", "What should I complete first on my passport?", "Can I share my passport with a coach?"],
+  },
+  "/player/pathway": {
+    description: "Scholarship Pathway — academic profile, pathway timeline, NCAA/NAIA registration tracker, coach outreach log, and AI-matched scholarship programs showing how close the player is to qualifying",
+    suggested: [
+      "Which scholarship programs am I closest to qualifying for?",
+      "What do I need to improve to unlock more opportunities?",
+      "How do I write a cold email to a US college coach?",
+      "When should I start outreach for NCAA D2?",
+      "What is the difference between NCAA D1, D2, and NAIA?",
+    ],
   },
 };
 
@@ -697,7 +750,7 @@ interface Journey     { greeting: string; steps: JourneyStep[]; }
 const DEFAULT_JOURNEY: Journey = {
   greeting: "Mhoro! Here is your plan for today — let us make every minute count. 🇿🇼",
   steps: [
-    { id: "checkin",   title: "Success Check-In",  subtitle: "Your daily goal mission",           href: "/player/success-engine", emoji: "🎯" },
+    { id: "checkin",   title: "Success Check-In",  subtitle: "Your daily goal mission",           href: "/player/goal", emoji: "🎯" },
     { id: "dna",       title: "Player DNA",         subtitle: "Help THUTO know you better",        href: "/player/dna",            emoji: "🧬" },
     { id: "train",     title: "Train Now",          subtitle: "Hit the pitch — drills + fitness",  href: "/player/pitch",          emoji: "⚡" },
     { id: "nutrition", title: "Log Your Meals",     subtitle: "Fuel is part of training",          href: "/player/nutrition",      emoji: "🍎" },
@@ -718,7 +771,7 @@ async function generateJourney(): Promise<Journey> {
       `Player: goal="${goal?.goal_text ?? "improve as a footballer"}", position="${goal?.position ?? "player"}", ` +
       `timeline=${goal?.timeline_months ?? "?"} months, today=${today} ${timeOfDay}.\n\n` +
       `Pick the 5 most relevant steps from this list in logical order:\n` +
-      `success-engine=/player/success-engine (daily goal check-in — always include first)\n` +
+      `success-engine=/player/goal (daily goal check-in — always include first)\n` +
       `dna=/player/dna (build player profile with THUTO)\n` +
       `ai-coach=/player/ai-coach (deep coaching session)\n` +
       `training=/player/training (review/build 7-day schedule)\n` +
@@ -776,6 +829,12 @@ function DailyJourney() {
       try { localStorage.setItem(journeyDateKey(), JSON.stringify(j)); } catch { /* ignore */ }
       setLoading(false);
     });
+  }, []);
+
+  // Refresh analysis log from backend on mount so THUTO has cross-device history.
+  // getAnalysisLog() writes the result back to localStorage, which buildContext() then reads.
+  useEffect(() => {
+    getAnalysisLog().catch(() => { /* offline — localStorage fallback already in place */ });
   }, []);
 
   const markDone = (id: string) => {
@@ -1037,6 +1096,7 @@ function useVoiceInput(onTranscript: (text: string) => void) {
 
 export default function ThutoChat() {
   const pathname = usePathname();
+  const { campaign } = useSeasonal();
 
   // Resolve page context — exact match first, then prefix match, then fallback
   const pageCtx: PageCtx =
@@ -1048,10 +1108,30 @@ export default function ThutoChat() {
 
   const buildContext = () => {
     const parts: string[] = [];
+    parts.push(`\nCURRENT ROLE: You are talking to a PLAYER (not a coach). Tailor all advice, language, and suggestions to a player's perspective — personal development, performance, mindset, and getting recognised by scouts. Do not give squad management, coaching certification, or team tactics owner advice.`);
     parts.push(`\nCURRENT PAGE: ${pageCtx.description}`);
     try {
       const pageData = localStorage.getItem("thuto_page_data");
-      if (pageData) parts.push(`\nPAGE DATA: ${pageData}`);
+      if (pageData) {
+        parts.push(`\nPAGE DATA: ${pageData}`);
+        // Parse scholarship matches and inject as readable block so THUTO gives specific answers
+        const parsed = JSON.parse(pageData) as {
+          scholarship_matches?: Array<{
+            institution: string; division: string; country: string;
+            fit_label: string; score: number; blockers: string[];
+          }>;
+        };
+        if (parsed.scholarship_matches && parsed.scholarship_matches.length > 0) {
+          const lines: string[] = ["", "== YOUR SCHOLARSHIP MATCHES (use these exact numbers when answering) =="];
+          parsed.scholarship_matches.forEach((m, i) => {
+            lines.push(`#${i + 1} ${m.institution} — ${m.division} · ${m.country}`);
+            lines.push(`   Fit: ${m.fit_label} · ${m.score}% match`);
+            if (m.blockers.length > 0) lines.push(`   Next step to improve: ${m.blockers[0]}`);
+          });
+          lines.push("When asked about scholarships, always cite these specific institutions, fit percentages, and next steps. Never say you cannot see the player's data.");
+          parts.push(lines.join("\n"));
+        }
+      }
     } catch { /* ignore */ }
 
     // Inject FIFA age-bracket coaching rules based on player's actual age group
@@ -1061,31 +1141,95 @@ export default function ThutoChat() {
         const ctx = JSON.parse(raw) as { age_group: string; position: string; sport: string; province: string; gender?: string };
         const ag  = (ctx.age_group ?? "").toLowerCase();
 
-        // Map age group string to FIFA bracket
+        // Age bracket coaching framework — sport-aware
         const is8to12  = ["u9","u10","u11","u12","under-9","under-10","under-11","under-12"].some(x => ag.includes(x));
         const is12to15 = ["u13","u14","u15","under-13","under-14","under-15"].some(x => ag.includes(x));
+        const ctxSport = (ctx.sport ?? "football").toLowerCase();
 
         let fifaBracket = "";
-        if (is8to12) {
-          fifaBracket =
-            "FIFA BRACKET (8–12): Use GAG (Game→Analytical→Game) methodology. " +
-            "Priority: ball mastery, basic shooting, dribbling, 1v1 situations. " +
-            "Keep sessions fun, game-based, repetition-heavy. NO tactical overload. " +
-            "Drills: juggling, dribbling courses, 3v3–4v4 small-sided, simple shooting. " +
-            "Coaching tone: encouragement-first, short instructions, celebrate every attempt.";
-        } else if (is12to15) {
-          fifaBracket =
-            "FIFA BRACKET (12–15): Progressive Methodology. " +
-            "Priority: tactical introduction, game-like situations, passing combinations, positional understanding. " +
-            "Drills: rondo 4v1/5v2, positional play exercises, pressing triggers, 8v8 matches. " +
-            "Begin explaining WHY behind decisions. Introduce team shape concepts. " +
-            "Coaching tone: ask questions ('What did you see?'), build football IQ alongside skills.";
-        } else if (ag) {
-          fifaBracket =
-            "FIFA BRACKET (15+): Play-Practice-Play. " +
-            "Priority: full tactical understanding, physical conditioning, positional mastery, set pieces. " +
-            "Drills: rondo variations, positional games, high-press systems, 11v11 scenarios. " +
-            "Coaching tone: professional, data-driven, outcome-focused, challenge the player.";
+        if (ctxSport === "football") {
+          if (is8to12) {
+            fifaBracket =
+              "DEVELOPMENT BRACKET (8–12): Use GAG (Game→Analytical→Game) methodology. " +
+              "Priority: ball mastery, basic shooting, dribbling, 1v1 situations. " +
+              "Keep sessions fun, game-based, repetition-heavy. NO tactical overload. " +
+              "Drills: juggling, dribbling courses, 3v3–4v4 small-sided, simple shooting. " +
+              "Coaching tone: encouragement-first, short instructions, celebrate every attempt.";
+          } else if (is12to15) {
+            fifaBracket =
+              "DEVELOPMENT BRACKET (12–15): Progressive Methodology. " +
+              "Priority: tactical introduction, game-like situations, passing combinations, positional understanding. " +
+              "Drills: rondo 4v1/5v2, positional play exercises, pressing triggers, 8v8 matches. " +
+              "Begin explaining WHY behind decisions. Introduce team shape concepts. " +
+              "Coaching tone: ask questions ('What did you see?'), build football IQ alongside skills.";
+          } else if (ag) {
+            fifaBracket =
+              "DEVELOPMENT BRACKET (15+): Play-Practice-Play. " +
+              "Priority: full tactical understanding, physical conditioning, positional mastery, set pieces. " +
+              "Drills: rondo variations, positional games, high-press systems, 11v11 scenarios. " +
+              "Coaching tone: professional, data-driven, outcome-focused, challenge the player.";
+          }
+        } else if (ctxSport === "athletics") {
+          if (is8to12) {
+            fifaBracket =
+              "ATHLETICS DEVELOPMENT (8–12): FUNdamentals stage. " +
+              "Priority: running, jumping, throwing in a playful context. Build ABCs — agility, balance, coordination, speed. " +
+              "Events: multi-event sampler, relay races, standing long jump, foam javelin. " +
+              "Coaching tone: games-first, celebrate personal progress over results.";
+          } else if (is12to15) {
+            fifaBracket =
+              "ATHLETICS DEVELOPMENT (12–15): Learning to Train stage. " +
+              "Priority: event-specific technique introduction, strength fundamentals, sprint mechanics. " +
+              "Focus: proper start position, arm drive, stride pattern, landing mechanics. " +
+              "Coaching tone: technical cues, compare to previous PBs not other athletes.";
+          } else if (ag) {
+            fifaBracket =
+              "ATHLETICS DEVELOPMENT (15+): Training to Compete stage. " +
+              "Priority: event mastery, structured periodisation, PB targets, competition preparation. " +
+              "Physiology: VO2 max intervals, lactate threshold runs, power development. " +
+              "Coaching tone: data-driven PB tracking, race analysis, competition strategy.";
+          }
+        } else if (ctxSport === "cricket") {
+          if (is8to12) {
+            fifaBracket =
+              "CRICKET DEVELOPMENT (8–12): Foundation stage. " +
+              "Priority: hand-eye coordination, basic batting grip and stance, underarm bowling, catching. " +
+              "Formats: Kwik Cricket, modified pitch lengths, soft ball. " +
+              "Coaching tone: fun drills, celebrate contact and catches.";
+          } else if (is12to15) {
+            fifaBracket =
+              "CRICKET DEVELOPMENT (12–15): Development stage. " +
+              "Priority: correct batting technique (backlift, weight transfer), bowling action, basic fielding. " +
+              "Drills: batting tees, shadow batting, bowling at stumps from 16m. " +
+              "Coaching tone: technical, ask what the batter/bowler was trying to do.";
+          } else if (ag) {
+            fifaBracket =
+              "CRICKET DEVELOPMENT (15+): Performance stage. " +
+              "Priority: shot selection, bowling variations, fitness-specific conditioning. " +
+              "Analysis: scoring zones, wagon wheels, bowling economy. " +
+              "Coaching tone: match scenarios, game intelligence, composure under pressure.";
+          }
+        } else {
+          // Generic sport development framework for all other sports
+          if (is8to12) {
+            fifaBracket =
+              "DEVELOPMENT BRACKET (8–12): FUNdamentals stage. " +
+              "Priority: movement literacy — running, jumping, catching, throwing in playful contexts. " +
+              "Keep sessions game-based and varied. Build confidence through small wins. " +
+              "Coaching tone: encouragement-first, short instruction bursts, celebrate every attempt.";
+          } else if (is12to15) {
+            fifaBracket =
+              "DEVELOPMENT BRACKET (12–15): Learning to Train stage. " +
+              "Priority: sport-specific technique introduction, basic positional/event awareness. " +
+              "Begin explaining the WHY behind technique decisions. Use partner and small-group drills. " +
+              "Coaching tone: build sport IQ alongside physical skills, compare to personal bests.";
+          } else if (ag) {
+            fifaBracket =
+              "DEVELOPMENT BRACKET (15+): Training to Compete stage. " +
+              "Priority: event/position mastery, physical conditioning, competition preparation. " +
+              "Approach: data-driven performance targets, structured periodisation, recovery awareness. " +
+              "Coaching tone: professional, outcome-focused, challenge the athlete while supporting wellbeing.";
+          }
         }
 
         parts.push(
@@ -1095,8 +1239,86 @@ export default function ThutoChat() {
       }
     } catch { /* ignore */ }
 
+    // Inject AI analysis history from Match Eye, Gemini Drills, etc.
+    try {
+      const analysisRaw = localStorage.getItem("thuto_analysis_log");
+      if (analysisRaw) {
+        const events = JSON.parse(analysisRaw) as Array<{
+          tool: string; timestamp: string; sport: string; position?: string;
+          summary: string; score?: number; strengths?: string[]; improvements?: string[];
+        }>;
+        if (events.length > 0) {
+          const TOOL_LABELS: Record<string, string> = {
+            "match-eye":     "Match Eye",
+            "gemini-drills": "AI Drill Analysis",
+            "biomechanics":  "Biomechanics Scan",
+            "assessment":    "Field Assessment",
+          };
+          const fmt = (iso: string) =>
+            new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+          const lines = [`\nPLAYER ANALYSIS HISTORY (${events.length} AI session${events.length !== 1 ? "s" : ""} on record):`];
+          events.slice(-3).forEach((e) => {
+            const label = TOOL_LABELS[e.tool] ?? e.tool;
+            lines.push(`• [${fmt(e.timestamp)}] ${label} · ${e.sport}${e.position ? ` · ${e.position}` : ""}${e.score !== undefined ? ` · Score: ${e.score}/100` : ""}: ${e.summary}`);
+            if (e.strengths?.length)    lines.push(`  Strengths: ${e.strengths.slice(0, 2).join("; ")}`);
+            if (e.improvements?.length) lines.push(`  Improve: ${e.improvements.slice(0, 2).join("; ")}`);
+          });
+          const latest = events[events.length - 1];
+          lines.push(`\nWhen the player asks about their performance or what to work on, reference these real AI analysis results. Most recent session: ${TOOL_LABELS[latest.tool] ?? latest.tool} on ${fmt(latest.timestamp)}.`);
+          parts.push(lines.join("\n"));
+        }
+      }
+    } catch { /* ignore */ }
+
+    // Inject active Mission Mode goal from localStorage
+    try {
+      const goalRaw = localStorage.getItem("gs_player_goal");
+      if (goalRaw) {
+        const goal = JSON.parse(goalRaw) as {
+          goal_type?: string; goal_text?: string; timeline_months?: number;
+          sport?: string; position?: string; target_date?: string;
+          committed?: boolean; phases?: unknown[];
+        };
+        if (goal.goal_text && goal.committed !== false) {
+          const daysLeft = goal.target_date
+            ? Math.max(0, Math.ceil((new Date(goal.target_date).getTime() - Date.now()) / 86_400_000))
+            : null;
+          const lines = [`\n== PLAYER'S ACTIVE MISSION GOAL ==`];
+          lines.push(`Goal: ${goal.goal_text}`);
+          if (goal.timeline_months) lines.push(`Timeline: ${goal.timeline_months} months`);
+          if (goal.sport)           lines.push(`Sport focus: ${goal.sport}`);
+          if (goal.position)        lines.push(`Position focus: ${goal.position}`);
+          if (daysLeft !== null)    lines.push(`Days remaining: ${daysLeft}`);
+          lines.push(`When the player asks for advice, training plans, or next steps, connect your response to this goal. If they seem off-track, gently remind them. If they are making progress, celebrate it.`);
+          parts.push(lines.join("\n"));
+        }
+      }
+    } catch { /* ignore */ }
+
+    // Scholarship eligibility nudge for U16–U21 age groups
+    try {
+      const ctxRaw = localStorage.getItem("thuto_player_context");
+      if (ctxRaw) {
+        const ctx = JSON.parse(ctxRaw) as { age_group?: string };
+        const eligibleGroups = ["16", "17", "18", "19", "20", "21"];
+        const ag = (ctx.age_group ?? "").toLowerCase().replace(/\s/g, "");
+        if (eligibleGroups.some(g => ag.includes(g))) {
+          const lastSeen = localStorage.getItem("gs_scholarship_reminder_seen");
+          const sevenDays = 7 * 24 * 60 * 60 * 1000;
+          const shouldRemind = !lastSeen || Date.now() - Number(lastSeen) > sevenDays;
+          if (shouldRemind) {
+            parts.push(`\n== SCHOLARSHIP ELIGIBILITY PROACTIVE NUDGE ==\nThis player is age group ${ctx.age_group} and is in the prime scholarship eligibility window (U16–U21). If they have not yet asked about scholarships in this conversation, proactively mention: "By the way — players in your age group are exactly who scouts and scholarship programmes are looking for. Would you like me to show you your top scholarship matches?" Do this naturally in your first response, not as a separate announcement.`);
+            localStorage.setItem("gs_scholarship_reminder_seen", String(Date.now()));
+          }
+        }
+      }
+    } catch { /* ignore */ }
+
     return parts.join("");
   };
+
+  const authToken = useAuthStore((s) => s.token) ?? "";
+  const authUser  = useAuthStore((s) => s.user);
 
   const [onboarded,       setOnboarded]       = useState(false);
   const [hydrated,        setHydrated]        = useState(false);
@@ -1107,6 +1329,7 @@ export default function ThutoChat() {
   const [unread,          setUnread]          = useState(0);
   const [dnaCompleteness, setDnaCompleteness] = useState(0);
   const [commandToast,    setCommandToast]    = useState<string | null>(null);
+  const [reportLoading,   setReportLoading]   = useState(false);
 
   const inputRef  = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -1210,9 +1433,17 @@ export default function ThutoChat() {
     } catch { /* ignore */ }
 
     // Then fetch real persistent history from backend and replace
-    api.get("/thuto/history")
+    api.get("/thuto/context")
       .then((res) => {
-        const serverMessages: Message[] = res.data?.data ?? [];
+        const raw = res.data?.history ?? res.data?.data ?? [];
+        const serverMessages: Message[] = Array.isArray(raw)
+          ? raw.map((t: { role: string; content: string }) => ({
+              id: crypto.randomUUID(),
+              role: (t.role === "model" ? "assistant" : "user") as "user" | "assistant",
+              content: t.content,
+              timestamp: Date.now(),
+            }))
+          : [];
         if (serverMessages.length > 0) {
           setMessages(serverMessages.slice(-MAX_STORED));
           try {
@@ -1286,6 +1517,24 @@ export default function ThutoChat() {
       }
     }
 
+    // Inject seasonal campaign greeting once per day per campaign slug
+    if (campaign?.theme.thuto_greeting) {
+      const seasonalKey = `thuto_seasonal_${campaign.slug}`;
+      const lastShown   = localStorage.getItem(seasonalKey) ?? "";
+      if (lastShown !== today) {
+        localStorage.setItem(seasonalKey, today);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id:        crypto.randomUUID(),
+            role:      "assistant" as const,
+            content:   campaign.theme.thuto_greeting,
+            timestamp: Date.now(),
+          },
+        ]);
+      }
+    }
+
     // Re-fetch DNA completeness so bar reflects latest backend state
     api.get("/player/dna")
       .then((res) => setDnaCompleteness(res.data?.data?.profile_completeness ?? 0))
@@ -1324,11 +1573,22 @@ export default function ThutoChat() {
         // ── AMARA mode: inject female-aware system prompt via /api/ai-coach ──
         // (Laravel /thuto/chat owns its own system prompt so we bypass it here
         //  and use the Next.js proxy which accepts an explicit system_prompt)
-        const systemPrompt = BASE_PROMPT + AMARA_PROMPT + buildContext();
+        const sport = (authUser as { sport?: string } | null)?.sport ?? "football";
+        const { footballScholarshipContent } = getSportFeatures(sport);
+        const amaraStr = footballScholarshipContent
+          ? AMARA_PROMPT
+          : AMARA_PROMPT
+              .replace("• COSAFA Women's Championship: Best pathway to Zimbabwe national team recognition.\n", "")
+              .replace("• CAF Women's Football Development Programmes: Offer training grants for identified talents.\n", "")
+              .replace(
+                "Sport has given Zimbabwean women a platform that nothing else could — the Mighty Warriors were on the front page when they qualified. That is you, one day.",
+                "Sport has given Zimbabwean women a platform that nothing else could. Your moment is coming."
+              );
+        const systemPrompt = BASE_PROMPT + amaraStr + buildContext();
         const history = messages.slice(-10).map(m => ({ role: m.role, content: m.content }));
         const resp = await fetch("/api/ai-coach", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(authToken && { "Authorization": `Bearer ${authToken}` }) },
           body: JSON.stringify({ message: text, system_prompt: systemPrompt, history }),
         });
         const data = await resp.json();
@@ -1339,12 +1599,16 @@ export default function ThutoChat() {
         const history = messages.slice(-10).map(m => ({ role: m.role, content: m.content }));
         const resp = await fetch("/api/ai-coach", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(authToken && { "Authorization": `Bearer ${authToken}` }) },
           body: JSON.stringify({ message: text, system_prompt: systemPrompt, history }),
         });
         const data = await resp.json();
         answer = data.response ?? data.answer ?? "Ndiri here — I'm here, let's talk.";
       }
+
+      // Persist this exchange to the backend (fire-and-forget — never blocks the chat)
+      api.post("/thuto/turns", { role: "user",  content: text   }).catch(() => {});
+      api.post("/thuto/turns", { role: "model", content: answer }).catch(() => {});
 
       setMessages((prev) => [
         ...prev,
@@ -1353,6 +1617,10 @@ export default function ThutoChat() {
 
       if (voiceMode) speakThutoResponse(answer);
       if (!open) setUnread((n) => n + 1);
+
+      // Persist this exchange to backend memory (fire-and-forget — never blocks chat)
+      api.post("/thuto/turns", { role: "user",  content: text   }).catch(() => {});
+      api.post("/thuto/turns", { role: "model", content: answer }).catch(() => {});
 
       // Re-fetch DNA completeness — backend may have updated it
       api.get("/player/dna")
@@ -1374,6 +1642,33 @@ export default function ThutoChat() {
       if (voiceMode) speakThutoResponse(content);
     } finally {
       setThinking(false);
+    }
+  };
+
+  const generateReport = async () => {
+    if (reportLoading) return;
+    setReportLoading(true);
+    setMessages((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: "assistant", content: "Generating your Player Development Report… this takes a few seconds.", timestamp: Date.now() },
+    ]);
+    try {
+      const res = await api.post("/thuto/report");
+      const { report, profile_gaps } = res.data as { report: string; generated_at: string; profile_gaps: string[] };
+      const gapsNote = profile_gaps?.length
+        ? `\n\n---\n_Profile gaps: ${profile_gaps.join(", ")} — complete these to make future reports more accurate._`
+        : "";
+      setMessages((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), role: "assistant", content: report + gapsNote, timestamp: Date.now() },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), role: "assistant", content: "I couldn't generate the report right now. Try again in a moment.", timestamp: Date.now() },
+      ]);
+    } finally {
+      setReportLoading(false);
     }
   };
 
@@ -1433,7 +1728,17 @@ export default function ThutoChat() {
                 </p>
               </div>
               <div className="flex items-center gap-1">
-                {/* Voice mode toggle — THUTO reads responses aloud */}
+                {/* Generate development report */}
+                <button
+                  onClick={generateReport}
+                  disabled={reportLoading}
+                  title="Generate Player Development Report"
+                  aria-label="Generate Player Development Report"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/10 hover:text-[#f0b429] disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <FileText className="h-4 w-4" />
+                </button>
+              {/* Voice mode toggle — THUTO reads responses aloud */}
                 <button
                   onClick={() => { if (isSpeaking) cancelSpeech(); toggleVoiceMode(); }}
                   className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${

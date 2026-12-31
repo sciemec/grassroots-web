@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Brain, Send, Loader2, Target } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
-import { Sidebar } from "@/components/layout/sidebar";
 import { queryAI } from "@/lib/ai-query";
+import api from "@/lib/api";
 
 interface MatchRecord {
   id: string;
@@ -125,8 +124,7 @@ function ResponseCard({ item }: { item: TacticalResponse }) {
 }
 
 export default function TacticalAnalysisPage() {
-  const router = useRouter();
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [responses, setResponses] = useState<TacticalResponse[]>([]);
   const [customQuestion, setCustomQuestion] = useState("");
@@ -135,16 +133,22 @@ export default function TacticalAnalysisPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!user) { setMatches([]); return; } // guests allowed
-    const saved = localStorage.getItem("coach_matches");
-    if (saved) {
+    const localMatches: MatchRecord[] = (() => {
       try {
-        setMatches(JSON.parse(saved) as MatchRecord[]);
-      } catch {
-        // ignore parse errors
-      }
-    }
-  }, [user, router]);
+        const saved = localStorage.getItem("coach_matches");
+        return saved ? (JSON.parse(saved) as MatchRecord[]) : [];
+      } catch { return []; }
+    })();
+
+    api.get("/matches")
+      .then((res) => {
+        const raw = res.data?.data ?? res.data;
+        const apiMatches: MatchRecord[] = Array.isArray(raw) ? raw : [];
+        const apiIds = new Set(apiMatches.map((m) => String(m.id)));
+        setMatches([...apiMatches, ...localMatches.filter((m) => !apiIds.has(String(m.id)))]);
+      })
+      .catch(() => setMatches(localMatches));
+  }, [user]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -191,7 +195,6 @@ export default function TacticalAnalysisPage() {
 
   return (
     <div className="flex h-screen bg-background">
-      <Sidebar />
       <main className="flex flex-1 flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b px-6 py-4">
@@ -325,7 +328,7 @@ export default function TacticalAnalysisPage() {
                 <div className="mb-3 flex items-center gap-2">
                   <Brain className="h-4 w-4 animate-pulse text-emerald-600" />
                   <span className="text-xs text-muted-foreground">
-                    Claude is analysing your data…
+                    THUTO is analysing your data…
                   </span>
                 </div>
                 <ResponseSkeleton />
@@ -346,7 +349,7 @@ export default function TacticalAnalysisPage() {
                 <Brain className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
                 <p className="font-medium">Ask a tactical question</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Claude will analyse your season data and give coaching advice
+                  THUTO will analyse your season data and give coaching advice
                 </p>
               </div>
             )}

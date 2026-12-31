@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Target, ChevronDown, ChevronUp, RotateCcw, History } from "lucide-react";
+import { ArrowLeft, Target, ChevronDown, ChevronUp, RotateCcw, History, Video } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { postToArena } from "@/lib/arena-poster";
 
@@ -102,7 +102,6 @@ const MECHANICS: MechanicRating[] = [
   },
 ];
 
-const SPORTS    = ["Football","Rugby","Athletics","Netball","Basketball","Cricket","Swimming","Tennis","Volleyball","Hockey"];
 const SHOT_TYPES = ["Power Shot", "Placed Shot", "Volley", "Header", "Penalty", "Chip"];
 const FEET       = ["Right", "Left"];
 
@@ -139,7 +138,7 @@ export default function ShootingTechniquePage() {
   const token = useAuthStore((s) => s.token);
 
   const [phase,      setPhase]      = useState<"setup" | "assess" | "results">("setup");
-  const [sport,      setSport]      = useState("Football");
+  const sport = "Football";
   const [position,   setPosition]   = useState("");
   const [shotType,   setShotType]   = useState("Power Shot");
   const [foot,       setFoot]       = useState("Right");
@@ -150,7 +149,29 @@ export default function ShootingTechniquePage() {
   const [openDrill,  setOpenDrill]  = useState<string | null>(null);
   const [history,     setHistory]     = useState<HistoryEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
-  const [openHist,    setOpenHist]    = useState<string | null>(null);
+  const [openHist,     setOpenHist]     = useState<string | null>(null);
+  const [inputMode,    setInputMode]    = useState<"manual" | "video">("manual");
+  const [videoFile,    setVideoFile]    = useState<File | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [aiMeasured,   setAiMeasured]   = useState<Record<string, boolean>>({});
+  const [coachRating,       setCoachRating]       = useState<{ rating: number; rated_at: string } | null>(null);
+  const [coachRatingLoaded, setCoachRatingLoaded] = useState(false);
+
+  const fetchCoachRating = async () => {
+    if (!token || coachRatingLoaded) return;
+    setCoachRatingLoaded(true);
+    try {
+      const r = await fetch(`${API_URL}/player/skill-ratings`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (r.ok) {
+        const json = await r.json();
+        const list = Array.isArray(json.data) ? json.data : [];
+        const match = list.find((x: { skill_code: string }) => x.skill_code === "shooting");
+        if (match) setCoachRating({ rating: match.rating, rated_at: match.rated_at });
+      }
+    } catch { /* silent */ }
+  };
 
   const allRated = MECHANICS.every((m) => ratings[m.key]);
 
@@ -159,12 +180,42 @@ export default function ShootingTechniquePage() {
     if (!token) return;
     setHistLoading(true);
     try {
-      const r = await fetch(`${API_URL}/player/shooting`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${API_URL}/player/shooting`, { headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } });
       if (r.ok) { const json = await r.json(); setHistory(Array.isArray(json.data) ? json.data : []); }
     } catch { /* silent */ } finally { setHistLoading(false); }
   };
 
-  useEffect(() => { fetchHistory(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchHistory(); fetchCoachRating(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Video analysis (MediaPipe body mechanics) ────────────────────────────
+
+  const analyseVideoFile = async () => {
+    if (!videoFile) return;
+    setVideoLoading(true);
+    const form = new FormData();
+    form.append("file", videoFile);
+    try {
+      const r = await fetch("/api/fitness-test?test_type=shooting&age_group=u17", {
+        method: "POST",
+        body: form,
+      });
+      const data = await r.json();
+      if (data.mechanics) {
+        const newRatings: Record<string, number> = {};
+        const measured: Record<string, boolean> = {};
+        for (const [key, val] of Object.entries(data.mechanics as Record<string, { score: number | null; measurable: boolean }>)) {
+          if (val.measurable && val.score !== null) {
+            newRatings[key] = Math.max(1, Math.min(5, Math.round(val.score / 20)));
+            measured[key] = true;
+          }
+        }
+        setRatings((prev) => ({ ...prev, ...newRatings }));
+        setAiMeasured(measured);
+        setInputMode("manual");
+      }
+    } catch { /* silent — user rates manually */ }
+    setVideoLoading(false);
+  };
 
   // ── Score calculations ────────────────────────────────────────────────────
 
@@ -256,7 +307,7 @@ Return this exact JSON structure:
     if (token) {
       fetch(`${API_URL}/player/shooting`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           sport,
           position,
@@ -326,27 +377,6 @@ Return this exact JSON structure:
             </div>
           </div>
 
-          {/* Sport */}
-          <div style={card}>
-            <h2 style={{ margin: "0 0 14px", fontSize: 15, fontWeight: 700, color: "#111" }}>Your Sport</h2>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {SPORTS.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setSport(s)}
-                  style={{
-                    padding: "7px 14px", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 500,
-                    border: `2px solid ${sport === s ? "#1a5c2a" : "#e5e7eb"}`,
-                    backgroundColor: sport === s ? "#1a5c2a" : "white",
-                    color: sport === s ? "white" : "#374151",
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Shot Context */}
           <div style={card}>
             <h2 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 700, color: "#111" }}>Shot Context</h2>
@@ -402,6 +432,21 @@ Return this exact JSON structure:
             </div>
           </div>
 
+          {coachRating && (
+            <div style={{ backgroundColor: "white", borderRadius: 16, padding: 20, border: "2px solid #ede9fe", marginBottom: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: "#7c3aed" }} />
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#7c3aed", textTransform: "uppercase", letterSpacing: "0.05em" }}>Coach Assessment</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <span style={{ fontSize: 14, color: "#374151" }}>Coach Rating</span>
+                <span style={{ fontSize: 22, fontWeight: 800, color: "#7c3aed" }}>{coachRating.rating}<span style={{ fontSize: 14, color: "#9ca3af", fontWeight: 400 }}>/10</span></span>
+              </div>
+              <div style={{ height: 8, backgroundColor: "#f3f4f6", borderRadius: 4, overflow: "hidden" }}>
+                <div style={{ height: "100%", width: `${coachRating.rating * 10}%`, backgroundColor: "#7c3aed", borderRadius: 4, transition: "width 0.4s ease" }} />
+              </div>
+            </div>
+          )}
           <button
             onClick={() => setPhase("assess")}
             style={{ width: "100%", padding: "14px", backgroundColor: "#1a5c2a", color: "white", border: "none", borderRadius: 12, fontSize: 16, fontWeight: 700, cursor: "pointer" }}
@@ -502,16 +547,67 @@ Return this exact JSON structure:
         </div>
 
         <div style={{ maxWidth: 640, margin: "0 auto", padding: "28px 16px" }}>
-          <p style={{ fontSize: 14, color: "#6b7280", marginBottom: 24 }}>
+          <p style={{ fontSize: 14, color: "#6b7280", marginBottom: 16 }}>
             Rate each mechanic honestly based on how you shoot. 1 = needs major work, 5 = excellent.
           </p>
+
+          {/* Input mode toggle */}
+          <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+            <button
+              onClick={() => setInputMode("manual")}
+              style={{ flex: 1, padding: "10px", borderRadius: 8, border: `2px solid ${inputMode === "manual" ? "#1a5c2a" : "#e5e7eb"}`, backgroundColor: inputMode === "manual" ? "#1a5c2a" : "white", color: inputMode === "manual" ? "white" : "#374151", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+            >
+              Rate Manually
+            </button>
+            <button
+              onClick={() => setInputMode("video")}
+              style={{ flex: 1, padding: "10px", borderRadius: 8, border: `2px solid ${inputMode === "video" ? "#1a5c2a" : "#e5e7eb"}`, backgroundColor: inputMode === "video" ? "#1a5c2a" : "white", color: inputMode === "video" ? "white" : "#374151", fontSize: 13, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+            >
+              <Video size={14} /> Measure by Video
+            </button>
+          </div>
+
+          {/* Video upload section */}
+          {inputMode === "video" && (
+            <div style={{ ...card, border: "2px dashed #1a5c2a", backgroundColor: "#f0fdf4", marginBottom: 20 }}>
+              <h3 style={{ margin: "0 0 6px", fontSize: 14, fontWeight: 700, color: "#1a5c2a" }}>AI Body Measurement</h3>
+              <p style={{ margin: "0 0 12px", fontSize: 13, color: "#6b7280", lineHeight: 1.5 }}>
+                Upload a video of yourself shooting. THUTO will measure <strong>body shape</strong> and <strong>follow-through</strong> from your pose. Plant foot placement and ankle lock need manual rating.
+              </p>
+              <input
+                type="file"
+                accept="video/*"
+                onChange={(e) => setVideoFile(e.target.files?.[0] ?? null)}
+                style={{ display: "block", marginBottom: 12, fontSize: 13, color: "#374151" }}
+              />
+              <button
+                onClick={analyseVideoFile}
+                disabled={!videoFile || videoLoading}
+                style={{ width: "100%", padding: "11px", backgroundColor: videoFile && !videoLoading ? "#1a5c2a" : "#d1d5db", color: "white", border: "none", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: videoFile && !videoLoading ? "pointer" : "not-allowed" }}
+              >
+                {videoLoading ? "Analysing body mechanics…" : "Analyse Video"}
+              </button>
+              {Object.keys(aiMeasured).length > 0 && (
+                <p style={{ margin: "10px 0 0", fontSize: 12, color: "#15803d", fontWeight: 500 }}>
+                  ✓ AI measured {Object.keys(aiMeasured).length} mechanic(s) — rate the remaining ones below
+                </p>
+              )}
+            </div>
+          )}
 
           {MECHANICS.map((m) => {
             const current = ratings[m.key] || 0;
             return (
               <div key={m.key} style={{ ...card, borderLeft: `4px solid ${current ? m.color : "#e5e7eb"}` }}>
                 <div style={{ marginBottom: 12 }}>
-                  <h3 style={{ margin: "0 0 2px", fontSize: 15, fontWeight: 700, color: "#111" }}>{m.label}</h3>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
+                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#111" }}>{m.label}</h3>
+                    {aiMeasured[m.key] && (
+                      <span style={{ fontSize: 11, fontWeight: 600, color: "#15803d", backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 4, padding: "2px 6px", whiteSpace: "nowrap" }}>
+                        📡 AI Measured
+                      </span>
+                    )}
+                  </div>
                   <p style={{ margin: 0, fontSize: 13, color: "#6b7280" }}>{m.desc}</p>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>

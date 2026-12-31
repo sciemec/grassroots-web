@@ -4,22 +4,26 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, Download, Loader2, Sparkles, GraduationCap,
-  Copy, Check, Plus, Trash2, BookOpen, RefreshCw, Share2,
+  Copy, Check, Plus, Trash2, BookOpen, RefreshCw, Share2, ShieldCheck,
 } from "lucide-react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { useAuthStore } from "@/lib/auth-store";
-import { useSubscription } from "@/lib/use-subscription";
 import api from "@/lib/api";
 import ScholarshipReel, {
   REEL_STORAGE_KEY,
   EMPTY_REEL,
   type ReelState,
 } from "@/components/passport/ScholarshipReel";
+import { getAnalysisLog, type ThutoAnalysisEvent } from "@/lib/thuto-context";
+import {
+  RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer,
+} from "recharts";
 
 // ─── Local storage keys ───────────────────────────────────────────────────────
 const LS_ACADEMIC     = "gs_passport_academic";
 const LS_ENDORSEMENTS = "gs_passport_endorsements";
 const LS_AI_SUMMARY   = "gs_passport_ai_summary";
+const LS_TERM_HISTORY = "gs_passport_terms";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Profile {
@@ -62,10 +66,32 @@ interface Academic {
   year: string;
 }
 
+interface TermResult {
+  id: string;
+  term: string;
+  grade: string;
+}
+
 interface Endorsement {
   coachName: string;
   club: string;
   quote: string;
+}
+
+interface ProvenanceRecord {
+  organisation_name: string;
+  sport: string | null;
+  position: string | null;
+  registered_at: string;
+  confirmed_at: string | null;
+}
+
+interface BiometricScore {
+  drill: string;
+  performance_index: number;
+  resilience_index: number;
+  flags: string[];
+  created_at: string;
 }
 
 // ─── Rating bar helper ─────────────────────────────────────────────────────────
@@ -89,7 +115,6 @@ function RatingBar({ value, max = 10 }: { value: number; max?: number }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function PassportPage() {
   const user  = useAuthStore((s) => s.user);
-  const { isPro } = useSubscription();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [clips, setClips]     = useState<ShowcaseClip[]>([]);
   const [loading, setLoading] = useState(true);
@@ -101,15 +126,42 @@ export default function PassportPage() {
   const [academic, setAcademic] = useState<Academic>({
     schoolName: "", gradeLevel: "", average: "", year: new Date().getFullYear().toString(),
   });
+  const [termHistory, setTermHistory] = useState<TermResult[]>([]);
   const [endorsements, setEndorsements] = useState<Endorsement[]>([]);
   const [aiSummary, setAiSummary] = useState("");
+  const [provenance, setProvenance] = useState<ProvenanceRecord[]>([]);
+  const [biometricScore, setBiometricScore] = useState<BiometricScore | null>(null);
+  const [analysisEvents, setAnalysisEvents] = useState<ThutoAnalysisEvent[]>([]);
   const [reel, setReel] = useState<ReelState>(EMPTY_REEL);
+  const [passportToken, setPassportToken] = useState<string>("");
 
   type SkillReading = { score: number; grade: string; recorded_at?: string } | null;
   const [skillReadings, setSkillReadings] = useState<Record<string, SkillReading>>({
     sprint: null, shooting: null, "first-touch": null,
     dribbling: null, passing: null, tackling: null,
   });
+
+  const [skillTab, setSkillTab]                       = useState<"my" | "coach">("my");
+  const [coachRatings, setCoachRatings]               = useState<Record<string, number>>({});
+  const [coachRatingsLoaded, setCoachRatingsLoaded]   = useState(false);
+  const [coachRatingsLoading, setCoachRatingsLoading] = useState(false);
+
+  async function loadCoachRatings() {
+    if (coachRatingsLoaded) return;
+    setCoachRatingsLoading(true);
+    try {
+      const res = await api.get("/player/skill-ratings");
+      const rows = res.data?.data ?? [];
+      const map: Record<string, number> = {};
+      (rows as Array<{ skill_code: string; rating: number }>).forEach((r) => {
+        map[r.skill_code] = r.rating;
+      });
+      setCoachRatings(map);
+    } catch { } finally {
+      setCoachRatingsLoaded(true);
+      setCoachRatingsLoading(false);
+    }
+  }
 
   // ── Load data ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -123,7 +175,12 @@ export default function PassportPage() {
       if (r && typeof r === "object") setReel(r as ReelState);
       const s = localStorage.getItem(LS_AI_SUMMARY);
       if (s) setAiSummary(s);
+      const t = JSON.parse(localStorage.getItem(LS_TERM_HISTORY) ?? "[]");
+      if (Array.isArray(t)) setTermHistory(t);
     } catch {}
+
+    // Fetch AI analysis history (Match Eye, Drill Analysis, Biomechanics, Assessment)
+    getAnalysisLog().then(setAnalysisEvents).catch(() => {});
 
     // Fetch skill analyzer history in parallel — take latest entry from each
     const SKILLS = ["sprint", "shooting", "first-touch", "dribbling", "passing", "tackling"] as const;
@@ -144,10 +201,14 @@ export default function PassportPage() {
     Promise.all([
       api.get("/profile").catch(() => null),
       api.get("/player/showcase").catch(() => null),
-    ]).then(([profRes, clipsRes]) => {
+      api.get("/player/provenance").catch(() => null),
+      api.get("/player/biometric-scores").catch(() => null),
+    ]).then(([profRes, clipsRes, provRes, bioRes]) => {
       if (profRes) {
-        const p = profRes.data?.profile ?? profRes.data;
+        const raw = profRes.data ?? {};
+        const p = raw.profile ?? raw;
         setProfile(p);
+        if (raw.passport_token) setPassportToken(raw.passport_token);
         // Prefer backend ai_narrative if local is empty
         if (p?.ai_narrative && !localStorage.getItem(LS_AI_SUMMARY)) {
           setAiSummary(p.ai_narrative);
@@ -169,6 +230,15 @@ export default function PassportPage() {
         const c = clipsRes.data?.data ?? clipsRes.data ?? [];
         setClips(Array.isArray(c) ? c.slice(0, 6) : []);
       }
+      if (provRes) {
+        const records = provRes.data?.data ?? provRes.data ?? [];
+        setProvenance(Array.isArray(records) ? records : []);
+      }
+      if (bioRes) {
+        const rows = bioRes.data?.data ?? bioRes.data ?? [];
+        const latest = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+        if (latest) setBiometricScore(latest as BiometricScore);
+      }
     }).finally(() => setLoading(false));
   }, []);
 
@@ -177,6 +247,7 @@ export default function PassportPage() {
     localStorage.setItem(LS_ACADEMIC, JSON.stringify(academic));
     localStorage.setItem(LS_ENDORSEMENTS, JSON.stringify(endorsements));
     localStorage.setItem(REEL_STORAGE_KEY, JSON.stringify(reel));
+    localStorage.setItem(LS_TERM_HISTORY, JSON.stringify(termHistory));
     api.patch("/profile", {
       school_name:          academic.schoolName,
       grade_level:          academic.gradeLevel,
@@ -184,6 +255,7 @@ export default function PassportPage() {
       academic_year:        academic.year,
       coach_endorsements:   endorsements,
     }).catch(() => {});
+    api.post("/player/academic-terms", termHistory).catch(() => {});
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -237,7 +309,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
 
   // ── Copy share link ────────────────────────────────────────────────────────
   const copyLink = () => {
-    const id = user?.id ?? "";
+    const id = passportToken || user?.id || "";
     navigator.clipboard.writeText(`${window.location.origin}/passport/${id}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -347,6 +419,36 @@ Output exactly 3 sentences. No bullet points. No headers.`,
         y += lines.length * 5 + 4;
       }
 
+      // ── AI Analysis History ──
+      if (analysisEvents.length > 0) {
+        if (y + 20 > 265) { doc.addPage(); y = 20; }
+        section("AI ANALYSIS HISTORY");
+        const PDF_TOOL_LABELS: Record<string, string> = {
+          "match-eye":     "Match Eye",
+          "gemini-drills": "AI Drill Analysis",
+          "biomechanics":  "Biomechanics",
+          "assessment":    "Field Assessment",
+        };
+        analysisEvents.slice(0, 3).forEach((e) => {
+          const toolLabel = PDF_TOOL_LABELS[e.tool] ?? e.tool;
+          const date = new Date(e.timestamp).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" });
+          const scoreStr = e.score != null ? `  —  ${e.score}/100` : "";
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8);
+          doc.setTextColor(26, 92, 42);
+          if (y + 12 > 265) { doc.addPage(); y = 20; }
+          doc.text(`${toolLabel}  (${date})${scoreStr}`, 17, y);
+          y += 5;
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(7.5);
+          doc.setTextColor(60, 60, 60);
+          const sumLines = doc.splitTextToSize(e.summary, W - 34);
+          doc.text(sumLines, 21, y);
+          y += sumLines.length * 4.5 + 3;
+        });
+        y += 2;
+      }
+
       // ── Coach Endorsements ──
       const validEndorsements = endorsements.filter((e) => e.quote.trim());
       if (validEndorsements.length > 0) {
@@ -429,7 +531,42 @@ Output exactly 3 sentences. No bullet points. No headers.`,
     );
   }
 
-  const shareUrl = `/passport/${user?.id ?? ""}`;
+  // ── Guest wall ─────────────────────────────────────────────────────────────
+  if (!user) {
+    return (
+      <div className="flex h-screen bg-zinc-950">
+        <Sidebar />
+        <main className="flex-1 flex items-center justify-center px-6">
+          <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-8 text-center">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f0b429]/10">
+              <span className="text-2xl">📋</span>
+            </div>
+            <h2 className="mb-1 text-lg font-bold text-white">Your Talent Passport</h2>
+            <p className="mb-6 text-sm text-zinc-400">
+              Sign in to build your passport — the document scouts and scholarship agencies use to find you.
+            </p>
+            <div className="flex flex-col gap-3">
+              <a
+                href="/login"
+                className="w-full rounded-xl py-3 text-sm font-bold text-white text-center"
+                style={{ background: "#1a5c2a" }}
+              >
+                Sign in →
+              </a>
+              <a
+                href="/register"
+                className="w-full rounded-xl border border-zinc-700 py-3 text-sm font-bold text-zinc-300 hover:bg-zinc-800 transition-colors text-center"
+              >
+                Join free →
+              </a>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const shareUrl = `/passport/${passportToken || user?.id || ""}`;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -508,6 +645,79 @@ Output exactly 3 sentences. No bullet points. No headers.`,
             </div>
           </div>
 
+          {/* ── Provenance Records ── */}
+          {provenance.length > 0 && (
+            <div className="rounded-2xl border border-emerald-700/40 bg-emerald-950/20 p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20">
+                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Verified Registration History</h3>
+                  <p className="text-xs text-zinc-400">Coaches who registered you — confirmed &amp; added to your passport</p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {provenance.map((rec, i) => (
+                  <div key={i} className="flex items-start justify-between rounded-xl border border-emerald-800/40 bg-emerald-950/30 px-4 py-3">
+                    <div>
+                      <p className="text-sm font-semibold text-emerald-300">{rec.organisation_name}</p>
+                      <p className="text-xs text-zinc-400">
+                        {[rec.sport, rec.position].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                    <div className="text-right flex-shrink-0 ml-4">
+                      <p className="text-[10px] font-semibold text-emerald-500 uppercase tracking-wider">Confirmed</p>
+                      <p className="text-[11px] text-zinc-500">{rec.confirmed_at ?? rec.registered_at}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ── Body Safety Score ── */}
+          {biometricScore && (() => {
+            const FLAG_LABELS: Record<string, string> = {
+              knee_valgus:         "Knee alignment",
+              bilateral_asymmetry: "Movement asymmetry",
+              heel_recovery_poor:  "Heel recovery",
+              arm_swing_weak:      "Arm swing",
+              landing_too_stiff:   "Landing stiffness",
+              trunk_too_upright:   "Trunk lean",
+            };
+            const ri = Math.round(biometricScore.resilience_index);
+            const barColor = ri >= 70 ? "#22c55e" : ri >= 45 ? "#f59e0b" : "#ef4444";
+            return (
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20">
+                    <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Body Safety Score</h3>
+                    <p className="text-xs text-zinc-400">From your last on-device drill · {biometricScore.drill}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-2 rounded-full bg-zinc-700 overflow-hidden">
+                    <div className="h-full rounded-full transition-all" style={{ width: `${ri}%`, backgroundColor: barColor }} />
+                  </div>
+                  <span className="text-sm font-bold tabular-nums" style={{ color: barColor }}>{ri}/100</span>
+                </div>
+                {biometricScore.flags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {biometricScore.flags.map((f) => (
+                      <span key={f} className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: "#fef2f2", color: "#b91c1c" }}>
+                        ⚠ {FLAG_LABELS[f] ?? f.replace(/_/g, " ")}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* ── Share link banner ── */}
           <div className="flex items-center gap-3 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3">
             <Copy className="h-4 w-4 flex-shrink-0 text-zinc-500" />
@@ -575,6 +785,65 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                 />
               </div>
             </div>
+
+            {/* ── Term History ── */}
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Term History</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTermHistory((prev) => [
+                      ...prev,
+                      { id: crypto.randomUUID(), term: "", grade: "" },
+                    ])
+                  }
+                  className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs font-semibold text-zinc-300 hover:bg-zinc-700 transition-colors"
+                >
+                  <Plus className="h-3 w-3" /> Add Term
+                </button>
+              </div>
+
+              {termHistory.length === 0 && (
+                <p className="text-xs text-zinc-600 italic">No terms added yet — click "Add Term" to record individual results.</p>
+              )}
+
+              {termHistory.map((row) => (
+                <div key={row.id} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={row.term}
+                    onChange={(e) =>
+                      setTermHistory((prev) =>
+                        prev.map((r) => r.id === row.id ? { ...r, term: e.target.value } : r)
+                      )
+                    }
+                    placeholder="e.g. Term 1 2026"
+                    className="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                  />
+                  <input
+                    type="text"
+                    value={row.grade}
+                    onChange={(e) =>
+                      setTermHistory((prev) =>
+                        prev.map((r) => r.id === row.id ? { ...r, grade: e.target.value } : r)
+                      )
+                    }
+                    placeholder="Grade / %"
+                    className="w-24 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTermHistory((prev) => prev.filter((r) => r.id !== row.id))
+                    }
+                    className="rounded-lg border border-zinc-700 bg-zinc-800 p-1.5 text-zinc-500 hover:text-red-400 hover:border-red-500/40 transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* ── AI Performance Summary ── */}
@@ -589,22 +858,16 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                   <p className="text-xs text-zinc-400">Generated by THUTO — reads to scouts like a professional report</p>
                 </div>
               </div>
-              {isPro ? (
-                <button
-                  onClick={generateSummary}
-                  disabled={generating}
-                  className="flex items-center gap-1.5 rounded-lg bg-purple-600/30 border border-purple-500/40 px-3 py-1.5 text-xs font-semibold text-purple-300 hover:bg-purple-600/50 disabled:opacity-50 transition-colors"
-                >
-                  {generating
-                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    : <RefreshCw className="h-3.5 w-3.5" />}
-                  {generating ? "Generating…" : aiSummary ? "Regenerate" : "Generate"}
-                </button>
-              ) : (
-                <Link href="/player/subscription" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors" style={{ background: "#c8962a", color: "#fff", textDecoration: "none" }}>
-                  🔒 Unlock
-                </Link>
-              )}
+              <button
+                onClick={generateSummary}
+                disabled={generating}
+                className="flex items-center gap-1.5 rounded-lg bg-purple-600/30 border border-purple-500/40 px-3 py-1.5 text-xs font-semibold text-purple-300 hover:bg-purple-600/50 disabled:opacity-50 transition-colors"
+              >
+                {generating
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <RefreshCw className="h-3.5 w-3.5" />}
+                {generating ? "Generating…" : aiSummary ? "Regenerate" : "Generate"}
+              </button>
             </div>
             {aiSummary ? (
               <div className="rounded-xl border border-purple-500/20 bg-purple-950/20 px-4 py-3">
@@ -749,6 +1012,56 @@ Output exactly 3 sentences. No bullet points. No headers.`,
             )}
           </div>
 
+          {/* ── AI Analysis History ── */}
+          {analysisEvents.length > 0 && (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/20">
+                  <span className="text-sm">🤖</span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">AI Analysis History</h3>
+                  <p className="text-xs text-zinc-400">Match Eye · Drill Analysis · Biomechanics · Field Assessment</p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {analysisEvents.slice(0, 5).map((e, i) => {
+                  const TOOL_LABELS: Record<string, string> = {
+                    "match-eye":     "Match Eye",
+                    "gemini-drills": "AI Drill Analysis",
+                    "biomechanics":  "Biomechanics",
+                    "assessment":    "Field Assessment",
+                  };
+                  const toolLabel = TOOL_LABELS[e.tool] ?? e.tool;
+                  const date = new Date(e.timestamp).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+                  return (
+                    <div key={i} className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-[#f0b429]">{toolLabel}</span>
+                        <div className="flex items-center gap-2">
+                          {e.score != null && (
+                            <span className="rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: "rgba(240,180,41,0.15)", color: "#f0b429" }}>
+                              {e.score}/100
+                            </span>
+                          )}
+                          <span className="text-[10px] text-zinc-500">{date}</span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-zinc-300">{e.summary}</p>
+                      {(e.strengths?.length ?? 0) > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {e.strengths!.slice(0, 3).map((s, j) => (
+                            <span key={j} className="rounded-full px-2 py-0.5 text-[10px]" style={{ background: "rgba(34,197,94,0.1)", color: "#86efac" }}>✓ {s}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* ── Skill Analyzer Readings ── */}
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-4">
             <div className="flex items-center gap-2">
@@ -760,26 +1073,107 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                 <p className="text-xs text-zinc-400">Latest scores from your technique sessions</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {(["sprint","shooting","first-touch","dribbling","passing","tackling"] as const).map((skill) => {
-                const reading = skillReadings[skill];
-                const label = skill.replace("-", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-                const href = `/player/${skill}`;
-                return (
-                  <Link key={skill} href={href} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 hover:border-[#f0b429]/50 transition-colors">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">{label}</p>
-                    {reading ? (
-                      <>
-                        <p className="mt-0.5 text-lg font-bold text-white">{reading.score}<span className="text-xs text-zinc-500">/100</span></p>
-                        {reading.grade && <span className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold" style={{ background: "#f0b429", color: "#1a1a1a" }}>{reading.grade}</span>}
-                      </>
-                    ) : (
-                      <p className="mt-1 text-xs text-zinc-500">Not tested yet →</p>
-                    )}
-                  </Link>
-                );
-              })}
+
+            {/* Tab switcher */}
+            <div className="flex gap-2">
+              <button
+                onClick={() => setSkillTab("my")}
+                className="rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+                style={skillTab === "my"
+                  ? { background: "#f0b429", color: "#1a1a1a" }
+                  : { background: "#27272a", color: "#a1a1aa" }}
+              >
+                My Scores
+              </button>
+              <button
+                onClick={() => { setSkillTab("coach"); loadCoachRatings(); }}
+                className="rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+                style={skillTab === "coach"
+                  ? { background: "#f0b429", color: "#1a1a1a" }
+                  : { background: "#27272a", color: "#a1a1aa" }}
+              >
+                Coach Assessed
+              </button>
             </div>
+
+            {/* My Scores tab */}
+            {skillTab === "my" && (
+              <div className="grid grid-cols-2 gap-2">
+                {(["sprint","shooting","first-touch","dribbling","passing","tackling"] as const).map((skill) => {
+                  const reading = skillReadings[skill];
+                  const label = skill.replace("-", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+                  const href = `/player/${skill}`;
+                  return (
+                    <Link key={skill} href={href} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 hover:border-[#f0b429]/50 transition-colors">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">{label}</p>
+                      {reading ? (
+                        <>
+                          <p className="mt-0.5 text-lg font-bold text-white">{reading.score}<span className="text-xs text-zinc-500">/100</span></p>
+                          {reading.grade && <span className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold" style={{ background: "#f0b429", color: "#1a1a1a" }}>{reading.grade}</span>}
+                        </>
+                      ) : (
+                        <p className="mt-1 text-xs text-zinc-500">Not tested yet →</p>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Coach Assessed tab */}
+            {skillTab === "coach" && (
+              coachRatingsLoading ? (
+                <div className="flex items-center justify-center py-10">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#f0b429] border-t-transparent" />
+                </div>
+              ) : Object.keys(coachRatings).length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-500">
+                  No coach ratings yet. Ask your coach to rate you in their Squad Dashboard.
+                </p>
+              ) : (
+                <>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <RadarChart data={[
+                      { subject: "Sprint",      score: (coachRatings["sprint"]      ?? 0) * 10 },
+                      { subject: "Shooting",    score: (coachRatings["shooting"]    ?? 0) * 10 },
+                      { subject: "First Touch", score: (coachRatings["first_touch"] ?? 0) * 10 },
+                      { subject: "Dribbling",   score: (coachRatings["dribbling"]   ?? 0) * 10 },
+                      { subject: "Passing",     score: (coachRatings["passing"]     ?? 0) * 10 },
+                      { subject: "Tackling",    score: (coachRatings["tackling"]    ?? 0) * 10 },
+                    ]}>
+                      <PolarGrid stroke="rgba(240,180,41,0.15)" />
+                      <PolarAngleAxis dataKey="subject" tick={{ fill: "#a1a1aa", fontSize: 10 }} />
+                      <PolarRadiusAxis angle={90} domain={[0, 100]} tick={false} axisLine={false} />
+                      <Radar name="Coach Rating" dataKey="score" fill="rgba(240,180,41,0.25)" stroke="#f0b429" strokeWidth={2} />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                  <div className="grid grid-cols-2 gap-2 mt-1">
+                    {([
+                      { code: "sprint",      label: "Sprint" },
+                      { code: "shooting",    label: "Shooting" },
+                      { code: "first_touch", label: "First Touch" },
+                      { code: "dribbling",   label: "Dribbling" },
+                      { code: "passing",     label: "Passing" },
+                      { code: "tackling",    label: "Tackling" },
+                    ]).map(({ code, label }) => {
+                      const val = coachRatings[code];
+                      return (
+                        <div key={code} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">{label}</p>
+                          {val != null ? (
+                            <p className="mt-0.5 text-lg font-bold text-white">
+                              {val.toFixed(1)}<span className="text-xs text-zinc-500">/10</span>
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-xs text-zinc-500">Not rated</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )
+            )}
           </div>
 
           {/* ── Scholarship Reel ── */}
@@ -794,43 +1188,42 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                 localStorage.setItem(REEL_STORAGE_KEY, JSON.stringify(next));
               }}
             />
+            {Object.values(reel).some((v) => v !== null) && (
+              <div className="mt-3 text-center">
+                <Link
+                  href="/player/scholarship-reel"
+                  className="text-sm font-semibold"
+                  style={{ color: "#1a5c2a" }}
+                >
+                  ▶ Watch Video Reel →
+                </Link>
+              </div>
+            )}
           </div>
 
           {/* ── Save + Action bar ── */}
-          {!isPro && (
-            <div className="mb-3 rounded-xl px-4 py-3 text-sm font-semibold" style={{ background: "#fffbeb", border: "1px solid #f0b429", color: "#92400e" }}>
-              🔒 Premium Feature — subscribe to save your Talent Passport and export a PDF for scouts
-              {" "}<Link href="/player/subscription" className="font-bold underline" style={{ color: "#1a5c2a" }}>View plans →</Link>
-            </div>
-          )}
           <div className="flex gap-3 pb-8">
             <button
-              onClick={isPro ? saveAll : undefined}
-              disabled={!isPro}
+              onClick={saveAll}
               className="flex-1 rounded-xl border py-3 text-sm font-bold transition-colors"
               style={{
-                borderColor: isPro ? "rgba(52,211,153,0.4)" : "#e5e7eb",
-                background: isPro ? "rgba(6,78,59,0.3)" : "#f3f4f6",
-                color: isPro ? "rgb(110,231,183)" : "#9ca3af",
-                cursor: isPro ? "pointer" : "not-allowed",
+                borderColor: "rgba(52,211,153,0.4)",
+                background: "rgba(6,78,59,0.3)",
+                color: "rgb(110,231,183)",
               }}
             >
-              {isPro ? (saved ? "✓ Saved!" : "Save Passport") : "🔒 Save Passport"}
+              {saved ? "✓ Saved!" : "Save Passport"}
             </button>
             <button
-              onClick={isPro ? exportPDF : undefined}
-              disabled={!isPro || exporting}
+              onClick={exportPDF}
+              disabled={exporting}
               className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold disabled:opacity-50 transition-colors"
-              style={{
-                background: isPro ? "#f0b429" : "#d1d5db",
-                color: isPro ? "#1a3a1a" : "#6b7280",
-                cursor: isPro ? "pointer" : "not-allowed",
-              }}
+              style={{ background: "#f0b429", color: "#1a3a1a" }}
             >
               {exporting
                 ? <Loader2 className="h-4 w-4 animate-spin" />
                 : <Download className="h-4 w-4" />}
-              {exporting ? "Exporting…" : isPro ? "Export PDF" : "🔒 Export PDF"}
+              {exporting ? "Exporting…" : "Export PDF"}
             </button>
           </div>
         </div>

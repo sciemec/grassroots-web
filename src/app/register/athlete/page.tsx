@@ -6,6 +6,8 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, CheckCircle, Activity } from "lucide-react";
 import { normalizePhone } from "@/lib/phone-normalize";
 import { COUNTRIES } from "@/lib/countries";
+import { useAuthStore } from "@/lib/auth-store";
+import { trackEvent } from "@/lib/meta-pixel";
 
 interface FormData {
   first_name: string;
@@ -52,10 +54,13 @@ export default function RegisterAthletePage() {
     parseInt(form.age) <= 100 &&
     form.country !== "";
 
+  const normalizedPhone = form.contactType === "phone" ? normalizePhone(form.phone.trim()) : "";
+  const phoneValid = /^\+\d{10,15}$/.test(normalizedPhone);
+
   const contactValid =
     form.contactType === "email"
       ? form.email.includes("@") && form.email.includes(".")
-      : form.phone.replace(/\D/g, "").length >= 9;
+      : phoneValid;
 
   const canSubmit =
     contactValid &&
@@ -87,7 +92,7 @@ export default function RegisterAthletePage() {
       const timeout = setTimeout(() => controller.abort(), 90_000);
       let res: Response;
       try {
-        res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/register`, {
+        res = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -115,7 +120,13 @@ export default function RegisterAthletePage() {
 
       localStorage.setItem("player_gender", form.gender || "male");
       if (data.token) {
-        localStorage.setItem("auth_token", data.token);
+        useAuthStore.getState().login({
+          id:    data.user?.id    ?? "",
+          name:  data.user?.name  ?? `${form.first_name.trim()} ${form.surname.trim()}`,
+          email: data.user?.email ?? (form.contactType === "email" ? form.email.trim().toLowerCase() : ""),
+          role:  "athlete",
+          token: data.token,
+        });
       }
       if (data.user?.id) {
         localStorage.setItem("player_id", data.user.id);
@@ -124,6 +135,7 @@ export default function RegisterAthletePage() {
         localStorage.setItem("passport_token", data.user.passport_token);
       }
 
+      trackEvent('CompleteRegistration');
       router.push("/login?registered=1");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -272,16 +284,30 @@ export default function RegisterAthletePage() {
                     value={form.email}
                     onChange={(e) => set("email", e.target.value)}
                     placeholder="you@example.com"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="email"
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 ) : (
-                  <input
-                    type="tel"
-                    value={form.phone}
-                    onChange={(e) => set("phone", e.target.value)}
-                    placeholder="+263 77 123 4567"
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5">Phone Number</label>
+                    <input
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => set("phone", e.target.value)}
+                      placeholder="+263 77 123 4567 or 0771234567"
+                      className={`w-full px-3 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        form.phone && !phoneValid ? "border-red-300 bg-red-50" : "border-gray-200"
+                      }`}
+                    />
+                    {form.phone && !phoneValid && (
+                      <p className="text-xs text-red-500 mt-1">
+                        Enter a valid number e.g. +263 77 123 4567 or 0771234567
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -293,6 +319,10 @@ export default function RegisterAthletePage() {
                     value={form.password}
                     onChange={(e) => set("password", e.target.value)}
                     placeholder="Min. 8 characters"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="new-password"
                     className="w-full px-3 py-2.5 pr-10 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   <button
@@ -312,6 +342,10 @@ export default function RegisterAthletePage() {
                   value={form.confirmPassword}
                   onChange={(e) => set("confirmPassword", e.target.value)}
                   placeholder="Repeat password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="new-password"
                   className={`w-full px-3 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                     form.confirmPassword && form.password !== form.confirmPassword
                       ? "border-red-300 bg-red-50"

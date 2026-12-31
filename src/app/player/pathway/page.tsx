@@ -2,12 +2,14 @@
 // src/app/player/pathway/page.tsx
 // Scholarship Pathway — Academic Profile + Timeline + Coach Outreach Tracker
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ChevronLeft, Save, Plus, Trash2, ExternalLink, CheckCircle2, Circle } from 'lucide-react';
 import { useAuthStore } from '@/lib/auth-store';
 import { useSubscription } from '@/lib/use-subscription';
 import { postToArena } from '@/lib/arena-poster';
+import { matchPlayerToScholarships } from '@/lib/scholarship-matcher';
 
 const G   = '#1a5c2a';
 const GO  = '#c8962a';
@@ -94,7 +96,7 @@ const CHECKPOINTS = [
   { key: 'scholarship_applied',       label: 'Scholarship application submitted',     when: 'Form 6' },
 ];
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://bhora-ai.onrender.com/api/v1';
+const API = process.env.NEXT_PUBLIC_API_URL!;
 
 function authHeaders(token: string) {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
@@ -102,11 +104,12 @@ function authHeaders(token: string) {
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
-export default function PathwayPage() {
+function PathwayPageInner() {
   const user     = useAuthStore(s => s.user);
   const token    = useAuthStore(s => s.token);
   const hydrated = useAuthStore(s => s._hasHydrated);
   const { isPro } = useSubscription();
+  const searchParams = useSearchParams();
 
   const [profile,     setProfile]     = useState<Partial<PathwayProfile>>({});
   const [outreach,    setOutreach]    = useState<OutreachEntry[]>([]);
@@ -123,7 +126,8 @@ export default function PathwayPage() {
 
   // Load pathway profile + outreach
   useEffect(() => {
-    if (!hydrated || !token) return;
+    if (!hydrated) return;
+    if (!token) { setLoading(false); return; }
     Promise.all([
       fetch(`${API}/player/pathway`,  { headers: authHeaders(token) }).then(r => r.json()),
       fetch(`${API}/player/outreach`, { headers: authHeaders(token) }).then(r => r.json()),
@@ -142,6 +146,16 @@ export default function PathwayPage() {
       setNewEntry(prev => ({ ...prev, sport: user.sport as string }));
     }
   }, [user]);
+
+  // Pre-populate outreach form from ?program= URL param (e.g. from ScholarshipAlertCard)
+  useEffect(() => {
+    const program = searchParams?.get('program');
+    if (program) {
+      setTab('outreach');
+      setNewEntry(prev => ({ ...prev, institution_name: program }));
+      setAddingEntry(true);
+    }
+  }, [searchParams]);
 
   const saveProfile = useCallback(async () => {
     if (!token) return;
@@ -201,6 +215,38 @@ export default function PathwayPage() {
     scholarship_applied:       "Applied for a scholarship — pathway checkpoint reached.",
   };
 
+  // These checkpoints trigger a WhatsApp scholarship nudge from THUTO
+  const NUDGE_CHECKPOINTS = new Set([
+    'scholarship_reel_complete',
+    'ncaa_registered',
+    'coach_outreach_started',
+    'scholarship_applied',
+  ]);
+
+  const sendScholarshipNudge = (checkpoint: string) => {
+    const phone = (user as { phone?: string })?.phone;
+    if (!phone) return;
+    // Rate-limit: one nudge per 24 hours
+    const lastSent = Number(localStorage.getItem('scholarship_nudge_sent_at') ?? 0);
+    if (Date.now() - lastSent < 24 * 60 * 60 * 1000) return;
+    localStorage.setItem('scholarship_nudge_sent_at', String(Date.now()));
+    fetch('/api/scholarship-nudge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone,
+        sport:          profile.pathway_sport ?? (user as { sport?: string })?.sport ?? 'Football',
+        position:       (user as { position?: string })?.position ?? '',
+        province:       (user as { province?: string })?.province ?? '',
+        thuto_score:    65,
+        reel_complete:  !!(profile.pathway_checkpoints?.scholarship_reel_complete),
+        ncaa_id:        !!profile.ncaa_id,
+        target_pathway: profile.target_pathway ?? '',
+        checkpoint,
+      }),
+    }).catch(() => {});
+  };
+
   const toggleCheckpoint = (key: string) => {
     const wasDone = !!(profile.pathway_checkpoints?.[key]);
     setProfile(prev => ({
@@ -218,10 +264,46 @@ export default function PathwayPage() {
         activityData: { checkpoint: key },
       });
     }
+    // Send WhatsApp scholarship nudge for key milestones
+    if (!wasDone && NUDGE_CHECKPOINTS.has(key)) {
+      sendScholarshipNudge(key);
+    }
   };
 
   const completedCount = CHECKPOINTS.filter(c => profile.pathway_checkpoints?.[c.key]).length;
   const progressPct    = Math.round((completedCount / CHECKPOINTS.length) * 100);
+
+  // Write scholarship matches to thuto_page_data so THUTO can advise on opportunities
+  useEffect(() => {
+    if (!user || !profile.pathway_sport) return;
+    try {
+      const matches = matchPlayerToScholarships({
+        sport:          profile.pathway_sport ?? (user.sport as string) ?? 'Football',
+        position:       (user.position as string) ?? '',
+        province:       (user.province as string) ?? '',
+        thuto_score:    65,
+        reel_complete:  !!(profile.pathway_checkpoints?.scholarship_reel_complete),
+        ncaa_registered: !!profile.ncaa_id,
+        target_pathway: profile.target_pathway ?? '',
+      });
+      const top3 = matches.slice(0, 3);
+      localStorage.setItem('thuto_page_data', JSON.stringify({
+        page:                'scholarship_pathway',
+        pathway_sport:       profile.pathway_sport,
+        target_pathway:      profile.target_pathway,
+        school_year:         profile.school_year,
+        progress_pct:        progressPct,
+        scholarship_matches: top3.map(m => ({
+          institution: m.program.institution,
+          division:    m.program.division,
+          country:     m.program.country,
+          fit_label:   m.label,
+          score:       Math.round(m.score),
+          blockers:    m.blockers,
+        })),
+      }));
+    } catch { /* silent */ }
+  }, [profile, user, progressPct]);
 
   if (!hydrated) return null;
 
@@ -229,6 +311,31 @@ export default function PathwayPage() {
     return (
       <div style={{ minHeight: '100vh', background: OFF, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ color: '#333', fontSize: 14, fontWeight: 600 }}>Loading pathway...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div style={{ minHeight: '100vh', background: OFF, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+        <div style={{ maxWidth: 400, width: '100%', background: '#fff', borderRadius: 16, padding: '32px 24px', textAlign: 'center', border: '1px solid #e0e0e0' }}>
+          <div style={{ fontSize: 32, marginBottom: 12 }}>🎓</div>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: '#111', marginBottom: 8 }}>Sign in to access your pathway</h2>
+          <p style={{ fontSize: 13, color: '#555', marginBottom: 24 }}>
+            Track your scholarship pathway, log coach outreach, and build your academic profile.
+          </p>
+          <a href="/login"
+            style={{ display: 'block', padding: '12px', borderRadius: 10, background: G, color: '#fff', fontWeight: 700, fontSize: 14, textDecoration: 'none', marginBottom: 10, textAlign: 'center' }}>
+            Sign in →
+          </a>
+          <a href="/register"
+            style={{ display: 'block', padding: '12px', borderRadius: 10, border: '1px solid #ddd', color: '#555', fontWeight: 700, fontSize: 14, textDecoration: 'none', textAlign: 'center' }}>
+            Create free account →
+          </a>
+          <a href="/player" style={{ display: 'inline-block', marginTop: 16, fontSize: 12, color: '#999' }}>
+            ← Back to Player Hub
+          </a>
+        </div>
       </div>
     );
   }
@@ -248,25 +355,19 @@ export default function PathwayPage() {
               {completedCount}/{CHECKPOINTS.length} steps complete · {progressPct}% ready
             </div>
           </div>
-          {isPro ? (
-            <button
-              onClick={saveProfile}
-              disabled={saving}
-              style={{
-                padding: '8px 16px', borderRadius: 20, border: 'none',
-                background: saved ? '#16a34a' : GO,
-                color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer',
-                display: 'flex', alignItems: 'center', gap: 6,
-              }}
-            >
-              <Save size={14} />
-              {saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save'}
-            </button>
-          ) : (
-            <Link href="/player/subscription" style={{ padding: '8px 16px', borderRadius: 20, background: '#c8962a', color: '#fff', fontWeight: 700, fontSize: 13, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
-              🔒 Unlock
-            </Link>
-          )}
+          <button
+            onClick={saveProfile}
+            disabled={saving}
+            style={{
+              padding: '8px 16px', borderRadius: 20, border: 'none',
+              background: saved ? '#16a34a' : GO,
+              color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer',
+              display: 'flex', alignItems: 'center', gap: 6,
+            }}
+          >
+            <Save size={14} />
+            {saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save'}
+          </button>
         </div>
       </div>
 
@@ -760,5 +861,13 @@ export default function PathwayPage() {
         <div style={{ height: 40 }} />
       </div>
     </div>
+  );
+}
+
+export default function PathwayPage() {
+  return (
+    <Suspense fallback={null}>
+      <PathwayPageInner />
+    </Suspense>
   );
 }

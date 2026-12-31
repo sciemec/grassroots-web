@@ -101,7 +101,7 @@ export default function CoachInjuryHubPage() {
     try {
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/coach/injury-hub`,
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } },
       );
       if (!res.ok) throw new Error();
       const data = await res.json();
@@ -358,7 +358,7 @@ export default function CoachInjuryHubPage() {
 
       {/* Footer note */}
       <p className="text-center text-[10px] text-gray-400 mt-6">
-        Risk scores are calculated from MediaPipe biomechanics + training load data.
+        Risk scores are calculated from AI biomechanics + training load data.
         Always use clinical judgement alongside AI recommendations.
       </p>
     </main>

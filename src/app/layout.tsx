@@ -6,6 +6,9 @@ import { SwUpdateBanner } from "@/components/pwa/sw-update-banner";
 import { OfflineIndicator } from "@/components/ui/offline-indicator";
 import { PushPrompt } from "@/components/ui/push-prompt";
 import { AuthProvider } from "@/hooks/useAuth";
+import FestiveBanner from "@/components/home/FestiveBanner";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { CookieBanner } from "@/components/ui/CookieBanner";
 
 const APP_URL = "https://grassrootssports.live";
 const APP_NAME = "Grassroots Sport Pro";
@@ -70,18 +73,25 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/manifest.json" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content={APP_NAME} />
         <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="facebook-domain-verification" content="o2cy0837kuk76ra4od9d8y1hbgvb3f" />
       </head>
       <body className="bg-[#f4f2ee] text-gray-900 antialiased selection:bg-[#f0b429]/30">
         <Providers>
           <AuthProvider>
             
+            {/* Seasonal festive banner — shown when a campaign is active */}
+            <FestiveBanner />
+
+            {/* Meta Pixel — fires PageView on every route; consent-gated */}
+            <MetaPixel />
+
             {/* Global Viewport Context wrapper */}
             <div className="min-h-screen flex flex-col">
               {children}
@@ -92,7 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SwUpdateBanner />
             <OfflineIndicator />
             <PushPrompt />
-            
+            <CookieBanner />
           </AuthProvider>
         </Providers>
       </body>

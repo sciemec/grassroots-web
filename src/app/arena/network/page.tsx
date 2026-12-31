@@ -25,10 +25,12 @@ interface Connection {
 
 interface SuggestedUser {
   id: string;
-  name: string;
+  initials: string;
   role: string;
   sport?: string;
   province?: string;
+  match_reason?: string;
+  joined_ago?: string;
 }
 
 function ArenaNav({ userName }: { userName: string }) {
@@ -62,26 +64,28 @@ function ArenaNav({ userName }: { userName: string }) {
 
 function UserCard({ user, token, onConnect }: { user: SuggestedUser; token: string; onConnect: (id: string) => void }) {
   const [sent, setSent] = useState(false);
-  const initials = (user.name ?? "?").split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
   const connect = async () => {
     setSent(true);
     try {
       await fetch(`${API}/arena/connect/${user.id}`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
       });
       onConnect(user.id);
     } catch { setSent(false); }
   };
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3">
-      <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0" style={{ background: GRS_GREEN }}>{initials}</div>
-      <div className="flex-1 min-w-0">
-        <p className="font-semibold text-sm text-gray-900 truncate">{user.name}</p>
-        <p className="text-xs text-gray-500 capitalize">{[user.role, user.sport, user.province].filter(Boolean).join(" · ")}</p>
-      </div>
+      <Link href={`/arena/profile/${user.id}`} className="flex items-center gap-3 flex-1 min-w-0">
+        <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0" style={{ background: GRS_GREEN }}>{user.initials}</div>
+        <div className="min-w-0">
+          <p className="font-semibold text-sm text-gray-900 truncate capitalize">{user.role}{user.sport ? ` · ${user.sport}` : ""}</p>
+          <p className="text-xs truncate" style={{ color: GRS_GREEN }}>{user.match_reason ?? "On GrassRoots"}</p>
+          {user.joined_ago && <p className="text-xs text-gray-400">{user.joined_ago}</p>}
+        </div>
+      </Link>
       <button onClick={connect} disabled={sent}
-        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors disabled:opacity-50"
+        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors disabled:opacity-50 flex-shrink-0"
         style={sent ? { background: "#f0fdf4", borderColor: "#bbf7d0", color: GRS_GREEN } : { borderColor: GRS_GREEN, color: GRS_GREEN }}>
         <UserPlus size={13} />
         {sent ? "Sent" : "Connect"}
@@ -107,9 +111,9 @@ export default function NetworkPage() {
       setLoading(true);
       try {
         const [connRes, pendingRes, sugRes] = await Promise.allSettled([
-          fetch(`${API}/arena/connections`,         { headers: { Authorization: `Bearer ${token}` } }),
-          fetch(`${API}/arena/connections/pending`, { headers: { Authorization: `Bearer ${token}` } }),
-          fetch(`${API}/arena/discover`,            { headers: { Authorization: `Bearer ${token}` } }),
+          fetch(`${API}/arena/connections`,         { headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } }),
+          fetch(`${API}/arena/connections/pending`, { headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } }),
+          fetch(`${API}/arena/suggested`,           { headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } }),
         ]);
         if (connRes.status === "fulfilled" && connRes.value.ok) {
           const json = await connRes.value.json();
@@ -144,7 +148,31 @@ export default function NetworkPage() {
     } catch {}
   };
 
-  if (!hasHydrated || !user) return null;
+  if (!hasHydrated) return null;
+
+  if (!user) {
+    return (
+      <div style={{ minHeight: "100vh", background: BG }}>
+        <ArenaNav userName="" />
+        <div className="max-w-3xl mx-auto px-4 py-16 text-center">
+          <Users size={56} className="mx-auto text-gray-300 mb-4" />
+          <p className="font-bold text-lg text-gray-800 mb-1">Your Network</p>
+          <p className="text-gray-400 text-sm mb-6">
+            Sign in to see your connections, pending requests,<br />and people you may know.
+          </p>
+          <div className="flex items-center justify-center gap-3 flex-wrap">
+            <a href="/login" className="inline-block px-6 py-2.5 rounded-lg text-sm font-bold text-white" style={{ background: GRS_GREEN }}>
+              Sign in →
+            </a>
+            <a href="/register" className="inline-block px-6 py-2.5 rounded-lg text-sm font-bold border" style={{ borderColor: GRS_GREEN, color: GRS_GREEN }}>
+              Join free →
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const userName = user.name ?? "You";
 
   const renderConnection = (c: Connection) => {
@@ -153,11 +181,13 @@ export default function NetworkPage() {
     const isPending = c.status === "pending" && c.recipient_id === user.id;
     return (
       <div key={c.id} className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3">
-        <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0" style={{ background: GRS_GREEN }}>{initials}</div>
-        <div className="flex-1 min-w-0">
-          <p className="font-semibold text-sm text-gray-900">{other?.name ?? "User"}</p>
-          <p className="text-xs text-gray-500 capitalize">{[other?.role, other?.sport, other?.province].filter(Boolean).join(" · ")}</p>
-        </div>
+        <Link href={`/arena/profile/${other?.id}`} className="flex items-center gap-3 flex-1 min-w-0">
+          <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0" style={{ background: GRS_GREEN }}>{initials}</div>
+          <div className="min-w-0">
+            <p className="font-semibold text-sm text-gray-900">{other?.name ?? "User"}</p>
+            <p className="text-xs text-gray-500 capitalize">{[other?.role, other?.sport, other?.province].filter(Boolean).join(" · ")}</p>
+          </div>
+        </Link>
         {isPending && (
           <div className="flex gap-2">
             <button onClick={() => respond(c.id, "accepted")} className="flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full text-white" style={{ background: GRS_GREEN }}><Check size={12} /> Accept</button>
@@ -180,7 +210,7 @@ export default function NetworkPage() {
             <button key={t} onClick={() => setTab(t)}
               className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${tab === t ? "text-white" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"}`}
               style={tab === t ? { background: GRS_GREEN } : {}}>
-              {t === "connections" ? `Connections (${connections.length})` : t === "pending" ? `Pending (${pending.length})` : "Discover"}
+              {t === "connections" ? `Connections (${connections.length})` : t === "pending" ? `Pending (${pending.length})` : "People you may know"}
             </button>
           ))}
         </div>

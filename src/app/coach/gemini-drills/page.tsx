@@ -15,6 +15,10 @@ import {
 } from "lucide-react";
 import { ALL_GEMINI_DRILLS, getDrillsBySport, getDrillById, DrillResult } from "@/config/gemini-drills";
 import { postToArena } from "@/lib/arena-poster";
+import { uploadVideoInChunksParallel, getUploadAdvisory, type UploadAdvisory } from "@/lib/upload-chunks";
+import { getUploadStrategy, type UploadStrategyResult } from "@/lib/use-upload-strategy";
+import { enqueueUpload, flushQueue } from "@/lib/upload-queue";
+import { UploadGate } from "@/components/upload/UploadGate";
 
 const GRS_GREEN = "#1a5c2a";
 const GRS_GOLD  = "#c8962a";
@@ -172,11 +176,16 @@ export default function CoachGeminiDrillsPage() {
   const [activeTab,       setActiveTab]       = useState<"library" | "results">("library");
 
   // Upload state
-  const [uploadPhase, setUploadPhase] = useState<"idle" | "getting_url" | "uploading" | "processing" | "done" | "error">("idle");
+  const [uploadPhase, setUploadPhase] = useState<"idle" | "confirm" | "getting_url" | "uploading" | "processing" | "done" | "error">("idle");
   const [uploadPct,   setUploadPct]   = useState(0);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [advisory,    setAdvisory]    = useState<UploadAdvisory | null>(null);
   const [drillResult, setDrillResult] = useState<DrillResult | null>(null);
   const [errorMsg,    setErrorMsg]    = useState("");
+  const [lang,        setLang]        = useState<"en" | "en-sn" | "en-nd">("en");
   const [playerResults, setPlayerResults] = useState<DrillResult[]>([]);
+  const [gateProbing,  setGateProbing]   = useState(false);
+  const [gateStrategy, setGateStrategy]  = useState<UploadStrategyResult | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -192,7 +201,7 @@ export default function CoachGeminiDrillsPage() {
   useEffect(() => {
     if (!token) return;
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/squad`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
     })
       .then(r => r.ok ? r.json() : null)
       .then(d => {
@@ -234,76 +243,73 @@ export default function CoachGeminiDrillsPage() {
     const file = e.target.files?.[0];
     if (!file || !activeDrillId || !selectedPlayer) return;
     e.target.value = "";
-
-    const drill = getDrillById(activeDrillId);
-    if (!drill) return;
-
+    const adv = getUploadAdvisory(file);
+    if (adv.limitError) { setErrorMsg(adv.limitError); setUploadPhase("error"); return; }
+    setPendingFile(file);
+    setAdvisory(adv);
+    // Show confirm/gate UI while probing connection quality
+    setGateProbing(true);
+    setUploadPhase("confirm");
     try {
-      // Step 1: get Google resumable upload URL
-      setUploadPhase("getting_url");
-      const initRes = await fetch("/api/match-eye/upload", {
-        method: "POST",
-        headers: { "content-type": file.type, "x-content-length": String(file.size) },
-      });
-      if (!initRes.ok) throw new Error("Could not start upload");
-      const { uploadUrl } = await initRes.json();
-
-      // Step 2: XHR PUT directly to Google (bypasses Vercel 4MB limit)
-      setUploadPhase("uploading");
-      const { fileUri, fileName } = await new Promise<{ fileUri: string; fileName: string }>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.upload.addEventListener("progress", (ev) => {
-          if (ev.lengthComputable) setUploadPct(Math.round((ev.loaded / ev.total) * 100));
-        });
-        xhr.addEventListener("load", () => {
-          try {
-            const d = JSON.parse(xhr.responseText);
-            const uri  = d.file?.uri  ?? d.fileUri  ?? "";
-            const name = d.file?.name ?? d.fileName ?? "";
-            if (!uri) { reject(new Error("No fileUri in Google response")); return; }
-            resolve({ fileUri: uri, fileName: name });
-          } catch { reject(new Error("Failed to parse upload response")); }
-        });
-        xhr.addEventListener("error", () => reject(new Error("Upload failed")));
-        xhr.open("PUT", uploadUrl);
-        xhr.setRequestHeader("Content-Type", file.type);
-        xhr.send(file);
-      });
-
-      // Step 3: Gemini analysis
-      setUploadPhase("processing");
-      const res = await fetch("/api/gemini-drill-analysis", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileUri, fileName, drillId: activeDrillId }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error ?? "Analysis failed");
+      const strategy = await getUploadStrategy();
+      setGateProbing(false);
+      if (strategy.mode === "live") {
+        // Good connection — skip gate UI, upload immediately
+        setGateStrategy(null);
+        setPendingFile(null);
+        setAdvisory(null);
+        setUploadPhase("idle");
+        void doUploadAndAnalyse(file);
+      } else {
+        setGateStrategy(strategy);
       }
-      const result: DrillResult = await res.json();
+    } catch {
+      setGateProbing(false);
+      setGateStrategy(null);
+      // Probe failed — attempt upload anyway
+      setPendingFile(null);
+      setAdvisory(null);
+      setUploadPhase("idle");
+      void doUploadAndAnalyse(file);
+    }
+  };
 
-      // Persist result to localStorage keyed by player name
-      const nameKey = selectedName.toLowerCase().replace(/\s+/g, "_");
-      const storageKey = `grs_gemini_drill_${activeDrillId}_${nameKey}`;
-      localStorage.setItem(storageKey, JSON.stringify(result));
+  // Shared: Gemini analysis after any upload (direct or queued)
+  const doGeminiAnalysisOnly = async (fileUri: string, fileName: string) => {
+    if (!activeDrillId) return;
+    setUploadPhase("processing");
+    const res = await fetch("/api/gemini-drill-analysis", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileUri, fileName, drillId: activeDrillId }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error((err as { error?: string }).error ?? "Analysis failed");
+    }
+    const result: DrillResult = await res.json();
+    const nameKey = selectedName.toLowerCase().replace(/\s+/g, "_");
+    localStorage.setItem(`grs_gemini_drill_${activeDrillId}_${nameKey}`, JSON.stringify(result));
+    const allKey = `grs_gemini_all_drills_${nameKey}`;
+    const existing: DrillResult[] = JSON.parse(localStorage.getItem(allKey) ?? "[]");
+    const filtered = existing.filter(r => r.drillId !== activeDrillId);
+    localStorage.setItem(allKey, JSON.stringify([result, ...filtered]));
+    setPlayerResults([result, ...filtered]);
+    setDrillResult(result);
+    setUploadPhase("done");
+    const drill = getDrillById(activeDrillId);
+    postToArena(
+      `Analysed "${drill?.name ?? activeDrillId}" drill for ${selectedName} using THUTO AI.`,
+      { postType: "milestone", activityType: "drill_completion", activityData: { drillId: activeDrillId, playerName: selectedName } },
+    );
+  };
 
-      // Update all-results list
-      const allKey = `grs_gemini_all_drills_${nameKey}`;
-      const existing: DrillResult[] = JSON.parse(localStorage.getItem(allKey) ?? "[]");
-      const filtered = existing.filter(r => r.drillId !== activeDrillId);
-      localStorage.setItem(allKey, JSON.stringify([result, ...filtered]));
-      setPlayerResults([result, ...filtered]);
-
-      setDrillResult(result);
-      setUploadPhase("done");
-
-      // Post to Arena feed (fire-and-forget)
-      const drill = getDrillById(activeDrillId);
-      postToArena(
-        `Analysed "${drill?.name ?? activeDrillId}" drill for ${selectedName} using Gemini AI.`,
-        { postType: "milestone", activityType: "drill_completion", activityData: { drillId: activeDrillId, playerName: selectedName } },
-      );
+  const doUploadAndAnalyse = async (file: File) => {
+    if (!getDrillById(activeDrillId ?? "") || !activeDrillId) return;
+    try {
+      setUploadPhase("uploading");
+      const { fileUri, fileName } = await uploadVideoInChunksParallel(file, (pct) => setUploadPct(pct));
+      await doGeminiAnalysisOnly(fileUri!, fileName!);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Unknown error");
       setUploadPhase("error");
@@ -324,7 +330,7 @@ export default function CoachGeminiDrillsPage() {
             <ChevronLeft size={20} />
           </Link>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>Gemini Drill Analysis</div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>THUTO Drill Analysis</div>
             <div style={{ fontSize: 11, color: "rgba(255,255,255,0.6)" }}>
               Upload player video · AI analyses technique · motion across time
             </div>
@@ -405,7 +411,7 @@ export default function CoachGeminiDrillsPage() {
             <div style={{ background: "#eff6ff", borderRadius: 12, padding: "10px 12px", border: "1px solid #bfdbfe", display: "flex", gap: 8, alignItems: "flex-start" }}>
               <Video size={14} color="#1d4ed8" style={{ marginTop: 1, flexShrink: 0 }} />
               <div style={{ fontSize: 12, color: "#1e3a8a", lineHeight: 1.5 }}>
-                <strong>Gemini 2.0 Flash</strong> analyses the full video at 1 frame/second — it sees motion across time.
+                <strong>THUTO</strong> analyses the full video at 1 frame/second — it sees motion across time.
                 Upload a short clip (10–90 seconds) of the player performing the drill.
               </div>
             </div>
@@ -461,6 +467,71 @@ export default function CoachGeminiDrillsPage() {
                   </div>
                 </div>
 
+                {/* Language selector */}
+                {activeDrill.protocol && activeDrill.protocol.length > 0 && (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 }}>
+                      Instructions language / Mutauro / Ulimi
+                    </div>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      {([
+                        { id: "en",    label: "English" },
+                        { id: "en-sn", label: "+ ChiShona" },
+                        { id: "en-nd", label: "+ isiNdebele" },
+                      ] as const).map(opt => (
+                        <button
+                          key={opt.id}
+                          onClick={() => setLang(opt.id)}
+                          style={{
+                            flex: 1, borderRadius: 8, border: "1.5px solid",
+                            padding: "5px 4px", fontSize: 10, fontWeight: 600, cursor: "pointer",
+                            background: lang === opt.id ? GRS_GREEN : "#fff",
+                            color: lang === opt.id ? "#fff" : "#555",
+                            borderColor: lang === opt.id ? GRS_GREEN : "#e5e5e5",
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* ASCII Diagram */}
+                {activeDrill.diagram && (
+                  <div style={{ background: "#f8faff", border: "1px solid #dbeafe", borderRadius: 10, padding: "10px 12px", marginBottom: 10, overflowX: "auto" }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: "#3b82f6", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 }}>
+                      Drill diagram
+                    </div>
+                    <pre style={{ fontSize: 11, color: "#1e3a5f", fontFamily: "monospace", lineHeight: 1.6, whiteSpace: "pre", margin: 0 }}>
+                      {activeDrill.diagram}
+                    </pre>
+                  </div>
+                )}
+
+                {/* Step-by-step protocol */}
+                {activeDrill.protocol && activeDrill.protocol.length > 0 && (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 8 }}>
+                      Step-by-step instructions
+                    </div>
+                    {(lang === "en-sn" ? (activeDrill.protocolSn ?? activeDrill.protocol) :
+                      lang === "en-nd" ? (activeDrill.protocolNd ?? activeDrill.protocol) :
+                      activeDrill.protocol).map((step: string, i: number) => (
+                      <div key={i} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+                        <div style={{
+                          flexShrink: 0, width: 20, height: 20, borderRadius: "50%",
+                          background: GRS_GREEN, color: "#fff",
+                          fontSize: 10, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center",
+                        }}>
+                          {i + 1}
+                        </div>
+                        <div style={{ fontSize: 11, color: "#333", lineHeight: 1.6, paddingTop: 1 }}>{step}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {!selectedPlayer && (
                   <div style={{ background: "#fffbeb", borderRadius: 8, padding: "8px 10px", fontSize: 12, color: "#92400e", marginBottom: 10 }}>
                     Select a player above before uploading
@@ -481,6 +552,38 @@ export default function CoachGeminiDrillsPage() {
                   </button>
                 )}
 
+                {uploadPhase === "confirm" && pendingFile && (
+                  <UploadGate
+                    strategy={gateStrategy}
+                    probing={gateProbing}
+                    onForceUpload={() => {
+                      const file = pendingFile;
+                      setGateStrategy(null);
+                      setPendingFile(null);
+                      setAdvisory(null);
+                      setUploadPhase("idle");
+                      flushQueue();
+                      void doUploadAndAnalyse(file);
+                    }}
+                    onQueue={() => {
+                      const file = pendingFile;
+                      setGateStrategy(null);
+                      setPendingFile(null);
+                      setAdvisory(null);
+                      setUploadPhase("uploading");
+                      enqueueUpload(file, (pct) => setUploadPct(pct))
+                        .then(async ({ fileUri, fileName }) => {
+                          if (!fileUri) throw new Error("Upload did not return a file URI");
+                          await doGeminiAnalysisOnly(fileUri, fileName!);
+                        })
+                        .catch((err: unknown) => {
+                          setErrorMsg(err instanceof Error ? err.message : "Unknown error");
+                          setUploadPhase("error");
+                        });
+                    }}
+                  />
+                )}
+
                 {uploadPhase === "getting_url" && (
                   <div style={{ textAlign: "center", padding: "12px", color: "#555", fontSize: 13 }}>
                     <Loader2 size={16} className="animate-spin" style={{ display: "inline", marginRight: 6 }} />
@@ -491,7 +594,7 @@ export default function CoachGeminiDrillsPage() {
                 {uploadPhase === "uploading" && (
                   <div style={{ padding: "4px 0" }}>
                     <div style={{ fontSize: 12, color: "#555", marginBottom: 6 }}>
-                      Uploading to Gemini… {uploadPct}%
+                      Uploading to THUTO… {uploadPct}%
                     </div>
                     <div style={{ height: 6, background: "#e5e7eb", borderRadius: 99, overflow: "hidden" }}>
                       <div style={{ height: "100%", width: `${uploadPct}%`, background: GRS_GOLD, borderRadius: 99, transition: "width 0.3s" }} />
@@ -502,7 +605,7 @@ export default function CoachGeminiDrillsPage() {
                 {uploadPhase === "processing" && (
                   <div style={{ textAlign: "center", padding: "12px", color: "#1d4ed8", fontSize: 13 }}>
                     <Loader2 size={16} style={{ display: "inline", marginRight: 6, animation: "spin 1s linear infinite" }} />
-                    Gemini is analysing the video… this may take 30–90 seconds
+                    THUTO is analysing the video… this may take 30–90 seconds
                   </div>
                 )}
 

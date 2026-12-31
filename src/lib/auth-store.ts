@@ -5,7 +5,7 @@ import { persist } from "zustand/middleware";
 // Types & Helper Functions
 // ==========================================
 
-export type UserRole = "admin" | "coach" | "scout" | "player" | "athlete" | "fan" | "analyst";
+export type UserRole = "admin" | "coach" | "scout" | "player" | "athlete" | "fan" | "analyst" | "guardian" | "business";
 
 export interface AuthUser {
   id: string;
@@ -20,6 +20,9 @@ export interface AuthUser {
   province?: string;
   is_pro?: boolean;
   subscription?: string; // 'free' | 'basic' | 'pro' | 'elite'
+  passport_token?: string;
+  coach_onboarding_completed?: boolean | null;
+  player_onboarding_completed?: boolean | null;
 }
 
 export function roleHomePath(role: UserRole): string {
@@ -29,8 +32,9 @@ export function roleHomePath(role: UserRole): string {
     case "coach":   return "/coach";
     case "scout":   return "/scout";
     case "fan":     return "/fan";
-    case "analyst": return "/analyst";
-    case "player":  return "/player";
+    case "analyst":  return "/analyst";
+    case "guardian": return "/guardian";
+    case "player":   return "/player";
     default:        return "/arena";
   }
 }
@@ -127,6 +131,21 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "grassroots-auth",
+      version: 1,
+      migrate: (persistedState, version) => {
+        if (version < 1) {
+          // One-time migration: clean up the old separate localStorage key
+          if (typeof window !== "undefined") {
+            localStorage.removeItem("auth_token");
+          }
+          // Preserve the session only if BOTH user and token are present.
+          // If either is missing (stale pre-unification session), force re-login.
+          const s = persistedState as Partial<AuthState>;
+          if (s.token && s.user) return s as AuthState;
+          return null as unknown as AuthState;
+        }
+        return persistedState as AuthState;
+      },
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },

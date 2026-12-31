@@ -7,8 +7,11 @@ import {
   ChevronDown, ChevronUp, Download, CheckCircle2,
   AlertTriangle, Lightbulb, User, Send,
 } from "lucide-react";
-import { Sidebar } from "@/components/layout/sidebar";
 import { useAuthStore } from "@/lib/auth-store";
+import { uploadVideoInChunksParallel } from "@/lib/upload-chunks";
+import { getUploadStrategy, type UploadStrategyResult } from "@/lib/use-upload-strategy";
+import { enqueueUpload, flushQueue } from "@/lib/upload-queue";
+import { UploadGate } from "@/components/upload/UploadGate";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
@@ -187,7 +190,7 @@ interface AnalysisResult {
   players: PlayerResult[];
 }
 
-type Stage = "select" | "upload" | "processing" | "results" | "error";
+type Stage = "select" | "confirm" | "upload" | "processing" | "results" | "error";
 
 function scoreColor(v: number, lower = false) {
   const good = lower ? v <= 30 : v >= 70;
@@ -213,6 +216,9 @@ export default function CoachDrillAnalysisPage() {
   const [drillId,      setDrillId]      = useState("sprint_10m");
   const [playerName,   setPlayerName]   = useState("");
   const [uploadPct,    setUploadPct]    = useState(0);
+  const [pendingFile,  setPendingFile]  = useState<File | null>(null);
+  const [gateProbing,  setGateProbing]  = useState(false);
+  const [gateStrategy, setGateStrategy] = useState<UploadStrategyResult | null>(null);
   const [result,       setResult]       = useState<AnalysisResult | null>(null);
   const [errMsg,       setErrMsg]       = useState("");
   const [showGuide,    setShowGuide]    = useState(false);
@@ -220,7 +226,8 @@ export default function CoachDrillAnalysisPage() {
   const [thutoLoading, setThutoLoading] = useState(false);
   const [arenaPosted,  setArenaPosted]  = useState(false);
   const [expandedTips, setExpandedTips] = useState(false);
-  const [r2VideoUrl,   setR2VideoUrl]   = useState("");
+  const [r2VideoUrl,     setR2VideoUrl]     = useState("");
+  const [uploadWarning,  setUploadWarning]  = useState<string | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -230,12 +237,28 @@ export default function CoachDrillAnalysisPage() {
 
   // ── Upload + Analyse (3-step Gemini flow) ────────────────────────────────
 
-  const handleFile = useCallback(async (file: File) => {
+  const handleFilePick = async (file: File) => {
     if (!file.type.startsWith("video/")) {
       setErrMsg("Please choose a video file (mp4 or mov).");
       setStage("error");
       return;
     }
+    setPendingFile(file);
+    setGateStrategy(null);
+    setGateProbing(true);
+    setStage("confirm");
+    const strategy = await getUploadStrategy();
+    setGateProbing(false);
+    if (strategy.mode === "queue") {
+      setGateStrategy(strategy);
+    } else {
+      setPendingFile(null);
+      setStage("select");
+      handleFile(file);
+    }
+  };
+
+  const handleFile = useCallback(async (file: File) => {
     setStage("upload");
     setUploadPct(0);
     setResult(null);
@@ -248,69 +271,36 @@ export default function CoachDrillAnalysisPage() {
       try {
         const presignRes = await fetch(`${APP_URL}/api/upload/presigned`, {
           method:  "POST",
-          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` } : {}) },
           body:    JSON.stringify({
             filename:     `coach-drills/${drillId}/${Date.now()}.${file.name.split(".").pop() ?? "mp4"}`,
             content_type: file.type,
           }),
         });
         if (!presignRes.ok) return;
-        const { upload_url, public_url } = await presignRes.json() as { upload_url: string; public_url: string };
+        const { uploadUrl, publicUrl } = await presignRes.json() as { uploadUrl: string; publicUrl: string };
         await new Promise<void>((resolve) => {
           const r2xhr = new XMLHttpRequest();
-          r2xhr.open("PUT", upload_url);
+          r2xhr.open("PUT", uploadUrl);
           r2xhr.setRequestHeader("Content-Type", file.type);
           r2xhr.onload  = () => resolve();
           r2xhr.onerror = () => resolve();
           r2xhr.send(file);
         });
-        setR2VideoUrl(public_url);
+        setR2VideoUrl(publicUrl);
       } catch { /* best-effort — never blocks analysis */ }
     };
     uploadToR2();
 
-    // ── Step 1: Get Google resumable upload session URL ───────────────────
-    let uploadUrl: string;
-    let mimeType: string;
-    try {
-      const initRes = await fetch("/api/match-eye/upload", {
-        method:  "POST",
-        headers: { "content-type": file.type, "x-content-length": String(file.size) },
-      });
-      if (!initRes.ok) throw new Error(`Init failed: ${initRes.status}`);
-      const init = await initRes.json() as { uploadUrl: string; mimeType: string };
-      uploadUrl = init.uploadUrl;
-      mimeType  = init.mimeType;
-    } catch {
-      setErrMsg("Could not start upload. Check your internet and try again.");
-      setStage("error");
-      return;
-    }
-
-    // ── Step 2: Upload video directly to Google (no Vercel limit) ─────────
+    // ── Upload through proxy (avoids CORS & Render size limits) ─────────
     let fileUri: string;
     let fileName: string;
+    let mimeType: string;
     try {
-      const googleRes = await new Promise<{ file: { uri: string; name: string; mimeType: string } }>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) setUploadPct(Math.round((e.loaded / e.total) * 100));
-        };
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try { resolve(JSON.parse(xhr.responseText)); }
-            catch { reject(new Error("Unexpected response from upload server.")); }
-          } else {
-            reject(new Error(`Upload failed (${xhr.status}). Try a shorter clip.`));
-          }
-        };
-        xhr.onerror = () => reject(new Error("Network error during upload. Check your connection."));
-        xhr.open("PUT", uploadUrl);
-        xhr.setRequestHeader("Content-Type", mimeType);
-        xhr.send(file);
-      });
-      fileUri  = googleRes.file.uri;
-      fileName = googleRes.file.name;
+      const uploadData = await uploadVideoInChunksParallel(file, (pct) => setUploadPct(pct), setUploadWarning);
+      fileUri  = uploadData.fileUri;
+      fileName = uploadData.fileName;
+      mimeType = uploadData.mimeType;
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Upload failed. Please try again.");
       setStage("error");
@@ -377,7 +367,7 @@ export default function CoachDrillAnalysisPage() {
     try {
       await fetch(`${API_URL}/player/biometric-scores`, {
         method:  "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}`, "Content-Type": "application/json" },
         body:    JSON.stringify({
           player_name:       playerName.trim(),
           drill:             drill.id,
@@ -398,7 +388,7 @@ export default function CoachDrillAnalysisPage() {
     try {
       await fetch(`${API_URL}/arena/posts`, {
         method:  "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}`, "Content-Type": "application/json" },
         body:    JSON.stringify({
           body,
           post_type:     "milestone",
@@ -509,15 +499,15 @@ export default function CoachDrillAnalysisPage() {
     setArenaPosted(false);
     setErrMsg("");
     setUploadPct(0);
+    setUploadWarning(null);
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#0f1a12" }}>
-      <Sidebar />
 
-      <main className="md:ml-64 p-4 md:p-6">
+      <main className="p-4 md:p-6">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
           <Link href="/coach" className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors">
@@ -643,11 +633,12 @@ export default function CoachDrillAnalysisPage() {
                 className="rounded-2xl border-2 border-dashed border-white/20 p-8 text-center cursor-pointer hover:border-[#f0b429]/50 hover:bg-[#f0b429]/5 transition-all"
                 onClick={() => fileRef.current?.click()}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFilePick(f); }}
               >
                 <Upload size={28} className="mx-auto mb-3 text-white/30" />
                 <p className="text-sm font-semibold text-white/60">Tap to choose video or drag it here</p>
                 <p className="text-[11px] text-white/30 mt-1">mp4 or mov · under 200MB · max 60 seconds</p>
+                <p className="text-[11px] text-white/30 mt-1">Keep camera steady — avoid panning for best ball tracking</p>
                 <button
                   className="mt-4 px-5 py-2.5 rounded-xl text-sm font-bold text-white"
                   style={{ backgroundColor: "#1a5c2a" }}
@@ -655,8 +646,43 @@ export default function CoachDrillAnalysisPage() {
                   Choose video file
                 </button>
               </div>
-              <input ref={fileRef} type="file" accept="video/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+              <input ref={fileRef} type="file" accept="video/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFilePick(f); }} />
             </div>
+          </div>
+        )}
+
+        {/* ── Stage: Confirm (connection gate) ───────────────────────────── */}
+        {stage === "confirm" && (gateProbing || gateStrategy) && pendingFile && (
+          <div className="max-w-md mx-auto mt-10 rounded-2xl p-6">
+            <UploadGate
+              strategy={gateStrategy}
+              probing={gateProbing}
+              onForceUpload={() => {
+                const file = pendingFile!;
+                setPendingFile(null); setGateStrategy(null); setStage("select");
+                flushQueue();
+                handleFile(file);
+              }}
+              onQueue={() => {
+                const file = pendingFile!;
+                const drill = drillId;
+                setPendingFile(null); setGateStrategy(null); setStage("upload");
+                setUploadPct(0); setResult(null);
+                enqueueUpload(file, (pct) => setUploadPct(Math.round(pct)), false, setUploadWarning)
+                  .then(async (uploadData) => {
+                    setStage("processing");
+                    const analysisRes = await fetch("/api/coach-drill-analysis", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ fileUri: uploadData.fileUri, fileName: uploadData.fileName, mimeType: uploadData.mimeType, drillId: drill }),
+                    });
+                    if (!analysisRes.ok) { const e = await analysisRes.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `Analysis failed (${analysisRes.status}).`); }
+                    const data = await analysisRes.json() as PlayerResult;
+                    setResult({ players: [data] }); setStage("results");
+                  })
+                  .catch((err) => { setErrMsg(err instanceof Error ? err.message : "Upload failed"); setStage("error"); });
+              }}
+            />
           </div>
         )}
 
@@ -669,6 +695,12 @@ export default function CoachDrillAnalysisPage() {
               <div className="h-full bg-[#f0b429] transition-all duration-300 rounded-full" style={{ width: `${uploadPct}%` }} />
             </div>
             <p className="text-sm text-white/50">{uploadPct}% uploaded</p>
+            {uploadWarning && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/20 border border-amber-500/30 px-3 py-2.5 text-left">
+                <span className="text-amber-300 text-sm flex-1">{uploadWarning}</span>
+                <button onClick={() => setUploadWarning(null)} className="text-amber-400/60 hover:text-amber-300 text-xs flex-shrink-0 mt-0.5" aria-label="Dismiss">✕</button>
+              </div>
+            )}
           </div>
         )}
 

@@ -40,7 +40,7 @@ import { useAuthStore } from "@/lib/auth-store";
 
 // ─── Icon map ────────────────────────────────────────────────────────────────
 
-const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
+const ICON_MAP: Record<string, React.ElementType> = {
   Shield,
   Users,
   Flame,
@@ -225,7 +225,7 @@ function PlanCard({
         `${process.env.NEXT_PUBLIC_API_URL}/coach/training-plans/${plan.id}`,
         {
           method: "DELETE",
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         }
       );
       onDelete(plan.id);
@@ -339,7 +339,7 @@ export default function RoleWorkspacePage() {
     if (activeTab !== "plans" || plansFetched || !token) return;
     setPlansLoading(true);
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/training-plans`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
     })
       .then((r) => r.json())
       .then((res) => {
@@ -542,7 +542,7 @@ export default function RoleWorkspacePage() {
                   <h4 className="text-xs font-black uppercase tracking-wide text-gray-900 leading-none">
                     Set Piece Lab
                   </h4>
-                  <p className="text-[11px] text-gray-400 mt-1 leading-snug">Upload clips · Gemini Vision</p>
+                  <p className="text-[11px] text-gray-400 mt-1 leading-snug">Upload clips · THUTO AI</p>
                   <ChevronRight size={12} className="absolute bottom-4 right-4 text-gray-300 group-hover:text-[#1a5c2a] transition-colors" />
                 </Link>
 

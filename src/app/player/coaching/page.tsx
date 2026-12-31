@@ -10,6 +10,7 @@ import { PlayerCoachingStats, CoachingSession, Review } from "@/types/coaching";
 export default function PlayerCoachingDashboard() {
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
+  const hasHydrated = useAuthStore((s) => s._hasHydrated);
   const [stats, setStats] = useState<PlayerCoachingStats | null>(null);
   const [upcomingSessions, setUpcomingSessions] = useState<CoachingSession[]>([]);
   const [recentSessions, setRecentSessions] = useState<CoachingSession[]>([]);
@@ -19,11 +20,12 @@ export default function PlayerCoachingDashboard() {
 
   useEffect(() => {
     const loadData = async () => {
-      if (!token) return;
+      if (!hasHydrated) return;
+      if (!token) { setLoading(false); return; }
       try {
         // Load stats
         const statsRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/coaching/stats`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         });
         if (statsRes.ok) {
           const data = await statsRes.json();
@@ -32,7 +34,7 @@ export default function PlayerCoachingDashboard() {
 
         // Load upcoming sessions
         const upcomingRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/coaching/sessions/upcoming`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         });
         if (upcomingRes.ok) {
           const data = await upcomingRes.json();
@@ -41,7 +43,7 @@ export default function PlayerCoachingDashboard() {
 
         // Load recent sessions
         const recentRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/coaching/sessions/recent`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         });
         if (recentRes.ok) {
           const data = await recentRes.json();
@@ -50,7 +52,7 @@ export default function PlayerCoachingDashboard() {
 
         // Load reviews
         const reviewsRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/player/coaching/reviews`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         });
         if (reviewsRes.ok) {
           const data = await reviewsRes.json();
@@ -68,7 +70,7 @@ export default function PlayerCoachingDashboard() {
       }
     };
     loadData();
-  }, [token]);
+  }, [token, hasHydrated]);
 
   if (loading) {
     return (
@@ -78,14 +80,43 @@ export default function PlayerCoachingDashboard() {
     );
   }
 
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#f4f2ee] flex items-center justify-center p-4">
+        <div className="max-w-sm w-full bg-white rounded-2xl border border-gray-200 p-8 text-center">
+          <div className="text-4xl mb-3">🎯</div>
+          <h2 className="text-lg font-bold text-gray-900 mb-2">Sign in to access Coaching Hub</h2>
+          <p className="text-sm text-gray-500 mb-6">
+            Book coaching sessions, track your progress, and connect with coaches across Zimbabwe.
+          </p>
+          <a href="/login"
+            className="block py-3 rounded-xl text-white font-bold text-sm mb-2"
+            style={{ background: "#1a5c2a" }}>
+            Sign in →
+          </a>
+          <a href="/register"
+            className="block py-3 rounded-xl border border-gray-200 text-gray-600 font-bold text-sm mb-4">
+            Create free account →
+          </a>
+          <a href="/player" className="text-xs text-gray-400 hover:text-gray-600">← Back to Player Hub</a>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f4f2ee] text-gray-900">
       <div className="max-w-5xl mx-auto p-6 space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-black text-gray-900">🎯 Coaching Hub</h1>
-            <p className="text-sm text-gray-500">Track your coaching sessions and progress</p>
+          <div className="flex items-center gap-3">
+            <Link href="/player" className="p-2 rounded-full hover:bg-gray-200 transition-colors text-gray-700">
+              <Icons.ArrowLeft size={20} />
+            </Link>
+            <div>
+              <h1 className="text-2xl font-black text-gray-900">🎯 Coaching Hub</h1>
+              <p className="text-sm text-gray-500">Track your coaching sessions and progress</p>
+            </div>
           </div>
           <Link
             href="/player/coaching/browse"
