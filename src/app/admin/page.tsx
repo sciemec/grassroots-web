@@ -4,6 +4,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { SHOW_STREAM_CONTROL } from "@/lib/admin-features";
 import { useAuthStore } from "@/lib/auth-store";
 import {
   Users, ShieldCheck, Search, CreditCard, BarChart3, Megaphone,
@@ -232,7 +233,7 @@ export default function AdminDashboardPage() {
         <SectionLabel>4 · Platform &amp; Infrastructure</SectionLabel>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 24 }}>
           <HubCard href="/admin/health"  icon={Activity}   label="System Health"    desc="API status, uptime & errors"       accent />
-          <HubCard href="/admin/stream"  icon={Radio}      label="Stream Control"   desc="Live broadcast management"         />
+          {SHOW_STREAM_CONTROL && <HubCard href="/admin/stream" icon={Radio} label="Stream Control" desc="Live broadcast management" />}
           <HubCard href="/admin/pwa"     icon={Smartphone} label="PWA Stats"        desc="Install rates & offline usage"     />
           <HubCard href="/settings"      icon={Settings}   label="Settings"         desc="Platform configuration"            />
         </div>

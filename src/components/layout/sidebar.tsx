@@ -14,6 +14,7 @@ import {
   Flame, ListChecks, Swords, Mic, Library, Clapperboard, ShoppingBag,
   ChevronLeft, ChevronRight,
 } from "lucide-react";
+import { SHOW_STREAM_CONTROL } from "@/lib/admin-features";
 import { useAuthStore } from "@/lib/auth-store";
 import { useStreakStore } from "@/lib/streak-store";
 import { getSportFeatures, type SportFeatures } from "@/config/sports";
@@ -136,7 +137,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/admin/sponsors",         label: "Sponsors",        icon: <User size={18} />,          roles: ["admin"] },
   { href: "/admin/agreements",       label: "Agreements",      icon: <DollarSign size={18} />,    roles: ["admin"] },
   { href: "/admin/health",           label: "System Health",   icon: <Activity size={18} />,      roles: ["admin"] },
-  { href: "/admin/stream",           label: "Streaming",       icon: <Video size={18} />,         roles: ["admin"] },
+  ...(SHOW_STREAM_CONTROL ? [{ href: "/admin/stream", label: "Streaming", icon: <Video size={18} />, roles: ["admin"] }] : []),
   { href: "/admin/stats",            label: "Platform Stats",  icon: <BarChart3 size={18} />,     roles: ["admin"] },
   { href: "/school-hub",             label: "School Hub",      icon: <BookOpen size={18} />,      roles: ["admin"] },
 

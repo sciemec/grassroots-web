@@ -10,6 +10,7 @@ import {
   MessageSquare, Building2, Activity, Radio, Smartphone, Sparkles,
   ChevronLeft, ChevronRight, Tag, Share2, LayoutGrid, CalendarDays,
 } from 'lucide-react';
+import { SHOW_STREAM_CONTROL } from "@/lib/admin-features";
 import { useAuthStore } from '@/lib/auth-store';
 import { useSidebarStore } from '@/lib/sidebar-store';
 
@@ -29,7 +30,7 @@ const ADMIN_TOOLS = [
   { href: '/admin/fan-hub',        label: 'Fan Hub Mod',     icon: <Film size={16} /> },
   { href: '/admin/whatsapp',       label: 'WhatsApp',        icon: <MessageSquare size={16} /> },
   { href: '/admin/community',      label: 'Community',       icon: <Building2 size={16} /> },
-  { href: '/admin/stream',         label: 'Stream Control',  icon: <Radio size={16} /> },
+  ...(SHOW_STREAM_CONTROL ? [{ href: '/admin/stream', label: 'Stream Control', icon: <Radio size={16} /> }] : []),
   { href: '/admin/health',         label: 'System Health',   icon: <Activity size={16} /> },
   { href: '/admin/pwa',            label: 'PWA Stats',       icon: <Smartphone size={16} /> },
   { href: '/admin/player-preview', label: 'Player Preview',  icon: <Sparkles size={16} /> },
