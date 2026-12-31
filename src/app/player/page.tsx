@@ -484,8 +484,9 @@ export default function PlayerHubPage() {
               <div style={{ color: "#b89050", fontSize: 11.5, marginTop: 3, lineHeight: 1.4 }}>
                 Your position and province are missing — scouts use these to find you.
               </div>
-              <a
+              <Link
                 href="/player/profile"
+                prefetch={false}
                 style={{
                   display: "inline-block",
                   marginTop: 8,
@@ -499,7 +500,7 @@ export default function PlayerHubPage() {
                 }}
               >
                 Update profile →
-              </a>
+              </Link>
             </div>
             <button
               onClick={() => {
@@ -545,8 +546,9 @@ export default function PlayerHubPage() {
               <div style={{ color: "#6b8fc7", fontSize: 11.5, marginTop: 3, lineHeight: 1.4 }}>
                 Players with a photo are 3× more likely to be viewed by scouts.
               </div>
-              <a
+              <Link
                 href="/player/profile"
+                prefetch={false}
                 style={{
                   display: "inline-block",
                   marginTop: 8,
@@ -560,7 +562,7 @@ export default function PlayerHubPage() {
                 }}
               >
                 Add photo →
-              </a>
+              </Link>
             </div>
             <button
               onClick={() => {
@@ -606,8 +608,9 @@ export default function PlayerHubPage() {
               <div style={{ color: "#6db88a", fontSize: 11.5, marginTop: 3, lineHeight: 1.4 }}>
                 Get training reminders and AI coaching messages directly on WhatsApp.
               </div>
-              <a
+              <Link
                 href="/player/profile#phone"
+                prefetch={false}
                 style={{
                   display: "inline-block",
                   marginTop: 8,
@@ -621,7 +624,7 @@ export default function PlayerHubPage() {
                 }}
               >
                 Add number →
-              </a>
+              </Link>
             </div>
             <button
               onClick={() => {

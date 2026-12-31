@@ -1349,9 +1349,9 @@ export default function ArenaPage() {
                     <p className="text-gray-400 text-xs mb-4">
                       Build your Scholarship Reel and set a target pathway in your passport to unlock matches.
                     </p>
-                    <a href="/player/passport" className="inline-block px-5 py-2 rounded-lg text-sm font-bold text-white" style={{ background: GRS_GREEN }}>
+                    <Link href="/player/passport" prefetch={false} className="inline-block px-5 py-2 rounded-lg text-sm font-bold text-white" style={{ background: GRS_GREEN }}>
                       Build My Passport →
-                    </a>
+                    </Link>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1373,9 +1373,9 @@ export default function ArenaPage() {
                     <p className="text-xs text-amber-700 font-semibold mb-2">
                       Complete your Scholarship Reel to improve your match scores
                     </p>
-                    <a href="/player/passport" className="inline-block px-4 py-2 rounded-lg text-xs font-bold text-white" style={{ background: GRS_GOLD }}>
+                    <Link href="/player/passport" prefetch={false} className="inline-block px-4 py-2 rounded-lg text-xs font-bold text-white" style={{ background: GRS_GOLD }}>
                       Edit Reel →
-                    </a>
+                    </Link>
                   </div>
                 )}
               </>
@@ -1481,7 +1481,7 @@ export default function ArenaPage() {
                         <span className="text-amber-600 text-base leading-none mt-px">⚠️</span>
                         <p className="text-xs text-amber-700">
                           Your age hasn&apos;t been verified yet. Posts may be set to private until you{" "}
-                          <a href="/player/profile" className="underline font-semibold">add your date of birth</a>.
+                          <Link href="/player/profile" prefetch={false} className="underline font-semibold">add your date of birth</Link>.
                         </p>
                       </div>
                     )}
