@@ -33,25 +33,23 @@ export function useClampPage(page: number, setPage: (page: number) => void, info
   return pastEnd;
 }
 
-export function Pager({ page, setPage, info, label, dark = false }: {
+export function Pager({ page, setPage, info, label }: {
   page: number;
   setPage: (page: number) => void;
   info?: PageInfo;
   label: string;
-  dark?: boolean;
 }) {
   const lastPage = info?.last_page ?? 1;
-  const button = `rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-40 ${
-    dark ? "border-white/20 text-white hover:bg-white/10" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-  }`;
+  const button = "rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-40";
   const count = info?.total !== undefined ? `${info.total} ${label}` : "";
 
   return (
-    <div className="mt-4 flex items-center justify-between gap-2">
+    // Width cap keeps Next on screen where a list is wider than a phone.
+    <div className="mt-4 flex max-w-[calc(100vw-3rem)] items-center justify-between gap-2">
       {lastPage > 1 && (
         <button onClick={() => setPage(page - 1)} disabled={page <= 1} className={button}>Previous</button>
       )}
-      <span className={`flex-1 text-center text-sm ${dark ? "text-white/70" : "text-gray-600"}`}>
+      <span className="flex-1 text-center text-sm text-gray-600">
         {lastPage > 1 ? `Page ${page} of ${lastPage}${count && ` · ${count}`}` : count}
       </span>
       {lastPage > 1 && (

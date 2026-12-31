@@ -263,7 +263,7 @@ export default function AdminFanHubPage() {
                 </div>
               );
             })}
-            <Pager page={page} setPage={setPage} info={data} label={statusTab === "pending" ? "waiting" : statusTab} dark />
+            <Pager page={page} setPage={setPage} info={data} label={statusTab === "pending" ? "waiting" : statusTab} />
           </div>
         )}
 
