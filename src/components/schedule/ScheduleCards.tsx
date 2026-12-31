@@ -22,23 +22,60 @@
 //         The fit is baked into the component state, so the PNG matches the preview.
 
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { Playfair_Display, Libre_Franklin } from "next/font/google";
+import localFont from "next/font/local";
 import { GRS_MARK_B64 } from "@/lib/brand";
 
-// ── Font loading (self-hosted by Next.js) ─────────────────────────────────────
+// ── Font loading (files stored in src/app/fonts/schedule-cards) ───────────────
+// These are Google's own files, kept in the repo so a build never has to download
+// them: a failed download used to fail the whole build. The "Ext" fonts hold
+// accented letters and only load when one is used.
 
-const playfair = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["700", "900"],
+const playfair = localFont({
+  src: [
+    { path: "../../app/fonts/schedule-cards/playfair-display-latin.woff2", weight: "700", style: "normal" },
+    { path: "../../app/fonts/schedule-cards/playfair-display-latin.woff2", weight: "900", style: "normal" },
+  ],
   variable: "--font-playfair",
   display: "swap",
+  adjustFontFallback: "Times New Roman",
+  declarations: [{ prop: "unicode-range", value: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD" }],
 });
 
-const franklin = Libre_Franklin({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
+const playfairExt = localFont({
+  src: [
+    { path: "../../app/fonts/schedule-cards/playfair-display-latin-ext.woff2", weight: "700", style: "normal" },
+    { path: "../../app/fonts/schedule-cards/playfair-display-latin-ext.woff2", weight: "900", style: "normal" },
+  ],
+  variable: "--font-playfair-ext",
+  display: "swap",
+  adjustFontFallback: false,
+  preload: false,
+  declarations: [{ prop: "unicode-range", value: "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF" }],
+});
+
+const franklin = localFont({
+  src: [
+    { path: "../../app/fonts/schedule-cards/libre-franklin-latin.woff2", weight: "400", style: "normal" },
+    { path: "../../app/fonts/schedule-cards/libre-franklin-latin.woff2", weight: "600", style: "normal" },
+    { path: "../../app/fonts/schedule-cards/libre-franklin-latin.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-franklin",
   display: "swap",
+  adjustFontFallback: "Arial",
+  declarations: [{ prop: "unicode-range", value: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD" }],
+});
+
+const franklinExt = localFont({
+  src: [
+    { path: "../../app/fonts/schedule-cards/libre-franklin-latin-ext.woff2", weight: "400", style: "normal" },
+    { path: "../../app/fonts/schedule-cards/libre-franklin-latin-ext.woff2", weight: "600", style: "normal" },
+    { path: "../../app/fonts/schedule-cards/libre-franklin-latin-ext.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-franklin-ext",
+  display: "swap",
+  adjustFontFallback: false,
+  preload: false,
+  declarations: [{ prop: "unicode-range", value: "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF" }],
 });
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -114,8 +151,8 @@ const YELLOW    = "#f5c542";
 
 // ── Font shorthand CSS values (resolved at build time by Next.js) ─────────────
 
-const PF = `var(--font-playfair), "Playfair Display", Georgia, serif`;
-const LF = `var(--font-franklin), "Libre Franklin", system-ui, sans-serif`;
+const PF = `var(--font-playfair-ext), var(--font-playfair), "Playfair Display", Georgia, serif`;
+const LF = `var(--font-franklin-ext), var(--font-franklin), "Libre Franklin", system-ui, sans-serif`;
 
 // ── Date/time helpers (Africa/Harare only) ────────────────────────────────────
 
@@ -401,7 +438,7 @@ export function SingleEventCard({
   return (
     <div
       ref={rootRef}
-      className={`${playfair.variable} ${franklin.variable}`}
+      className={`${playfair.variable} ${playfairExt.variable} ${franklin.variable} ${franklinExt.variable}`}
       style={{
         width:         CARD_W,
         height:        h,
@@ -606,7 +643,7 @@ export function WeekCard({
   return (
     <div
       ref={rootRef}
-      className={`${playfair.variable} ${franklin.variable}`}
+      className={`${playfair.variable} ${playfairExt.variable} ${franklin.variable} ${franklinExt.variable}`}
       style={{
         width:         CARD_W,
         height:        h,
