@@ -55,7 +55,7 @@ export default function AdminLayout({
     <>
       <div className="flex min-h-screen bg-[#f4f2ee]">
         <AdminSidebar />
-        <main className={`flex-1 transition-[margin-left] duration-300 ${isCollapsed ? 'lg:ml-16' : 'lg:ml-72'} pb-20 lg:pb-0`}>
+        <main className={`flex-1 transition-[margin-left] duration-300 ${isCollapsed ? 'lg:ml-16' : 'lg:ml-72'} pt-14 pb-20 lg:pt-0 lg:pb-0`}>
           {children}
         </main>
       </div>
