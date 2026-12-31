@@ -18,8 +18,8 @@ interface Partner {
   id: string;
   user_id: string;
   organisation_name: string;
-  contact_name: string;
-  email: string;
+  contact_name: string | null;
+  email: string | null;
   phone: string | null;
   website: string | null;
   partner_type: string;
@@ -111,8 +111,8 @@ export default function AdminPartnersPage() {
   const partners = (data?.data ?? []).filter((p) =>
     search.trim() === "" ||
     p.organisation_name.toLowerCase().includes(search.toLowerCase()) ||
-    p.contact_name.toLowerCase().includes(search.toLowerCase()) ||
-    p.email.toLowerCase().includes(search.toLowerCase())
+    (p.contact_name ?? "").toLowerCase().includes(search.toLowerCase()) ||
+    (p.email ?? "").toLowerCase().includes(search.toLowerCase())
   );
 
   const isPending = (id: string) =>
