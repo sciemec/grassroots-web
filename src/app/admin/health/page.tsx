@@ -46,6 +46,7 @@ function StatusRow({ name, label, status }: { name: string; label: string; statu
 export default function HealthPage() {
   const router      = useRouter();
   const user        = useAuthStore((s) => s.user);
+  const token       = useAuthStore((s) => s.token);
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
 
   const [data, setData]       = useState<HealthCheck | null>(null);
@@ -62,8 +63,20 @@ export default function HealthPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/health/full`);
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/health/full`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      });
       const json = await res.json();
+      // A degraded report may use a non-200 status, so check for the report itself.
+      if (!json?.checks) {
+        setData(null);
+        setError(
+          res.status === 401 || res.status === 403
+            ? "The server did not accept your login. Please sign in again."
+            : `Health check failed (${res.status}).`
+        );
+        return;
+      }
       setData(json);
     } catch {
       setError("Could not reach the backend. Is Render awake?");
@@ -72,7 +85,7 @@ export default function HealthPage() {
     }
   };
 
-  useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (token) run(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!hasHydrated || !user) return null;
 
