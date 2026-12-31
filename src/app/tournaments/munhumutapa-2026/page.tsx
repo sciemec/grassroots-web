@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { Trophy, Calendar, ChevronRight } from "lucide-react";
 
+// Hidden, not removed: fixtures are saved only in the admin's browser, so visitors
+// see an empty page. Set to true to show the link again.
+const SHOW_FIXTURES: boolean = false;
+
 export default function MunhumutapaPage() {
   return (
     <div className="min-h-screen bg-[#0a1f0e]">
@@ -41,21 +45,23 @@ export default function MunhumutapaPage() {
       <div className="px-5 pb-16 space-y-6 pt-6">
 
         {/* ── Fixtures & Standings ─────────────────────────────────────────── */}
-        <Link
-          href="/tournaments/munhumutapa-2026/fixtures"
-          className="group flex items-center justify-between rounded-2xl border border-[#f0b429]/30 bg-[#f0b429]/5 p-5 hover:bg-[#f0b429]/10 transition-colors"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f0b429]/20">
-              <Calendar className="h-5 w-5 text-[#f0b429]" />
+        {SHOW_FIXTURES && (
+          <Link
+            href="/tournaments/munhumutapa-2026/fixtures"
+            className="group flex items-center justify-between rounded-2xl border border-[#f0b429]/30 bg-[#f0b429]/5 p-5 hover:bg-[#f0b429]/10 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f0b429]/20">
+                <Calendar className="h-5 w-5 text-[#f0b429]" />
+              </div>
+              <div>
+                <p className="font-bold text-white">Fixtures &amp; Standings</p>
+                <p className="text-xs text-white/50">Live schedule, results and group tables</p>
+              </div>
             </div>
-            <div>
-              <p className="font-bold text-white">Fixtures &amp; Standings</p>
-              <p className="text-xs text-white/50">Live schedule, results and group tables</p>
-            </div>
-          </div>
-          <ChevronRight className="h-5 w-5 text-[#f0b429] group-hover:translate-x-1 transition-transform" />
-        </Link>
+            <ChevronRight className="h-5 w-5 text-[#f0b429] group-hover:translate-x-1 transition-transform" />
+          </Link>
+        )}
 
         {/* ── Admin link ───────────────────────────────────────────────────── */}
         <div className="text-center">
