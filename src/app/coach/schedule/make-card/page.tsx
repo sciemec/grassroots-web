@@ -2,14 +2,18 @@
 // src/app/coach/schedule/make-card/page.tsx
 // GRS SPORT TIMES schedule card maker.
 // Entry points: ?eventId=ID&date=YYYY-MM-DD  |  ?mode=week
-// No backend calls for card data — uses the same coach-events query window.
-// Export: toPng called twice (iOS Safari first-call blank bug); pixelRatio = 3.
+// Cards render at 1080×1080 (square) or 1080×1920 (tall).
+// Preview: scaler div with transform:scale(previewWidth/1080), transformOrigin top left,
+//          inside a wrapper at scaled width/height with overflow:hidden.
+//          cardRef node has NO transform.
+// Export:  toPng pixelRatio 1, called twice, after await document.fonts.ready.
+//          getFontEmbedCSS used to embed Playfair Display + Libre Franklin.
 
 import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Share2, Loader2 } from "lucide-react";
-import { toPng } from "html-to-image";
+import { toPng, getFontEmbedCSS } from "html-to-image";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
 import { safeArray } from "@/lib/safe-array";
@@ -17,12 +21,14 @@ import api from "@/lib/api";
 import {
   SingleEventCard,
   WeekCard,
+  CARD_W,
+  CARD_H,
   type CardSize,
   type CardEventType,
   type WeekRow,
 } from "@/components/schedule/ScheduleCards";
 
-// ── Types ──────────────────────────────────────────────────────────────────────
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 type EventStatus = "scheduled" | "played" | "cancelled";
 
@@ -41,7 +47,7 @@ interface CoachEvent {
   occurrence_date?: string | null;
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function harareToday(): string {
   return new Date().toLocaleDateString("en-CA", {
@@ -61,12 +67,10 @@ function harareDate(iso: string): string {
   });
 }
 
-/** Returns a Set of YYYY-MM-DD strings for today + next 6 days (Africa/Harare). */
 function next7DaySet(): Set<string> {
   const today = harareToday();
-  // Build offsets purely in UTC ms; Intl formats them to Harare calendar dates
-  const base = new Date(`${today}T00:00:00+02:00`).getTime();
-  const days = new Set<string>();
+  const base  = new Date(`${today}T00:00:00+02:00`).getTime();
+  const days  = new Set<string>();
   for (let i = 0; i < 7; i++) {
     days.add(
       new Date(base + i * 86_400_000).toLocaleDateString("en-CA", {
@@ -82,12 +86,7 @@ function next7DaySet(): Set<string> {
 
 const TEAM_NAME_KEY = (userId: string) => `grs_schedule_card_team_name_${userId}`;
 
-// ── Card dimensions and export constants ───────────────────────────────────────
-
-const PREVIEW_W = 360;
-const PIXEL_RATIO = 3; // 360 × 3 = 1080
-
-// ── Main page ──────────────────────────────────────────────────────────────────
+// ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function MakeCardPage() {
   const user        = useAuthStore((s) => s.user);
@@ -96,10 +95,10 @@ export default function MakeCardPage() {
   const router      = useRouter();
   const params      = useSearchParams();
 
-  const eventId  = params.get("eventId");
-  const dateParam = params.get("date");   // YYYY-MM-DD in Harare
-  const mode     = params.get("mode");    // "week"
-  const isWeek   = mode === "week";
+  const eventId   = params.get("eventId");
+  const dateParam = params.get("date");
+  const mode      = params.get("mode");
+  const isWeek    = mode === "week";
 
   // ── Auth guard
   useEffect(() => {
@@ -107,49 +106,56 @@ export default function MakeCardPage() {
     if (!user) router.replace("/login");
   }, [hasHydrated, user, router]);
 
-  // ── State
-  const [size, setSize]           = useState<CardSize>("square");
-  const [teamName, setTeamName]   = useState("");
-  const [note, setNote]           = useState("");
-  const [showVenue, setShowVenue] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  // ── State — default size is Tall
+  const [size, setSize]               = useState<CardSize>("tall");
+  const [teamName, setTeamName]       = useState("");
+  const [note, setNote]               = useState("");
+  const [showVenue, setShowVenue]     = useState(false);
+  const [showVenues, setShowVenues]   = useState(true);  // week card venues toggle
+  const [exporting, setExporting]     = useState(false);
   const [exportError, setExportError] = useState("");
-
-  // Training-specific venue toggle is derived from showVenue
-  // For match/tournament venue is always visible (if typed) unless we override
-  // We use showVenue as the single source of truth; for non-training it starts true.
+  const [previewWidth, setPreviewWidth] = useState(360);
 
   const cardRef = useRef<HTMLDivElement>(null);
 
-  // ── Fetch window (same as schedule page: today-30 to today+89)
+  // ── Compute preview width from viewport
+  useEffect(() => {
+    function calc() {
+      setPreviewWidth(Math.min(window.innerWidth - 32, 360));
+    }
+    calc();
+    window.addEventListener("resize", calc);
+    return () => window.removeEventListener("resize", calc);
+  }, []);
+
+  // ── Fetch window (today-30 to today+89)
   const nowMs   = Date.now();
   const fromStr = new Date(nowMs - 30 * 86_400_000).toISOString().slice(0, 10);
   const toStr   = new Date(nowMs + 89 * 86_400_000).toISOString().slice(0, 10);
 
   const { data: eventsData, isLoading } = useQuery<{ data: CoachEvent[] }>({
     queryKey: ["coach-events", fromStr, toStr],
-    queryFn: () => api.get(`/coach/events?from=${fromStr}&to=${toStr}`).then((r) => r.data),
-    enabled: !!user,
+    queryFn:  () => api.get(`/coach/events?from=${fromStr}&to=${toStr}`).then((r) => r.data),
+    enabled:  !!user,
     staleTime: 60_000,
   });
 
   const allEvents = safeArray<CoachEvent>(eventsData);
 
-  // ── Resolve the single event (by id + date)
+  // ── Resolve single event
   const event = useMemo<CoachEvent | null>(() => {
     if (isWeek || !eventId) return null;
     return (
       allEvents.find((e) => {
         if (e.id !== eventId) return false;
-        if (!dateParam) return true; // no date param → take first match
+        if (!dateParam) return true;
         const eDate = e.occurrence_date ?? harareDate(e.starts_at);
         return eDate === dateParam;
       }) ?? null
     );
   }, [allEvents, eventId, dateParam, isWeek]);
 
-  // ── Week rows: backend returns each occurrence as its own row (occurrence_date set).
-  // Mirror schedule/page.tsx: use occurrence_date ?? harareDate(starts_at) as the day key.
+  // ── Week rows
   const weekRows = useMemo<WeekRow[]>(() => {
     if (!isWeek) return [];
     const days = next7DaySet();
@@ -162,65 +168,53 @@ export default function MakeCardPage() {
       .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
       .map((e) => ({
         startsAtISO: e.starts_at,
-        type: e.type,
-        title: e.title,
+        type:        e.type,
+        title:       e.title,
+        opponent:    e.opponent,
+        homeAway:    e.home_away,
+        venue:       e.venue,
       }));
   }, [allEvents, isWeek]);
 
-  // ── Team name: load from localStorage then GET /profile as fallback
+  // ── Team name: localStorage then API
   useEffect(() => {
     if (!hasHydrated || !user) return;
-    // 1. localStorage (instant)
     let hasCached = false;
     try {
       const cached = localStorage.getItem(TEAM_NAME_KEY(user.id));
-      if (cached && cached.trim()) {
-        setTeamName(cached.trim());
-        hasCached = true;
-      }
+      if (cached && cached.trim()) { setTeamName(cached.trim()); hasCached = true; }
     } catch {}
-    // 2. API fallback — only when no cached value exists and field is still empty
     if (hasCached) return;
     if (!token || token === "dev-token") return;
-    api
-      .get("/profile")
-      .then((res) => {
-        const name: string | undefined = res.data?.data?.team_name ?? res.data?.team_name;
-        if (name && name.trim()) {
-          // Only set if the coach hasn't typed anything yet
-          setTeamName((prev) => (prev.trim() ? prev : name.trim()));
-          try {
-            localStorage.setItem(TEAM_NAME_KEY(user.id), name.trim());
-          } catch {}
-        }
-      })
-      .catch(() => {});
+    api.get("/profile").then((res) => {
+      const name: string | undefined = res.data?.data?.team_name ?? res.data?.team_name;
+      if (name && name.trim()) {
+        setTeamName((prev) => (prev.trim() ? prev : name.trim()));
+        try { localStorage.setItem(TEAM_NAME_KEY(user.id), name.trim()); } catch {}
+      }
+    }).catch(() => {});
   }, [hasHydrated, user, token]);
 
-  // For match/tournament set showVenue true by default; for training default off
+  // ── Show venue default: on for match/tournament, off for training
   useEffect(() => {
     if (!event) return;
     setShowVenue(event.type !== "training");
   }, [event?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Persist team name on change
-  const handleTeamNameChange = useCallback(
-    (v: string) => {
-      setTeamName(v);
-      if (!user) return;
-      try {
-        localStorage.setItem(TEAM_NAME_KEY(user.id), v);
-      } catch {}
-    },
-    [user]
-  );
+  // ── Persist team name
+  const handleTeamNameChange = useCallback((v: string) => {
+    setTeamName(v);
+    if (!user) return;
+    try { localStorage.setItem(TEAM_NAME_KEY(user.id), v); } catch {}
+  }, [user]);
 
-  // ── Export helpers
+  // ── Export
   async function exportPng(): Promise<string> {
     if (!cardRef.current) throw new Error("Card not ready");
-    // Call toPng twice — iOS Safari returns a blank image on the first call
-    await toPng(cardRef.current, { cacheBust: true, pixelRatio: PIXEL_RATIO });
-    return toPng(cardRef.current, { cacheBust: true, pixelRatio: PIXEL_RATIO });
+    await document.fonts.ready;
+    const fontEmbedCSS = await getFontEmbedCSS(cardRef.current);
+    await toPng(cardRef.current, { cacheBust: true, pixelRatio: 1, fontEmbedCSS });
+    return toPng(cardRef.current, { cacheBust: true, pixelRatio: 1, fontEmbedCSS });
   }
 
   async function handleDownload() {
@@ -253,21 +247,14 @@ export default function MakeCardPage() {
         try {
           await navigator.share({ files: [file], title: "GRS SPORT TIMES" });
         } catch (err) {
-          // If the user cancelled (AbortError) do nothing; any other failure falls through to download
-          if (err instanceof DOMException && err.name === "AbortError") {
-            return;
-          }
-          // Non-abort failure → fall back to download
+          if (err instanceof DOMException && err.name === "AbortError") return;
           const a = document.createElement("a");
-          a.href     = dataUrl;
-          a.download = isWeek ? "grs-week-card.png" : "grs-event-card.png";
+          a.href = dataUrl; a.download = isWeek ? "grs-week-card.png" : "grs-event-card.png";
           a.click();
         }
       } else {
-        // navigator.share not supported — download
         const a = document.createElement("a");
-        a.href     = dataUrl;
-        a.download = isWeek ? "grs-week-card.png" : "grs-event-card.png";
+        a.href = dataUrl; a.download = isWeek ? "grs-week-card.png" : "grs-event-card.png";
         a.click();
       }
     } catch {
@@ -277,67 +264,65 @@ export default function MakeCardPage() {
     }
   }
 
-  // ── Guard: event not found / wrong type
+  // ── Guards
   const eventMissing = !isWeek && !isLoading && allEvents.length > 0 && !event;
-  const eventBlocked =
-    event && (event.status === "cancelled" || event.status === "played");
+  const eventBlocked = event && (event.status === "cancelled" || event.status === "played");
+  const canExport    = teamName.trim().length > 0 && !exporting;
 
-  const canExport = teamName.trim().length > 0 && !exporting;
-
-  // ── Decide preview scale (keep preview within phone width minus padding)
-  // The card ref node must have no transform; we wrap it in a scaler.
-  const PREVIEW_H_SQUARE = 360;
-  const PREVIEW_H_TALL   = 640;
-  const previewH = size === "tall" ? PREVIEW_H_TALL : PREVIEW_H_SQUARE;
+  // ── Preview scale
+  const scale    = previewWidth / CARD_W;
+  const cardH    = CARD_H[size];
+  const previewH = Math.round(cardH * scale);
 
   if (!hasHydrated) return null;
 
-  // ── Render card props
+  // ── Card props
   const singleCardProps = event
     ? {
         size,
-        teamName: teamName.trim() || "My Team",
-        type: event.type,
-        title: event.type === "match" ? (event.opponent ?? event.title.replace(/^vs\s+/i, "")) : event.title,
-        opponent: event.opponent,
+        teamName:    teamName.trim() || "My Team",
+        type:        event.type,
+        title:       event.type === "match"
+          ? (event.opponent ?? event.title.replace(/^vs\s+/i, ""))
+          : event.title,
+        opponent:    event.opponent,
         startsAtISO: event.starts_at,
-        endsAtISO: event.ends_at,
-        venue: event.venue,
-        showVenue: showVenue && !!(event.venue),
-        homeAway: event.home_away,
+        endsAtISO:   event.ends_at,
+        venue:       event.venue,
+        showVenue:   showVenue && !!(event.venue),
+        homeAway:    event.home_away,
         competition: event.competition,
-        note: note.trim() || undefined,
+        note:        note.trim() || undefined,
       }
     : null;
 
   const weekCardProps = isWeek
     ? {
         size,
-        teamName: teamName.trim() || "My Team",
+        teamName:     teamName.trim() || "My Team",
         weekStartISO: `${harareToday()}T00:00:00+02:00`,
-        rows: weekRows,
+        rows:         weekRows,
+        showVenues,
       }
     : null;
 
-  // ── Venue toggle visibility rules:
-  // Training: always show toggle (default off)
-  // Match / Tournament: show venue if typed (no toggle — always on)
-  // We track showVenue state; for non-training types we default it to true in the useEffect above.
-  const showVenueToggle = event?.type === "training" && !!(event.venue);
-  const venueWillAppear =
-    event?.type === "training"
-      ? showVenue && !!(event.venue)
-      : !!(event?.venue);
+  // ── Venue toggle/warning visibility
+  const showVenueToggle   = !isWeek && event?.type === "training" && !!(event.venue);
+  const venueWillAppear   = !isWeek && (
+    event?.type === "training" ? showVenue && !!(event.venue) : !!(event?.venue)
+  );
+  const weekHasVenues     = isWeek && weekRows.some((r) => r.venue);
+  const weekVenueWarning  = isWeek && showVenues && weekHasVenues;
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#1a5c2a" }}>
+    <div className="min-h-screen" style={{ backgroundColor: "#1b5c2f" }}>
 
       {/* Header */}
       <header
         className="sticky top-0 z-20"
         style={{
-          backgroundColor: "#1a5c2a",
-          borderBottom: "1px solid rgba(255,255,255,0.12)",
+          backgroundColor: "#1b5c2f",
+          borderBottom:    "1px solid rgba(255,255,255,0.12)",
         }}
       >
         <div
@@ -355,7 +340,7 @@ export default function MakeCardPage() {
           <div>
             <h1 className="text-lg font-black text-white leading-none">Make Card</h1>
             <p className="text-xs" style={{ color: "#c8edd0" }}>
-              {isWeek ? "This week's schedule" : "Event card"}
+              {isWeek ? "This week&apos;s schedule" : "Event card"}
             </p>
           </div>
         </div>
@@ -370,7 +355,7 @@ export default function MakeCardPage() {
           </div>
         )}
 
-        {/* Event blocked (cancelled or played) */}
+        {/* Event blocked */}
         {!isLoading && eventBlocked && (
           <div
             className="rounded-xl px-4 py-4 text-sm font-semibold text-center"
@@ -398,48 +383,53 @@ export default function MakeCardPage() {
 
         {!isLoading && !eventBlocked && (isWeek || event) && (
           <>
-            {/* ── Size toggle */}
+            {/* ── Size toggle — Tall first, default */}
             <div
               className="flex gap-1 p-1"
-              style={{ backgroundColor: "rgba(255,255,255,0.10)", borderRadius: 14 }}
+              style={{ backgroundColor: "rgba(255,255,255,0.10)", borderRadius: 12 }}
             >
-              {(["square", "tall"] as CardSize[]).map((s) => (
+              {(["tall", "square"] as CardSize[]).map((s) => (
                 <button
                   key={s}
                   onClick={() => setSize(s)}
                   className="flex-1 rounded-xl py-2.5 text-sm font-bold transition-colors min-h-[44px]"
                   style={
                     size === s
-                      ? { backgroundColor: "#14532d", color: "#ffffff" }
-                      : { backgroundColor: "transparent", color: "#c5e3cc" }
+                      ? { backgroundColor: "#ffffff", color: "#0b2e18" }
+                      : { backgroundColor: "rgba(255,255,255,0.12)", color: "#ffffff" }
                   }
                 >
-                  {s === "square" ? "Square 1080×1080" : "Tall 1080×1920"}
+                  {s === "tall" ? "Tall (WhatsApp status)" : "Square (Facebook)"}
                 </button>
               ))}
             </div>
 
             {/* ── Card preview */}
-            {/* Wrapper scales the 360px card to fit the screen */}
-            <div
-              className="flex justify-center"
-              style={{ overflow: "hidden" }}
-            >
-              {/* Scale wrapper — transform lives here, NOT on cardRef */}
+            <div className="flex justify-center">
+              {/* Wrapper — explicit scaled dimensions, overflow hidden */}
               <div
                 style={{
-                  width: PREVIEW_W,
-                  height: previewH,
-                  transformOrigin: "top center",
-                  // Scale to fit max-width 320px on small phones
-                  transform: `scale(var(--card-scale, 1))`,
+                  width:      previewWidth,
+                  height:     previewH,
+                  overflow:   "hidden",
+                  boxShadow:  "0 10px 24px rgba(0,0,0,0.35)",
+                  flexShrink: 0,
                 }}
-                className="[--card-scale:0.88] sm:[--card-scale:1]"
               >
-                {/* This div is the export target — no transform allowed on it */}
-                <div ref={cardRef}>
-                  {singleCardProps && <SingleEventCard {...singleCardProps} />}
-                  {weekCardProps   && <WeekCard {...weekCardProps} />}
+                {/* Scaler — transform lives here, NOT on cardRef */}
+                <div
+                  style={{
+                    transform:       `scale(${scale})`,
+                    transformOrigin: "top left",
+                    width:           CARD_W,
+                    height:          cardH,
+                  }}
+                >
+                  {/* Export target — no transform */}
+                  <div ref={cardRef}>
+                    {singleCardProps && <SingleEventCard {...singleCardProps} />}
+                    {weekCardProps   && <WeekCard {...weekCardProps} />}
+                  </div>
                 </div>
               </div>
             </div>
@@ -460,11 +450,10 @@ export default function MakeCardPage() {
                 onChange={(e) => handleTeamNameChange(e.target.value)}
                 className="w-full rounded-xl px-3 text-base outline-none focus:ring-2 focus:ring-[#2ecc71]"
                 style={{
-                  minHeight: 48,
+                  minHeight:       48,
                   backgroundColor: "rgba(255,255,255,0.12)",
-                  color: "#ffffff",
-                  border: "1.5px solid rgba(255,255,255,0.22)",
-                  fontFamily: "system-ui, -apple-system, sans-serif",
+                  color:           "#ffffff",
+                  border:          "1.5px solid rgba(255,255,255,0.22)",
                 }}
               />
               {!teamName.trim() && (
@@ -474,14 +463,11 @@ export default function MakeCardPage() {
               )}
             </div>
 
-            {/* ── Training venue toggle */}
+            {/* ── Training: venue toggle (single event) */}
             {showVenueToggle && (
               <div
                 className="flex items-center justify-between rounded-xl px-4"
-                style={{
-                  backgroundColor: "rgba(255,255,255,0.10)",
-                  minHeight: 52,
-                }}
+                style={{ backgroundColor: "rgba(255,255,255,0.10)", minHeight: 52 }}
               >
                 <span className="text-sm font-semibold text-white">Show venue on card</span>
                 <button
@@ -490,19 +476,51 @@ export default function MakeCardPage() {
                   onClick={() => setShowVenue((v) => !v)}
                   className="relative rounded-full transition-colors"
                   style={{
-                    width: 44,
-                    height: 26,
+                    width:           44,
+                    height:          26,
                     backgroundColor: showVenue ? "#2ecc71" : "rgba(255,255,255,0.20)",
-                    flexShrink: 0,
+                    flexShrink:      0,
                   }}
                 >
                   <span
                     className="absolute top-0.5 rounded-full transition-transform"
                     style={{
-                      width: 22,
-                      height: 22,
+                      width:           22,
+                      height:          22,
                       backgroundColor: "#ffffff",
-                      left: showVenue ? 20 : 2,
+                      left:            showVenue ? 20 : 2,
+                    }}
+                  />
+                </button>
+              </div>
+            )}
+
+            {/* ── Week: venue toggle */}
+            {isWeek && weekHasVenues && (
+              <div
+                className="flex items-center justify-between rounded-xl px-4"
+                style={{ backgroundColor: "rgba(255,255,255,0.10)", minHeight: 52 }}
+              >
+                <span className="text-sm font-semibold text-white">Show venues on card</span>
+                <button
+                  role="switch"
+                  aria-checked={showVenues}
+                  onClick={() => setShowVenues((v) => !v)}
+                  className="relative rounded-full transition-colors"
+                  style={{
+                    width:           44,
+                    height:          26,
+                    backgroundColor: showVenues ? "#2ecc71" : "rgba(255,255,255,0.20)",
+                    flexShrink:      0,
+                  }}
+                >
+                  <span
+                    className="absolute top-0.5 rounded-full transition-transform"
+                    style={{
+                      width:           22,
+                      height:          22,
+                      backgroundColor: "#ffffff",
+                      left:            showVenues ? 20 : 2,
                     }}
                   />
                 </button>
@@ -510,17 +528,25 @@ export default function MakeCardPage() {
             )}
 
             {/* ── Venue privacy warning */}
-            {!isWeek && venueWillAppear && (
+            {(venueWillAppear || weekVenueWarning) && (
               <div
-                className="rounded-xl px-4 py-3 text-sm font-semibold flex items-start gap-2"
-                style={{ backgroundColor: "#78350f20", border: "1px solid #d97706", color: "#fcd34d" }}
+                className="rounded-xl flex items-start gap-2"
+                style={{
+                  backgroundColor: "rgba(245,197,66,0.16)",
+                  padding:         "11px 14px",
+                  color:           "#ffe9a8",
+                  fontSize:        13,
+                }}
               >
                 <span style={{ flexShrink: 0 }}>⚠️</span>
-                <span>The card shows the venue to anyone you share it with.</span>
+                <span>
+                  The card shows the venue to anyone you share it with. No players&apos; names or
+                  photos are ever added.
+                </span>
               </div>
             )}
 
-            {/* ── Optional note */}
+            {/* ── Optional note (single event only) */}
             {!isWeek && (
               <div>
                 <label
@@ -538,9 +564,8 @@ export default function MakeCardPage() {
                   className="w-full rounded-xl px-3 py-3 text-base outline-none focus:ring-2 focus:ring-[#2ecc71] resize-none"
                   style={{
                     backgroundColor: "rgba(255,255,255,0.12)",
-                    color: "#ffffff",
-                    border: "1.5px solid rgba(255,255,255,0.22)",
-                    fontFamily: "system-ui, -apple-system, sans-serif",
+                    color:           "#ffffff",
+                    border:          "1.5px solid rgba(255,255,255,0.22)",
                   }}
                 />
                 <p className="mt-0.5 text-xs" style={{ color: "#c5e3cc" }}>
@@ -564,8 +589,14 @@ export default function MakeCardPage() {
               <button
                 onClick={handleShare}
                 disabled={!canExport}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl font-bold transition-opacity disabled:opacity-40 min-h-[52px]"
-                style={{ backgroundColor: "#f5c542", color: "#14532d", fontSize: 15 }}
+                className="flex-1 flex items-center justify-center gap-2 font-bold transition-opacity disabled:opacity-40"
+                style={{
+                  backgroundColor: "#2ecc71",
+                  color:           "#0b2e18",
+                  height:          52,
+                  borderRadius:    14,
+                  fontSize:        17,
+                }}
               >
                 {exporting ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -577,21 +608,26 @@ export default function MakeCardPage() {
               <button
                 onClick={handleDownload}
                 disabled={!canExport}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl font-bold transition-opacity disabled:opacity-40 min-h-[52px]"
+                className="flex-1 flex items-center justify-center gap-2 font-bold transition-opacity disabled:opacity-40"
                 style={{
                   backgroundColor: "transparent",
-                  color: "#ffffff",
-                  border: "2px solid rgba(255,255,255,0.6)",
-                  fontSize: 15,
+                  color:           "#ffffff",
+                  border:          "2px solid #ffffff",
+                  height:          50,
+                  borderRadius:    14,
+                  fontSize:        15,
                 }}
               >
                 <Download size={16} />
-                Download
+                Download picture
               </button>
             </div>
 
-            {/* ── Disclosure footer */}
-            <p className="text-xs text-center pb-2" style={{ color: "rgba(255,255,255,0.45)" }}>
+            {/* ── Disclosure */}
+            <p
+              className="text-center pb-2"
+              style={{ fontSize: 12.5, color: "#c5e3cc" }}
+            >
               You choose where it goes. GRS never posts for you.
             </p>
           </>
