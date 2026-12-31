@@ -182,6 +182,15 @@ function PlayerProfilePage() {
 
   const watchedValues = watch();
 
+  // Sign-up and WhatsApp save positions as words ("Striker") that are not in the
+  // sport's list of codes ("ST"), so offer the saved one too or the box looks empty.
+  const [savedPosition, setSavedPosition] = useState({ sport: "", position: "" });
+  const sportPositions: string[] = SPORT_MAP[selectedSport]?.positions ?? POSITIONS;
+  const positionOptions =
+    savedPosition.position && savedPosition.sport === selectedSport && !sportPositions.includes(savedPosition.position)
+      ? [savedPosition.position, ...sportPositions]
+      : sportPositions;
+
   useEffect(() => {
     if (!user) {
       setLoading(false);
@@ -195,6 +204,10 @@ function PlayerProfilePage() {
         if (res.data.sport) setSelectedSport(res.data.sport as SportKey);
         if (res.data.profile?.profile_complete_pct != null) setServerPct(res.data.profile.profile_complete_pct);
         if (res.data.profile?.ai_narrative) setAiNarrative(res.data.profile.ai_narrative);
+        setSavedPosition({
+          sport:    res.data.sport || "football",
+          position: res.data.profile?.position_primary ?? "",
+        });
         const _first = (res.data.profile?.first_name ?? "").trim();
         const _last  = (res.data.profile?.surname    ?? "").trim();
         const _full  = [_first, _last].filter(Boolean).join(" ");
@@ -266,6 +279,7 @@ function PlayerProfilePage() {
         setValue("age_group", res.data.age_group);
       }
       setProfile((p) => p ? { ...p, ...data } : p);
+      setSavedPosition({ sport: selectedSport, position: data.position });
       reset(data);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -1022,7 +1036,7 @@ If no AI analysis data is provided, write a strong profile from position and spo
                       <select {...register("position")}
                         className="w-full rounded-lg border bg-card px-3 py-2.5 text-sm outline-none focus:ring-1 focus:ring-ring">
                         <option value="">Select position…</option>
-                        {(SPORT_MAP[selectedSport]?.positions ?? POSITIONS).map((p) => (
+                        {positionOptions.map((p) => (
                           <option key={p} value={p}>{p}</option>
                         ))}
                       </select>
