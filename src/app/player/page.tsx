@@ -609,7 +609,7 @@ export default function PlayerHubPage() {
                 Get training reminders and AI coaching messages directly on WhatsApp.
               </div>
               <Link
-                href="/player/profile#phone"
+                href="/player/profile?edit=1#phone"
                 prefetch={false}
                 style={{
                   display: "inline-block",

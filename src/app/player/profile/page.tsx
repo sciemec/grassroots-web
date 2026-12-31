@@ -221,6 +221,15 @@ function PlayerProfilePage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  // "Add number" on the player hub links to #phone, which only exists once the
+  // profile has loaded with the edit panel open.
+  useEffect(() => {
+    if (loading || window.location.hash !== "#phone") return;
+    const box = document.getElementById("phone");
+    box?.querySelector("input")?.focus({ preventScroll: true });
+    box?.scrollIntoView({ block: "center" });
+  }, [loading]);
+
   useEffect(() => {
     if (!user) return;
     api.get("/player/passport-data")
