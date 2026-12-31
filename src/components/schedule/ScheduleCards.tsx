@@ -21,7 +21,7 @@
 //         call toPng twice with { pixelRatio: 1, fontEmbedCSS }.
 //         The fit is baked into the component state, so the PNG matches the preview.
 
-import { useState, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Playfair_Display, Libre_Franklin } from "next/font/google";
 import { GRS_MARK_B64 } from "@/lib/brand";
 
@@ -350,14 +350,23 @@ export function SingleEventCard({
   const isTall = size === "tall";
 
   // ── Auto-fit state
-  const [fit, setFit]   = useState(1.0);
-  const rootRef         = useRef<HTMLDivElement>(null);
-  const fitKeyRef       = useRef("");
+  const [fit, setFit]           = useState(1.0);
+  const [fontsReady, setFontsReady] = useState(false);
+  const rootRef                 = useRef<HTMLDivElement>(null);
+  const fitKeyRef               = useRef("");
 
-  // Key covering every prop that influences rendered height of scalable elements
+  useEffect(() => {
+    let unmounted = false;
+    document.fonts.ready.then(() => { if (!unmounted) setFontsReady(true); });
+    return () => { unmounted = true; };
+  }, []);
+
+  // Key covering every prop that influences rendered height of scalable elements.
+  // fontsReady is included so fit resets and re-measures once real fonts are loaded.
   const fitKey = [
     size, teamName, type, title, note ?? "",
     showVenue, venue ?? "", homeAway ?? "", competition ?? "", endsAtISO ?? "",
+    fontsReady,
   ].join("|");
 
   useLayoutEffect(() => {
@@ -552,13 +561,22 @@ export function WeekCard({
   const hasOverflow = overflow > 0;
 
   // ── Auto-fit state
-  const [fit, setFit] = useState(1.0);
-  const rootRef       = useRef<HTMLDivElement>(null);
-  const fitKeyRef     = useRef("");
+  const [fit, setFit]               = useState(1.0);
+  const [fontsReady, setFontsReady] = useState(false);
+  const rootRef                     = useRef<HTMLDivElement>(null);
+  const fitKeyRef                   = useRef("");
 
+  useEffect(() => {
+    let unmounted = false;
+    document.fonts.ready.then(() => { if (!unmounted) setFontsReady(true); });
+    return () => { unmounted = true; };
+  }, []);
+
+  // fontsReady is included so fit resets and re-measures once real fonts are loaded.
   const fitKey = [
     size, teamName, weekStartISO, showVenues,
     rows.map(r => `${r.startsAtISO}${r.type}${r.title}${r.venue ?? ""}`).join("|"),
+    fontsReady,
   ].join("||");
 
   useLayoutEffect(() => {
