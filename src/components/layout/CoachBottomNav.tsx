@@ -9,7 +9,7 @@ const NAV = [
   { href: "/coach/squad",      icon: Users,        label: "Squad"    },
   { href: "/coach/live-match", icon: Flame,        label: "Live"     },
   { href: "/warmup",           icon: Wind,         label: "Warm-Up"  },
-  { href: "/coach/schedule",   icon: CalendarDays, label: "Schedule" },
+  { href: "/coach/schedule",   icon: CalendarDays, label: "Fixtures" },
 ];
 
 export default function CoachBottomNav() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, Plus, CalendarDays, Loader2, ChevronRight, Share2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -466,6 +466,16 @@ export default function CoachSchedulePage() {
   const [cancelConfirmId, setCancelConfirmId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
+  // Make-card prompt banner (after create of Match/Tournament)
+  const [makeCardBanner, setMakeCardBanner] = useState<{ id: string; date: string } | null>(null);
+
+  // Auto-hide banner after 15 s
+  useEffect(() => {
+    if (!makeCardBanner) return;
+    const timer = setTimeout(() => setMakeCardBanner(null), 15_000);
+    return () => clearTimeout(timer);
+  }, [makeCardBanner]);
+
   // Filter
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -744,7 +754,7 @@ export default function CoachSchedulePage() {
               <ArrowLeft size={20} />
             </Link>
             <div>
-              <h1 className="text-lg font-black text-white leading-none">Schedule</h1>
+              <h1 className="text-lg font-black text-white leading-none">Fixtures</h1>
               <p className="text-xs" style={{ color: "#c8edd0" }}>
                 Matches, training and tournaments
               </p>
@@ -782,7 +792,7 @@ export default function CoachSchedulePage() {
             className="rounded-xl px-4 py-4 text-sm font-semibold"
             style={{ backgroundColor: "#3d1010", color: "#fca5a5" }}
           >
-            Could not load schedule. Check your connection and{" "}
+            Could not load fixtures. Check your connection and{" "}
             <button
               onClick={() => refetch()}
               className="underline font-bold"
@@ -891,7 +901,7 @@ export default function CoachSchedulePage() {
                 }}
               >
                 <CalendarDays size={28} className="mx-auto mb-3" style={{ color: "#c5e3cc" }} />
-                <p className="font-bold text-white">Nothing scheduled yet</p>
+                <p className="font-bold text-white">No fixtures yet</p>
                 <p className="mt-1 mb-5" style={{ fontSize: 14, color: "#c5e3cc" }}>
                   Add your first match, training session or tournament.
                 </p>

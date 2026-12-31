@@ -333,14 +333,14 @@ export default function MakeCardPage() {
             href="/coach/schedule"
             className="flex items-center justify-center rounded-xl min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(255,255,255,0.08)] ml-10 lg:ml-0"
             style={{ color: "#c8edd0" }}
-            aria-label="Back to schedule"
+            aria-label="Back to fixtures"
           >
             <ArrowLeft size={20} />
           </Link>
           <div>
             <h1 className="text-lg font-black text-white leading-none">Make Card</h1>
             <p className="text-xs" style={{ color: "#c8edd0" }}>
-              {isWeek ? "This week's schedule" : "Event card"}
+              {isWeek ? "This week's fixtures" : "Event card"}
             </p>
           </div>
         </div>
@@ -363,7 +363,7 @@ export default function MakeCardPage() {
           >
             Cards are only available for upcoming scheduled events.{" "}
             <Link href="/coach/schedule" className="underline font-bold" style={{ color: "#2ecc71" }}>
-              Back to schedule
+              Back to fixtures
             </Link>
           </div>
         )}
@@ -376,7 +376,7 @@ export default function MakeCardPage() {
           >
             Event not found.{" "}
             <Link href="/coach/schedule" className="underline font-bold" style={{ color: "#2ecc71" }}>
-              Back to schedule
+              Back to fixtures
             </Link>
           </div>
         )}
@@ -433,6 +433,13 @@ export default function MakeCardPage() {
                 </div>
               </div>
             </div>
+
+            {/* Hint under preview when team name is empty */}
+            {!teamName.trim() && (
+              <p className="text-center text-sm font-semibold" style={{ color: "#c5e3cc" }}>
+                Type your team name below to finish the card.
+              </p>
+            )}
 
             {/* ── Team name */}
             <div>

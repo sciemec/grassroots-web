@@ -673,7 +673,7 @@ export function WeekCard({
             No events in the next 7 days.
           </div>
           <div style={{ fontFamily: LF, fontSize: 28, color: INK_LIGHT }}>
-            Add one on the Schedule page.
+            Add one on the Fixtures page.
           </div>
         </div>
       ) : (
