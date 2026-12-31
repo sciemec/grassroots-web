@@ -520,6 +520,7 @@ export function WeekCard({ size, teamName, weekStartISO, rows }: WeekCardProps) 
               textAlign: "center",
               padding: "0 24px",
               lineHeight: 1.5,
+              whiteSpace: "pre-line",
             }}
           >
             No events in the next 7 days.{"\n"}Add one on the Schedule page.

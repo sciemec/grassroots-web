@@ -39,8 +39,6 @@ interface CoachEvent {
   status: EventStatus;
   match_id?: string | null;
   occurrence_date?: string | null;
-  repeats_weekly?: boolean;
-  repeat_until?: string | null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -63,42 +61,23 @@ function harareDate(iso: string): string {
   });
 }
 
-/** Returns the YYYY-MM-DD (Harare) for days 0..6 from today. */
-function next7Days(): string[] {
+/** Returns a Set of YYYY-MM-DD strings for today + next 6 days (Africa/Harare). */
+function next7DaySet(): Set<string> {
   const today = harareToday();
-  const start = new Date(`${today}T00:00:00+02:00`);
-  return Array.from({ length: 7 }, (_, i) =>
-    new Date(start.getTime() + i * 86_400_000).toLocaleDateString("en-CA", {
-      timeZone: "Africa/Harare",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    })
-  );
-}
-
-/** Expand weekly events into occurrences over the given date range. */
-function expandWeekly(e: CoachEvent, days: string[]): CoachEvent[] {
-  if (!e.repeats_weekly) return days.includes(harareDate(e.starts_at)) ? [e] : [];
-  const result: CoachEvent[] = [];
-  for (const day of days) {
-    // weekly occurrences land on the same weekday as the original
-    const origWd = new Date(e.starts_at).toLocaleDateString("en-GB", {
-      timeZone: "Africa/Harare",
-      weekday: "short",
-    });
-    const dayWd = new Date(`${day}T00:00:00+02:00`).toLocaleDateString("en-GB", {
-      timeZone: "Africa/Harare",
-      weekday: "short",
-    });
-    if (origWd !== dayWd) continue;
-    if (e.repeat_until && day > e.repeat_until) continue;
-    // Build the ISO timestamp for this occurrence
-    const origTime = e.starts_at.slice(11, 16); // HH:MM
-    const occISO = `${day}T${origTime}:00+02:00`;
-    result.push({ ...e, starts_at: occISO, occurrence_date: day });
+  // Build offsets purely in UTC ms; Intl formats them to Harare calendar dates
+  const base = new Date(`${today}T00:00:00+02:00`).getTime();
+  const days = new Set<string>();
+  for (let i = 0; i < 7; i++) {
+    days.add(
+      new Date(base + i * 86_400_000).toLocaleDateString("en-CA", {
+        timeZone: "Africa/Harare",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+    );
   }
-  return result;
+  return days;
 }
 
 const TEAM_NAME_KEY = (userId: string) => `grs_schedule_card_team_name_${userId}`;
@@ -169,42 +148,47 @@ export default function MakeCardPage() {
     );
   }, [allEvents, eventId, dateParam, isWeek]);
 
-  // ── Week rows: next 7 days, scheduled only, expanded weekly occurrences
+  // ── Week rows: backend returns each occurrence as its own row (occurrence_date set).
+  // Mirror schedule/page.tsx: use occurrence_date ?? harareDate(starts_at) as the day key.
   const weekRows = useMemo<WeekRow[]>(() => {
     if (!isWeek) return [];
-    const days = next7Days();
-    const expanded: CoachEvent[] = [];
-    for (const e of allEvents) {
-      if (e.status !== "scheduled") continue;
-      const occurrences = expandWeekly(e, days);
-      expanded.push(...occurrences);
-    }
-    expanded.sort(
-      (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
-    );
-    return expanded.map((e) => ({
-      startsAtISO: e.starts_at,
-      type: e.type,
-      title: e.title,
-    }));
+    const days = next7DaySet();
+    return allEvents
+      .filter((e) => {
+        if (e.status !== "scheduled") return false;
+        const day = e.occurrence_date ?? harareDate(e.starts_at);
+        return days.has(day);
+      })
+      .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
+      .map((e) => ({
+        startsAtISO: e.starts_at,
+        type: e.type,
+        title: e.title,
+      }));
   }, [allEvents, isWeek]);
 
-  // ── Team name: load from localStorage then GET /profile
+  // ── Team name: load from localStorage then GET /profile as fallback
   useEffect(() => {
     if (!hasHydrated || !user) return;
     // 1. localStorage (instant)
+    let hasCached = false;
     try {
       const cached = localStorage.getItem(TEAM_NAME_KEY(user.id));
-      if (cached) setTeamName(cached);
+      if (cached && cached.trim()) {
+        setTeamName(cached.trim());
+        hasCached = true;
+      }
     } catch {}
-    // 2. API (background, overwrites only if non-empty)
+    // 2. API fallback — only when no cached value exists and field is still empty
+    if (hasCached) return;
     if (!token || token === "dev-token") return;
     api
       .get("/profile")
       .then((res) => {
         const name: string | undefined = res.data?.data?.team_name ?? res.data?.team_name;
         if (name && name.trim()) {
-          setTeamName(name.trim());
+          // Only set if the coach hasn't typed anything yet
+          setTeamName((prev) => (prev.trim() ? prev : name.trim()));
           try {
             localStorage.setItem(TEAM_NAME_KEY(user.id), name.trim());
           } catch {}
@@ -560,7 +544,7 @@ export default function MakeCardPage() {
                   }}
                 />
                 <p className="mt-0.5 text-xs" style={{ color: "#c5e3cc" }}>
-                  {note.length}/140
+                  {note.length}/140 · Don&apos;t put players&apos; names in the note.
                 </p>
               </div>
             )}
@@ -581,7 +565,7 @@ export default function MakeCardPage() {
                 onClick={handleShare}
                 disabled={!canExport}
                 className="flex-1 flex items-center justify-center gap-2 rounded-xl font-bold transition-opacity disabled:opacity-40 min-h-[52px]"
-                style={{ backgroundColor: "#14532d", color: "#ffffff", fontSize: 15 }}
+                style={{ backgroundColor: "#f5c542", color: "#14532d", fontSize: 15 }}
               >
                 {exporting ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -596,8 +580,8 @@ export default function MakeCardPage() {
                 className="flex-1 flex items-center justify-center gap-2 rounded-xl font-bold transition-opacity disabled:opacity-40 min-h-[52px]"
                 style={{
                   backgroundColor: "transparent",
-                  color: "#14532d",
-                  border: "2px solid #14532d",
+                  color: "#ffffff",
+                  border: "2px solid rgba(255,255,255,0.6)",
                   fontSize: 15,
                 }}
               >
