@@ -532,10 +532,19 @@ export default function FeaturedFixturesPage() {
                   const rows: WeekRow[] = chunk.map((f) => ({
                     startsAtISO: f.starts_at,
                     type:        f.type,
-                    title:       f.title,
-                    opponent:    f.opponent ?? null,
-                    homeAway:    f.home_away ?? null,
-                    venue:       f.venue ?? null,
+                    // Match: full "Team vs Opp" in title; opponent NOT set so WeekCard
+                    // falls back to title (shows the home team name, not "Match: vs Opp").
+                    // Non-match: teamLabel carries "· Team Name" rendered as a lighter
+                    // suffix by WeekCard (training hardcodes "Training" as displayTitle).
+                    title:
+                      f.type === "match"
+                        ? `${f.team_name ?? "?"} vs ${f.opponent ?? f.title}`
+                        : f.title,
+                    homeAway:  f.home_away ?? null,
+                    venue:     f.venue ?? null,
+                    teamLabel: f.type !== "match" && f.team_name
+                      ? `· ${f.team_name}`
+                      : undefined,
                   }));
 
                   const isExporting = weekExporting[idx] ?? false;
