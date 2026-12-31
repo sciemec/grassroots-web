@@ -360,62 +360,73 @@ function EventRow({ e, nowMs, onEdit, onLogResult }: EventRowProps) {
 
   return (
     <div
-      className="flex items-center gap-3 rounded-2xl"
+      className="rounded-2xl"
       style={{
         backgroundColor: "rgba(255,255,255,0.10)",
         padding: "10px 14px",
       }}
     >
-      {/* Left: date block */}
-      <div
-        className="flex flex-col items-center justify-center shrink-0"
-        style={{ width: 48 }}
-      >
-        <span
-          className="font-bold uppercase leading-none"
-          style={{ fontSize: 11, color: "#c5e3cc" }}
+      {/* Main row: date block + title + right actions */}
+      <div className="flex items-center gap-3">
+        {/* Left: date block */}
+        <div
+          className="flex flex-col items-center justify-center shrink-0"
+          style={{ width: 48 }}
         >
-          {rowWeekday(e.starts_at)}
-        </span>
-        <span
-          className="font-extrabold text-white leading-tight"
-          style={{ fontSize: 22 }}
-        >
-          {rowDay(e.starts_at)}
-        </span>
+          <span
+            className="font-bold uppercase leading-none"
+            style={{ fontSize: 11, color: "#c5e3cc" }}
+          >
+            {rowWeekday(e.starts_at)}
+          </span>
+          <span
+            className="font-extrabold text-white leading-tight"
+            style={{ fontSize: 22 }}
+          >
+            {rowDay(e.starts_at)}
+          </span>
+        </div>
+
+        {/* Middle: title + sub-line */}
+        <div className="flex-1 min-w-0">
+          <p className="font-bold text-white leading-snug break-words" style={{ fontSize: 15 }}>
+            {e.title}
+          </p>
+          <p className="mt-0.5 break-words" style={{ fontSize: 13, color: "#c5e3cc" }}>
+            {subLine}
+          </p>
+        </div>
+
+        {/* Right: type tag + edit chevron only */}
+        <div className="flex items-center gap-1 shrink-0">
+          <TypeTag type={e.type} />
+          <button
+            onClick={() => onEdit(e)}
+            className="flex items-center justify-center rounded-lg p-2 min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(255,255,255,0.08)]"
+            style={{ color: "#c5e3cc" }}
+            aria-label="Edit event"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
       </div>
 
-      {/* Middle: title + sub-line */}
-      <div className="flex-1 min-w-0">
-        <p className="font-bold text-white leading-snug" style={{ fontSize: 15 }}>
-          {e.title}
-        </p>
-        <p className="mt-0.5 truncate" style={{ fontSize: 13, color: "#c5e3cc" }}>
-          {subLine}
-        </p>
-      </div>
-
-      {/* Right: type tag + actions */}
-      <div className="flex items-center gap-1 shrink-0">
-        <TypeTag type={e.type} />
-        {isPastUnplayed && (
+      {/* Log result button — own line, aligned with text column */}
+      {isPastUnplayed && (
+        <div className="mt-2" style={{ paddingLeft: 60 }}>
           <button
             onClick={() => onLogResult(e)}
-            className="rounded-lg px-3 py-2 text-xs font-bold min-h-[44px] transition-colors ml-1"
-            style={{ backgroundColor: "#2ecc71", color: "#0b2e18" }}
+            className="w-full rounded-lg text-xs font-bold transition-colors"
+            style={{
+              backgroundColor: "#2ecc71",
+              color: "#0b2e18",
+              height: 44,
+            }}
           >
             Log result
           </button>
-        )}
-        <button
-          onClick={() => onEdit(e)}
-          className="flex items-center justify-center rounded-lg p-2 min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(255,255,255,0.08)]"
-          style={{ color: "#c5e3cc" }}
-          aria-label="Edit event"
-        >
-          <ChevronRight size={16} />
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -505,16 +516,6 @@ export default function CoachSchedulePage() {
     const rest = upcoming.slice(1);
     return filter === "all" ? rest : rest.filter((e) => e.type === filter);
   }, [upcoming, filter]);
-
-  const grouped = useMemo(() => {
-    const map = new Map<string, CoachEvent[]>();
-    for (const e of filteredRest) {
-      const key = harareDate(e.starts_at);
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(e);
-    }
-    return Array.from(map.entries());
-  }, [filteredRest]);
 
   // ── Mutations
   const saveEvent = useMutation({
@@ -901,7 +902,7 @@ export default function CoachSchedulePage() {
             </div>
 
             {/* ── Coming up section label */}
-            {(filteredRest.length > 0 || pastUnplayed.length > 0) && (
+            {filteredRest.length > 0 && (
               <p
                 className="font-bold uppercase"
                 style={{
@@ -915,16 +916,16 @@ export default function CoachSchedulePage() {
               </p>
             )}
 
-            {/* ── Coming up flat list (no per-date headings) */}
-            {grouped.length === 0 && filteredRest.length === 0 && upcoming.length > 1 && (
+            {/* ── Coming up flat list */}
+            {filteredRest.length === 0 && upcoming.length > 1 && (
               <p className="text-sm text-center py-4" style={{ color: "#c5e3cc" }}>
                 No events match this filter.
               </p>
             )}
 
-            {grouped.map(([dateKey, events]) => (
-              <div key={dateKey} className="space-y-2">
-                {events.map((e) => (
+            {filteredRest.length > 0 && (
+              <div className="space-y-2">
+                {filteredRest.map((e) => (
                   <EventRow
                     key={`${e.id}-${e.occurrence_date ?? e.starts_at}`}
                     e={e}
@@ -934,7 +935,7 @@ export default function CoachSchedulePage() {
                   />
                 ))}
               </div>
-            ))}
+            )}
 
             {/* ── Past unplayed matches */}
             {pastUnplayed.length > 0 && (
@@ -977,7 +978,7 @@ export default function CoachSchedulePage() {
       {/* ── Backdrop */}
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-40"
+          className="fixed inset-0 z-[60]"
           style={{ backgroundColor: "rgba(0,0,0,0.55)" }}
           onClick={closeSheet}
         />
@@ -986,7 +987,7 @@ export default function CoachSchedulePage() {
       {/* ── Add / Edit sheet */}
       {(sheetMode === "add" || sheetMode === "edit") && (
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 schedule-sheet"
+          className="fixed bottom-0 left-0 right-0 z-[70] schedule-sheet"
           style={{
             backgroundColor: "#f7f3e8",
             borderRadius: "24px 24px 0 0",
@@ -1519,7 +1520,7 @@ export default function CoachSchedulePage() {
       {/* ── Log result sheet */}
       {sheetMode === "log-result" && logResultEvent && (
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 schedule-sheet"
+          className="fixed bottom-0 left-0 right-0 z-[70] schedule-sheet"
           style={{
             backgroundColor: "#f7f3e8",
             borderRadius: "24px 24px 0 0",
