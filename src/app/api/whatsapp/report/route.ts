@@ -5,6 +5,8 @@
  * Sends a match report via WhatsApp Business API (Meta Cloud API).
  * Called after a match is logged in the coach match dashboard.
  *
+ * Auth: Bearer token of a logged-in coach or admin, checked against GET /auth/me.
+ *
  * Required env vars:
  *   WHATSAPP_PHONE_NUMBER_ID  â€” from Meta Developer Console
  *   WHATSAPP_ACCESS_TOKEN     â€” System User token or Temporary Token
@@ -13,6 +15,8 @@
  */
 
 const GRAPH_URL = "https://graph.facebook.com/v22.0";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
+const ALLOWED_ROLES = ["coach", "admin"];
 
 interface ReportBody {
   to?: string;
@@ -36,7 +40,36 @@ function isValidPhone(phone: string): boolean {
   return /^\+\d{7,15}$/.test(phone.replace(/\s/g, ""));
 }
 
+/** Returns an error response unless the caller is a logged-in coach or admin. */
+async function rejectUnlessCoach(req: NextRequest): Promise<NextResponse | null> {
+  const authHeader = req.headers.get("authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const signIn = () => NextResponse.json({ error: "Please sign in again to send a report." }, { status: 401 });
+  if (!token) return signIn();
+
+  try {
+    const res = await fetch(`${API_URL}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (res.status === 401 || res.status === 403) return signIn();
+    if (!res.ok) throw new Error(`auth/me returned ${res.status}`);
+    const data = await res.json() as { user?: { role?: string } };
+    if (!ALLOWED_ROLES.includes(data.user?.role ?? "")) {
+      return NextResponse.json({ error: "Only coaches can send match reports." }, { status: 403 });
+    }
+    return null;
+  } catch (err: unknown) {
+    console.error("WhatsApp report login check failed", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not check your login. Please try again." }, { status: 503 });
+  }
+}
+
 export async function POST(req: NextRequest) {
+  const rejected = await rejectUnlessCoach(req);
+  if (rejected) return rejected;
+
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const accessToken   = process.env.WHATSAPP_ACCESS_TOKEN;
 

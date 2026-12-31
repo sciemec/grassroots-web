@@ -464,7 +464,7 @@ export default function LiveMatchPage() {
     try {
       const res = await fetch("/api/whatsapp/report", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
         body: JSON.stringify({
           to: waPhone,
           home_team: setup.homeTeam,
