@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/auth-store";
+import { adminActionFeedback } from "@/lib/admin-confirm";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://bhora-ai.onrender.com/api/v1";
 
@@ -63,11 +64,12 @@ export default function AdminMediaRequestsPage() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "application/json" },
         body: JSON.stringify({ status }),
       });
-      if (res.ok) {
-        const j = await res.json();
-        setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, ...j.data } : r)));
-      }
-    } catch { /* silent */ }
+      if (!res.ok) throw { response: { status: res.status } };
+      const j = await res.json();
+      setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, ...j.data } : r)));
+    } catch (e: unknown) {
+      adminActionFeedback.onError(e);
+    }
     finally { setUpdating(null); }
   };
 
