@@ -191,38 +191,38 @@ export default function AdminFixturesPage() {
   if (!hasHydrated || !user) return null;
 
   return (
-    <main className="gs-watermark p-6">
+    <main className="gs-watermark max-w-[100vw] text-gray-900 lg:max-w-none p-6">
 
         {/* Header */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
               href="/admin"
-              className="flex items-center gap-1.5 rounded-lg border border-[#f0b429]/10 bg-white/5 px-3 py-2 text-xs text-muted-foreground hover:bg-white/10"
+              className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-600 hover:bg-gray-100"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Back
             </Link>
             <div>
-              <h1 className="text-xl font-bold text-white">Fixtures &amp; Results</h1>
-              <p className="text-sm text-muted-foreground">Munhumutapa Challenge Cup 2026</p>
+              <h1 className="text-xl font-bold text-[#1a5c2a]">Fixtures &amp; Results</h1>
+              <p className="text-sm text-gray-600">Munhumutapa Challenge Cup 2026</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
             {saved && (
-              <span className="flex items-center gap-1.5 text-sm text-green-400">
+              <span className="flex items-center gap-1.5 text-sm text-green-600">
                 <CheckCircle2 className="h-4 w-4" /> Saved
               </span>
             )}
             <Link
               href="/tournaments/munhumutapa-2026/fixtures"
               target="_blank"
-              className="flex items-center gap-2 rounded-lg border border-[#f0b429]/10 bg-white/5 px-3 py-2 text-xs text-muted-foreground hover:bg-white/10"
+              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-600 hover:bg-gray-100"
             >
               Public View →
             </Link>
             <button
               onClick={() => setShowAddForm((v) => !v)}
-              className="flex items-center gap-2 rounded-lg bg-[#f0b429] px-4 py-2 text-sm font-semibold text-[#1a3a1a] hover:bg-[#e6a820]"
+              className="flex items-center gap-2 rounded-lg bg-[#1a5c2a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#144a21]"
             >
               <Plus className="h-4 w-4" /> Add Fixture
             </button>
@@ -230,15 +230,15 @@ export default function AdminFixturesPage() {
         </div>
 
         {/* Category tabs */}
-        <div className="mb-6 flex gap-1 rounded-xl border border-[#f0b429]/10 bg-white/5 p-1">
+        <div className="mb-6 flex gap-1 rounded-xl border border-gray-200 bg-white p-1">
           {CATEGORIES.map((c) => (
             <button
               key={c.value}
               onClick={() => setActiveCat(c.value)}
               className={`flex-1 rounded-lg py-2 text-xs font-semibold transition-colors ${
                 activeCategory === c.value
-                  ? "bg-[#f0b429] text-[#1a3a1a]"
-                  : "text-muted-foreground hover:text-white"
+                  ? "bg-[#1a5c2a] text-white"
+                  : "text-gray-600 hover:text-gray-900"
               }`}
             >
               {c.label}
@@ -248,17 +248,17 @@ export default function AdminFixturesPage() {
 
         {/* Add fixture form */}
         {showAddForm && (
-          <div className="mb-6 rounded-xl border border-[#f0b429]/30 bg-[#f0b429]/5 p-5 space-y-4">
-            <p className="font-semibold text-white">New Fixture — {CATEGORIES.find((c) => c.value === activeCategory)?.label}</p>
+          <div className="mb-6 rounded-xl border border-gray-200 bg-white p-5 space-y-4">
+            <p className="font-semibold text-gray-900">New Fixture — {CATEGORIES.find((c) => c.value === activeCategory)?.label}</p>
 
             <div className="grid gap-3 sm:grid-cols-2">
               {/* Round + Group */}
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted-foreground">Round</label>
+                <label className="mb-1 block text-xs font-semibold text-gray-600">Round</label>
                 <select
                   value={round}
                   onChange={(e) => setRound(e.target.value as Round)}
-                  className="w-full rounded-lg border border-[#f0b429]/10 bg-[#0a1f0e] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
                 >
                   {ROUNDS.map((r) => (
                     <option key={r.value} value={r.value}>{r.label}</option>
@@ -267,18 +267,18 @@ export default function AdminFixturesPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted-foreground">Group / Label</label>
+                <label className="mb-1 block text-xs font-semibold text-gray-600">Group / Label</label>
                 <input
                   value={group}
                   onChange={(e) => setGroup(e.target.value)}
                   placeholder="Group A / Semi-Final 1 / Final"
-                  className="w-full rounded-lg border border-[#f0b429]/10 bg-[#0a1f0e] px-3 py-2 text-sm text-white placeholder:text-white/20"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400"
                 />
               </div>
 
               {/* Home / Away */}
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted-foreground">Home Team</label>
+                <label className="mb-1 block text-xs font-semibold text-gray-600">Home Team</label>
                 <TeamSelect
                   value={homeTeam}
                   onChange={setHomeTeam}
@@ -289,7 +289,7 @@ export default function AdminFixturesPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted-foreground">Away Team</label>
+                <label className="mb-1 block text-xs font-semibold text-gray-600">Away Team</label>
                 <TeamSelect
                   value={awayTeam}
                   onChange={setAwayTeam}
@@ -301,32 +301,32 @@ export default function AdminFixturesPage() {
 
               {/* Date + Time */}
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted-foreground">Date</label>
+                <label className="mb-1 block text-xs font-semibold text-gray-600">Date</label>
                 <input
                   type="date"
                   value={matchDate}
                   onChange={(e) => setMatchDate(e.target.value)}
-                  className="w-full rounded-lg border border-[#f0b429]/10 bg-[#0a1f0e] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted-foreground">Kick-off Time</label>
+                <label className="mb-1 block text-xs font-semibold text-gray-600">Kick-off Time</label>
                 <input
                   type="time"
                   value={matchTime}
                   onChange={(e) => setMatchTime(e.target.value)}
-                  className="w-full rounded-lg border border-[#f0b429]/10 bg-[#0a1f0e] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
                 />
               </div>
 
               {/* Venue */}
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-semibold text-muted-foreground">Venue</label>
+                <label className="mb-1 block text-xs font-semibold text-gray-600">Venue</label>
                 <select
                   value={venue}
                   onChange={(e) => setVenue(e.target.value)}
-                  className="w-full rounded-lg border border-[#f0b429]/10 bg-[#0a1f0e] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
                 >
                   {VENUES.map((v) => <option key={v}>{v}</option>)}
                 </select>
@@ -336,14 +336,14 @@ export default function AdminFixturesPage() {
             <div className="flex gap-3">
               <button
                 onClick={() => setShowAddForm(false)}
-                className="flex-1 rounded-lg border border-[#f0b429]/10 py-2.5 text-sm text-muted-foreground hover:bg-white/5"
+                className="flex-1 rounded-lg border border-gray-200 py-2.5 text-sm text-gray-600 hover:bg-gray-50"
               >
                 Cancel
               </button>
               <button
                 onClick={addFixture}
                 disabled={!homeTeam || !awayTeam || !matchDate || homeTeam === awayTeam}
-                className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-[#f0b429] py-2.5 text-sm font-bold text-[#1a3a1a] disabled:opacity-40"
+                className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-[#1a5c2a] py-2.5 text-sm font-bold text-white disabled:opacity-40"
               >
                 <Save className="h-4 w-4" /> Save Fixture
               </button>
@@ -353,16 +353,16 @@ export default function AdminFixturesPage() {
 
         {/* Fixtures list */}
         {catFixtures.length === 0 ? (
-          <div className="rounded-xl border border-[#f0b429]/10 bg-white/5 p-12 text-center">
-            <Trophy className="mx-auto mb-3 h-10 w-10 text-muted-foreground/30" />
-            <p className="text-muted-foreground">No fixtures yet for this category.</p>
-            <p className="mt-1 text-sm text-muted-foreground/50">Click &quot;Add Fixture&quot; to create the first one.</p>
+          <div className="rounded-xl border border-gray-200 bg-white p-12 text-center">
+            <Trophy className="mx-auto mb-3 h-10 w-10 text-gray-400" />
+            <p className="text-gray-600">No fixtures yet for this category.</p>
+            <p className="mt-1 text-sm text-gray-600">Click &quot;Add Fixture&quot; to create the first one.</p>
           </div>
         ) : (
           <div className="space-y-6">
             {(Object.entries(byRound) as [Round, Fixture[]][]).map(([r, rFixtures]) => (
               <div key={r}>
-                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-600">
                   {ROUNDS.find((rd) => rd.value === r)?.label}
                 </p>
                 <div className="space-y-2">
@@ -405,7 +405,7 @@ function TeamSelect({
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full rounded-lg border border-[#f0b429]/10 bg-[#0a1f0e] px-3 py-2 text-sm text-white"
+          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
         >
           <option value="">{placeholder}</option>
           {options.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -416,7 +416,7 @@ function TeamSelect({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="w-full rounded-lg border border-[#f0b429]/10 bg-[#0a1f0e] px-3 py-2 text-sm text-white placeholder:text-white/20"
+          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400"
         />
       )}
       {value === "__other__" && (
@@ -424,7 +424,7 @@ function TeamSelect({
           autoFocus
           placeholder="Type team name"
           onChange={(e) => onChange(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-[#f0b429]/40 bg-[#0a1f0e] px-3 py-2 text-sm text-white placeholder:text-white/20"
+          className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400"
         />
       )}
     </div>
@@ -456,13 +456,13 @@ function AdminFixtureRow({
   };
 
   const STATUS_ICONS = {
-    scheduled: <Clock className="h-3.5 w-3.5 text-muted-foreground" />,
-    live:      <Radio className="h-3.5 w-3.5 text-red-400 animate-pulse" />,
-    completed: <CheckCircle2 className="h-3.5 w-3.5 text-green-400" />,
+    scheduled: <Clock className="h-3.5 w-3.5 text-gray-600" />,
+    live:      <Radio className="h-3.5 w-3.5 text-red-600 animate-pulse" />,
+    completed: <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />,
   };
 
   return (
-    <div className="rounded-xl border border-[#f0b429]/10 bg-white/5 p-4">
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
       <div className="flex flex-wrap items-center gap-3">
         {/* Status toggle */}
         <div className="flex items-center gap-1">
@@ -472,7 +472,7 @@ function AdminFixtureRow({
               onClick={() => onSetStatus(f.id, s)}
               title={s}
               className={`rounded-lg p-1.5 transition-colors ${
-                f.status === s ? "bg-white/10" : "opacity-30 hover:opacity-60"
+                f.status === s ? "bg-gray-200" : "opacity-30 hover:opacity-60"
               }`}
             >
               {STATUS_ICONS[s]}
@@ -481,10 +481,10 @@ function AdminFixtureRow({
         </div>
 
         {/* Match info */}
-        <div className="flex flex-1 items-center gap-2 min-w-0">
-          <span className="text-sm font-bold text-white truncate">{f.homeTeam}</span>
-          <span className="text-xs text-muted-foreground shrink-0">vs</span>
-          <span className="text-sm font-bold text-white truncate">{f.awayTeam}</span>
+        <div className="order-first flex min-w-0 basis-full items-center gap-2 sm:order-none sm:flex-1">
+          <span className="text-sm font-bold text-gray-900 truncate">{f.homeTeam}</span>
+          <span className="text-xs text-gray-600 shrink-0">vs</span>
+          <span className="text-sm font-bold text-gray-900 truncate">{f.awayTeam}</span>
         </div>
 
         {/* Score entry / display */}
@@ -495,27 +495,27 @@ function AdminFixtureRow({
               min="0"
               value={homeInput}
               onChange={(e) => setHomeInput(e.target.value)}
-              className="w-12 rounded-lg border border-[#f0b429]/40 bg-[#0a1f0e] px-2 py-1.5 text-center text-sm font-bold text-white"
+              className="w-12 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-center text-sm font-bold text-gray-900"
               placeholder="0"
             />
-            <span className="text-muted-foreground">–</span>
+            <span className="text-gray-600">–</span>
             <input
               type="number"
               min="0"
               value={awayInput}
               onChange={(e) => setAwayInput(e.target.value)}
-              className="w-12 rounded-lg border border-[#f0b429]/40 bg-[#0a1f0e] px-2 py-1.5 text-center text-sm font-bold text-white"
+              className="w-12 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-center text-sm font-bold text-gray-900"
               placeholder="0"
             />
             <button
               onClick={saveScore}
-              className="rounded-lg bg-[#f0b429] px-3 py-1.5 text-xs font-bold text-[#1a3a1a]"
+              className="rounded-lg bg-[#1a5c2a] px-3 py-1.5 text-xs font-bold text-white"
             >
               Save
             </button>
             <button
               onClick={() => setEditing(false)}
-              className="text-xs text-muted-foreground hover:text-white"
+              className="text-xs text-gray-600 hover:text-gray-900"
             >
               Cancel
             </button>
@@ -525,8 +525,8 @@ function AdminFixtureRow({
             onClick={() => setEditing(true)}
             className={`rounded-lg px-3 py-1.5 text-sm font-bold transition-colors ${
               f.homeScore !== null
-                ? "bg-white/10 text-white hover:bg-white/15"
-                : "border border-dashed border-[#f0b429]/20 text-muted-foreground hover:border-[#f0b429]/40 hover:text-[#f0b429]"
+                ? "bg-gray-200 text-gray-900 hover:bg-gray-300"
+                : "border border-dashed border-gray-400 text-gray-600 hover:border-[#1a5c2a] hover:text-[#1a5c2a]"
             }`}
           >
             {f.homeScore !== null ? `${f.homeScore} – ${f.awayScore}` : "Enter Score"}
@@ -536,14 +536,14 @@ function AdminFixtureRow({
         {/* Delete */}
         <button
           onClick={() => onDelete(f.id)}
-          className="rounded-lg p-1.5 text-muted-foreground/40 hover:text-red-400 hover:bg-red-500/10"
+          className="rounded-lg p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-500/10"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
 
       {/* Date / venue sub-row */}
-      <div className="mt-2 flex gap-3 text-[10px] text-muted-foreground/50">
+      <div className="mt-2 flex gap-3 text-[10px] text-gray-600">
         <span>{f.group}</span>
         <span>·</span>
         <span>{new Date(f.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} at {f.time}</span>

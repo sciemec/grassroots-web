@@ -28,16 +28,16 @@ const STATUS_TABS = ["pending", "approved", "rejected"] as const;
 type StatusTab = typeof STATUS_TABS[number];
 
 const STATUS_COLORS: Record<StatusTab, string> = {
-  pending:  "bg-amber-500/15 text-amber-700",
-  approved: "bg-green-500/15 text-green-700",
-  rejected: "bg-red-500/15 text-red-700",
+  pending:  "bg-amber-500/15 text-amber-800",
+  approved: "bg-green-500/15 text-green-800",
+  rejected: "bg-red-500/15 text-red-800",
 };
 
 function ListSkeleton() {
   return (
     <div className="space-y-3">
       {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="h-24 animate-pulse rounded-xl bg-muted" />
+        <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-200" />
       ))}
     </div>
   );
@@ -45,10 +45,10 @@ function ListSkeleton() {
 
 function EmptyState({ status }: { status: StatusTab }) {
   return (
-    <div className="rounded-xl border border-dashed p-14 text-center">
-      <GraduationCap className="mx-auto mb-3 h-9 w-9 text-muted-foreground" />
-      <p className="font-medium text-white">No {status} requests</p>
-      <p className="mt-1 text-sm text-muted-foreground">
+    <div className="rounded-xl border border-gray-200 border-dashed p-14 text-center">
+      <GraduationCap className="mx-auto mb-3 h-9 w-9 text-gray-600" />
+      <p className="font-medium text-gray-900">No {status} requests</p>
+      <p className="mt-1 text-sm text-gray-600">
         {status === "pending" ? "All credential submissions have been reviewed." : "Nothing here yet."}
       </p>
     </div>
@@ -102,19 +102,19 @@ export default function AdminCoachCredentialsPage() {
   if (!hasHydrated || !user) return null;
 
   return (
-    <main className="gs-watermark overflow-auto p-6">
+    <main className="gs-watermark max-w-[100vw] text-gray-900 lg:max-w-none overflow-auto p-6">
 
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
-        <Link href="/admin" className="rounded-lg p-1.5 hover:bg-muted transition-colors">
+        <Link href="/admin" className="rounded-lg p-1.5 hover:bg-gray-100 transition-colors">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <GraduationCap className="h-6 w-6 text-accent" />
+          <h1 className="text-2xl font-bold text-[#1a5c2a] flex items-center gap-2">
+            <GraduationCap className="h-6 w-6 text-[#8a6410]" />
             Coach Credentials
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-gray-600">
             Review and verify coaching badge submissions
           </p>
         </div>
@@ -128,13 +128,13 @@ export default function AdminCoachCredentialsPage() {
             onClick={() => setStatusTab(tab)}
             className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium capitalize transition-colors ${
               statusTab === tab
-                ? "bg-accent/80 text-accent-foreground"
-                : "border bg-card text-muted-foreground hover:bg-muted"
+                ? "bg-[#1a5c2a] text-white"
+                : "border border-gray-200 bg-white text-gray-600 hover:bg-gray-100"
             }`}
           >
             {tab}
             {tab === "pending" && pendingCount != null && pendingCount > 0 && (
-              <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
+              <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
                 {pendingCount}
               </span>
             )}
@@ -150,14 +150,14 @@ export default function AdminCoachCredentialsPage() {
       ) : (
         <div className="space-y-3">
           {rows.map((row) => (
-            <div key={row.id} className="rounded-xl border bg-card p-5">
+            <div key={row.id} className="rounded-xl border border-gray-200 bg-white p-5">
               <div className="flex items-start justify-between gap-4">
 
                 {/* Left — coach info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-semibold text-white">{row.coach_name}</p>
-                    <span className="rounded-full bg-[#f0b429]/15 px-2 py-0.5 text-xs font-semibold text-[#f0b429]">
+                    <p className="font-semibold text-gray-900">{row.coach_name}</p>
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-[#8a6410]">
                       {row.badge_type}
                     </span>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_COLORS[row.status]}`}>
@@ -165,15 +165,15 @@ export default function AdminCoachCredentialsPage() {
                     </span>
                   </div>
 
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-gray-600">
                     {row.email}
                     {row.current_club ? ` · ${row.current_club}` : ""}
                     {row.experience != null ? ` · ${row.experience} yrs exp` : ""}
                   </p>
 
-                  <p className="mt-0.5 text-xs text-muted-foreground">
+                  <p className="mt-0.5 text-xs text-gray-600">
                     Badge #:{" "}
-                    <span className="font-mono text-foreground">{row.badge_number}</span>
+                    <span className="font-mono text-gray-900">{row.badge_number}</span>
                   </p>
 
                   {row.document_url && (
@@ -181,13 +181,13 @@ export default function AdminCoachCredentialsPage() {
                       href={row.document_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-block text-xs text-primary underline underline-offset-2 hover:opacity-80"
+                      className="mt-1 inline-block text-xs text-[#1a5c2a] underline underline-offset-2 hover:opacity-80"
                     >
                       View certificate ↗
                     </a>
                   )}
 
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-gray-600">
                     Submitted{" "}
                     {new Date(row.created_at).toLocaleDateString("en-ZW", {
                       day: "numeric", month: "short", year: "numeric",
@@ -199,7 +199,7 @@ export default function AdminCoachCredentialsPage() {
                   </p>
 
                   {row.admin_notes && (
-                    <p className="mt-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                    <p className="mt-2 rounded-lg bg-gray-100 px-3 py-2 text-xs text-gray-600">
                       Notes: {row.admin_notes}
                     </p>
                   )}
@@ -240,7 +240,7 @@ export default function AdminCoachCredentialsPage() {
                       setRejectNotes((prev) => ({ ...prev, [row.id]: e.target.value }))
                     }
                     placeholder="Rejection reason (sent to coach)…"
-                    className="flex-1 rounded-lg border bg-background px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-ring"
+                    className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-green-700"
                   />
                   <button
                     onClick={() =>

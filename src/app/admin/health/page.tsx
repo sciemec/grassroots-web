@@ -33,10 +33,10 @@ function StatusRow({ name, label, status }: { name: string; label: string; statu
           : <XCircle className="h-4 w-4 flex-shrink-0 text-red-500" />}
         <div>
           <p className="text-sm font-medium font-mono">{name}</p>
-          <p className="text-xs text-muted-foreground">{label}</p>
+          <p className="text-xs text-gray-600">{label}</p>
         </div>
       </div>
-      <span className={`text-xs font-bold ${ok ? "text-green-600" : "text-red-600"}`}>
+      <span className={`text-xs font-bold ${ok ? "text-green-800" : "text-red-700"}`}>
         {status.toUpperCase()}
       </span>
     </div>
@@ -104,17 +104,17 @@ export default function HealthPage() {
   ];
 
   return (
-    <main className="gs-watermark overflow-auto p-6">
+    <main className="gs-watermark max-w-[100vw] text-gray-900 lg:max-w-none overflow-auto p-6">
       <div className="max-w-4xl">
 
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link href="/admin" className="rounded-lg p-1.5 hover:bg-muted transition-colors">
+          <Link href="/admin" className="rounded-lg p-1.5 hover:bg-gray-100 transition-colors">
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold text-white">System Health</h1>
-            <p className="text-sm text-muted-foreground">
+            <h1 className="text-2xl font-bold text-[#1a5c2a]">System Health</h1>
+            <p className="text-sm text-gray-600">
               Every table, env var, and service — green means built and working
             </p>
           </div>
@@ -122,7 +122,7 @@ export default function HealthPage() {
         <button
           onClick={run}
           disabled={loading}
-          className="flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
+          className="flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium hover:bg-gray-100 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           {loading ? "Checking…" : "Re-check"}
@@ -135,29 +135,29 @@ export default function HealthPage() {
 
       {loading && !data && (
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-4">
-            {[1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-muted" />)}
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
+            {[1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-200" />)}
           </div>
-          <div className="h-64 animate-pulse rounded-xl bg-muted" />
-          <div className="h-48 animate-pulse rounded-xl bg-muted" />
+          <div className="h-64 animate-pulse rounded-xl bg-gray-200" />
+          <div className="h-48 animate-pulse rounded-xl bg-gray-200" />
         </div>
       )}
 
       {data && (
         <>
           {/* Summary */}
-          <div className="mb-6 grid grid-cols-3 gap-4">
-            <div className={`rounded-xl border p-5 text-center ${data.status === "healthy" ? "border-green-300 bg-green-50" : "border-red-300 bg-red-50"}`}>
+          <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-4">
+            <div className={`rounded-xl border p-3 text-center sm:p-5 ${data.status === "healthy" ? "border-green-300 bg-green-50" : "border-red-300 bg-red-50"}`}>
               <p className="text-3xl font-extrabold">{data.status === "healthy" ? "✅" : "⚠️"}</p>
               <p className={`mt-1 font-bold capitalize ${data.status === "healthy" ? "text-green-700" : "text-red-700"}`}>{data.status}</p>
             </div>
-            <div className="rounded-xl border bg-card p-5 text-center">
-              <p className="text-3xl font-extrabold text-green-600">{data.passing}</p>
-              <p className="mt-1 text-sm text-muted-foreground">Passing</p>
+            <div className="rounded-xl border border-gray-200 bg-white p-3 text-center sm:p-5">
+              <p className="text-3xl font-extrabold text-green-700">{data.passing}</p>
+              <p className="mt-1 text-sm text-gray-600">Passing</p>
             </div>
-            <div className="rounded-xl border bg-card p-5 text-center">
-              <p className={`text-3xl font-extrabold ${data.failing > 0 ? "text-red-600" : "text-muted-foreground"}`}>{data.failing}</p>
-              <p className="mt-1 text-sm text-muted-foreground">Failing</p>
+            <div className="rounded-xl border border-gray-200 bg-white p-3 text-center sm:p-5">
+              <p className={`text-3xl font-extrabold ${data.failing > 0 ? "text-red-600" : "text-gray-600"}`}>{data.failing}</p>
+              <p className="mt-1 text-sm text-gray-600">Failing</p>
             </div>
           </div>
 
@@ -194,10 +194,10 @@ export default function HealthPage() {
           )}
 
           {/* DB tables */}
-          <div className="mb-6 rounded-xl border bg-card">
-            <div className="border-b px-5 py-4">
+          <div className="mb-6 rounded-xl border border-gray-200 bg-white">
+            <div className="border-b border-gray-200 px-5 py-4">
               <h2 className="font-semibold">Database Tables ({tables.filter(([, v]) => v.status === "ok").length}/{tables.length})</h2>
-              <p className="text-xs text-muted-foreground">Every feature table — missing = migration not run</p>
+              <p className="text-xs text-gray-600">Every feature table — missing = migration not run</p>
             </div>
             <div className="space-y-1.5 p-4">
               {tables.map(([name, v]) => <StatusRow key={name} name={name} label={v.label} status={v.status} />)}
@@ -205,10 +205,10 @@ export default function HealthPage() {
           </div>
 
           {/* Env vars */}
-          <div className="mb-6 rounded-xl border bg-card">
-            <div className="border-b px-5 py-4">
+          <div className="mb-6 rounded-xl border border-gray-200 bg-white">
+            <div className="border-b border-gray-200 px-5 py-4">
               <h2 className="font-semibold">Environment Variables ({env.filter(([, v]) => v.status === "ok").length}/{env.length})</h2>
-              <p className="text-xs text-muted-foreground">Missing = feature broken in production</p>
+              <p className="text-xs text-gray-600">Missing = feature broken in production</p>
             </div>
             <div className="space-y-1.5 p-4">
               {env.map(([name, v]) => <StatusRow key={name} name={name} label={v.label} status={v.status} />)}
@@ -216,8 +216,8 @@ export default function HealthPage() {
           </div>
 
           {/* Services */}
-          <div className="rounded-xl border bg-card">
-            <div className="border-b px-5 py-4">
+          <div className="rounded-xl border border-gray-200 bg-white">
+            <div className="border-b border-gray-200 px-5 py-4">
               <h2 className="font-semibold">Services</h2>
             </div>
             <div className="space-y-1.5 p-4">
@@ -232,7 +232,7 @@ export default function HealthPage() {
             </div>
           </div>
 
-          <p className="mt-4 text-center text-xs text-muted-foreground">
+          <p className="mt-4 text-center text-xs text-gray-600">
             Last checked: {new Date(data.checked_at).toLocaleString("en-ZW")}
           </p>
         </>
