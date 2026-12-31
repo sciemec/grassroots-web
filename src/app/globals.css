@@ -99,3 +99,15 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .festive-star { animation: none; opacity: 0.5; }
 }
+
+/* Schedule page — bottom sheet slide up */
+@keyframes grs-schedule-sheet-up {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+.schedule-sheet {
+  animation: grs-schedule-sheet-up 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .schedule-sheet { animation: none; }
+}

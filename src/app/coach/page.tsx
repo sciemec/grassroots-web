@@ -12,7 +12,7 @@ import {
   UserSearch, Globe, Bell, Layers,
   ChevronRight, ArrowRight, Play, Eye, School, GraduationCap, UserCheck, Clapperboard, ShoppingBag, Star, ClipboardList,
   ChevronDown, ChevronUp, Film, Zap, ListOrdered, Heart, Shield,
-  BadgeCheck, FolderOpen, ShieldCheck, FileImage, Newspaper, Handshake,
+  BadgeCheck, FolderOpen, ShieldCheck, FileImage, Newspaper, Handshake, CalendarDays,
 } from "lucide-react";
 
 const GRS_GREEN = "#1a5c2a";
@@ -464,7 +464,8 @@ export default function CoachHubPage() {
         {/* ── 2. Match & Tactics ─────────────────────────────────────── */}
         <SectionLabel>2 · Match &amp; Tactics</SectionLabel>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
-          <HubCard href="/coach/matches"        icon={ListOrdered}   iconBg="#f0fdf4" iconColor="#1a5c2a" label="Fixtures"           desc="Schedule · log results · match history" badge="core" />
+          <HubCard href="/coach/schedule"       icon={CalendarDays}  iconBg="#dcfce7" iconColor="#1a5c2a" label="Schedule"          desc="Matches, training and tournaments"      badge="new"  />
+          <HubCard href="/coach/matches"        icon={ListOrdered}   iconBg="#f0fdf4" iconColor="#1a5c2a" label="Match Record"       desc="Log results · match history"            badge="core" />
           <HubCard href="/coach/tactics/board"  icon={Layers}        iconBg="#dbeafe" iconColor="#2563eb" label="Intelligence Board" desc="XG map, formations & drag"               badge="new" />
           <HubCard href="/coach/set-pieces"     icon={Video}         iconBg="#fdf4ff" iconColor="#a21caf" label="Set Pieces"         desc="Clip analysis + scoring lab"             badge="ai" />
           <HubCard href="/coach/video-analysis" icon={Eye}           iconBg="#fee2e2" iconColor="#dc2626" label="Video Analysis"     desc="Match Eye · Drill · General · Player"    badge="ai" />

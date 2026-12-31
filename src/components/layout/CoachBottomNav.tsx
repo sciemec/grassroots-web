@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Users, Flame, Wind, Calendar } from "lucide-react";
+import { Home, Users, Flame, Wind, CalendarDays } from "lucide-react";
 
 const NAV = [
-  { href: "/coach",            icon: Home,     label: "Hub"     },
-  { href: "/coach/squad",      icon: Users,    label: "Squad"   },
-  { href: "/coach/live-match", icon: Flame,    label: "Live"    },
-  { href: "/warmup",           icon: Wind,     label: "Warm-Up" },
-  { href: "/coach/matches",    icon: Calendar, label: "Matches" },
+  { href: "/coach",            icon: Home,         label: "Hub"      },
+  { href: "/coach/squad",      icon: Users,        label: "Squad"    },
+  { href: "/coach/live-match", icon: Flame,        label: "Live"     },
+  { href: "/warmup",           icon: Wind,         label: "Warm-Up"  },
+  { href: "/coach/schedule",   icon: CalendarDays, label: "Schedule" },
 ];
 
 export default function CoachBottomNav() {
