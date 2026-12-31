@@ -86,13 +86,13 @@ export function AdminSidebar() {
     <>
       <button
         onClick={() => setIsMobileOpen(!isMobileOpen)}
-        className="lg:hidden fixed top-4 left-4 z-50 p-2.5 bg-[#1a5c2a] text-white rounded-xl shadow-lg"
+        className={`lg:hidden fixed top-4 left-4 ${isMobileOpen ? 'z-[60]' : 'z-50'} p-2.5 bg-[#1a5c2a] text-white rounded-xl shadow-lg`}
       >
         {isMobileOpen ? <X size={20} /> : <Menu size={20} />}
       </button>
 
       <aside
-        className={`fixed top-0 left-0 z-40 h-screen bg-[#1a5c2a] text-white flex flex-col shadow-xl transition-all duration-300 ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${isCollapsed ? 'lg:w-16' : 'w-72'}`}
+        className={`fixed top-0 left-0 z-[55] lg:z-40 h-screen bg-[#1a5c2a] text-white flex flex-col shadow-xl transition-all duration-300 ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${isCollapsed ? 'lg:w-16' : 'w-72'}`}
       >
         {/* Header */}
         <div className="p-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -188,7 +188,7 @@ export function AdminSidebar() {
 
       {isMobileOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-30 lg:hidden"
+          className="fixed inset-0 bg-black/50 z-[45] lg:hidden"
           onClick={() => setIsMobileOpen(false)}
         />
       )}
