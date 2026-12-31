@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Film, CheckCircle, Trash2, Eye, AlertTriangle, Loader2, RefreshCw, ArrowLeft } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
+import { Pager, useClampPage, useTabPage, type PageInfo } from "@/components/admin/Pager";
 import api from "@/lib/api";
 import { safeArray } from "@/lib/safe-array";
 
@@ -71,16 +72,19 @@ export default function AdminFanHubPage() {
     if (user.role !== "admin") { router.replace("/dashboard"); }
   }, [hasHydrated, user, router]);
 
-  const { data, isLoading, refetch, isRefetching } = useQuery<{ data: FanHubVideo[]; total?: number }>({
-    queryKey: ["admin-fan-hub", statusTab],
+  const [page, setPage] = useTabPage(statusTab);
+
+  const { data, isLoading, refetch, isRefetching } = useQuery<{ data: FanHubVideo[] } & PageInfo>({
+    queryKey: ["admin-fan-hub", statusTab, page],
     queryFn: async () => {
-      const res = await api.get("/admin/fan-hub/videos", { params: { status: statusTab, per_page: 20 } });
+      const res = await api.get("/admin/fan-hub/videos", { params: { status: statusTab, page } });
       return res.data;
     },
     enabled: !!user && user.role === "admin",
   });
 
   const videos = safeArray<FanHubVideo>(data);
+  const pastEnd = useClampPage(page, setPage, data);
 
   const approveMutation = useMutation({
     mutationFn: (id: string) => api.patch(`/fan-hub/videos/${id}/approve`),
@@ -140,7 +144,7 @@ export default function AdminFanHubPage() {
               {tab}
               {tab === "pending" && videos.length > 0 && statusTab === "pending" && (
                 <span className="ml-2 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {videos.length}
+                  {data?.total ?? videos.length}
                 </span>
               )}
             </button>
@@ -148,7 +152,7 @@ export default function AdminFanHubPage() {
         </div>
 
         {/* Content */}
-        {isLoading ? (
+        {isLoading || pastEnd ? (
           <VideoSkeleton />
         ) : videos.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-[#f0b429]/10 bg-white/5 text-center">
@@ -259,6 +263,7 @@ export default function AdminFanHubPage() {
                 </div>
               );
             })}
+            <Pager page={page} setPage={setPage} info={data} label={statusTab === "pending" ? "waiting" : statusTab} dark />
           </div>
         )}
 

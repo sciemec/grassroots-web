@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ShieldCheck, Loader2, User, GraduationCap, AlertTriangle, X, ZoomIn } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
+import { Pager, useClampPage, useTabPage, type PageInfo } from "@/components/admin/Pager";
 import api from "@/lib/api";
 
 const GRS_GREEN = "#1a5c2a";
@@ -70,10 +71,12 @@ function PlayerVerificationsPanel({ statusTab }: { statusTab: StatusTab }) {
   const [rejectOpen, setRejectOpen]   = useState<Record<string, boolean>>({});
   const [lightbox, setLightbox]       = useState<string | null>(null);
 
-  const { data, isLoading, isError } = useQuery<{ data: Verification[] }>({
-    queryKey: ["admin-verifications", statusTab],
+  const [page, setPage] = useTabPage(statusTab);
+
+  const { data, isLoading, isError } = useQuery<{ data: Verification[] } & PageInfo>({
+    queryKey: ["admin-verifications", statusTab, page],
     queryFn: async () => {
-      const res = await api.get("/admin/verifications", { params: { status: statusTab, per_page: 20 } });
+      const res = await api.get("/admin/verifications", { params: { status: statusTab, page } });
       return res.data;
     },
     enabled: !!user && user.role === "admin",
@@ -95,8 +98,9 @@ function PlayerVerificationsPanel({ statusTab }: { statusTab: StatusTab }) {
   });
 
   const verifications = data?.data ?? [];
+  const pastEnd = useClampPage(page, setPage, data);
 
-  if (isLoading) return <ListSkeleton />;
+  if (isLoading || pastEnd) return <ListSkeleton />;
 
   if (isError) return (
     <div className="rounded-xl border border-red-200 bg-red-50 p-8 text-center">
@@ -250,6 +254,7 @@ function PlayerVerificationsPanel({ statusTab }: { statusTab: StatusTab }) {
           );
         })}
       </div>
+      <Pager page={page} setPage={setPage} info={data} label={statusTab === "pending" ? "waiting" : statusTab} />
     </>
   );
 }
