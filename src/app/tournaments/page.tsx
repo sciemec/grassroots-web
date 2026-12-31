@@ -35,9 +35,8 @@ const TOURNAMENTS: Tournament[] = [
     startDate: "2026-04-21",
     endDate: "2026-05-30",
     teams: 32,
-    status: "upcoming",
+    status: "completed",
     prize: "National title + scout visibility for every player",
-    featured: true,
     registrationUrl: "/tournaments/munhumutapa-2026",
   },
   {

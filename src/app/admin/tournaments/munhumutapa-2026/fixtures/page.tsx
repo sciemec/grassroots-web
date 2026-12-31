@@ -197,7 +197,7 @@ export default function AdminFixturesPage() {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
-              href="/admin/tournaments/munhumutapa-2026"
+              href="/admin"
               className="flex items-center gap-1.5 rounded-lg border border-[#f0b429]/10 bg-white/5 px-3 py-2 text-xs text-muted-foreground hover:bg-white/10"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Back
