@@ -95,16 +95,6 @@ function harareTime(iso: string): string {
     .slice(0, 5);
 }
 
-function formatDisplayDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", {
-    timeZone: "Africa/Harare",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 function formatDisplayTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-GB", {
     timeZone: "Africa/Harare",
@@ -114,13 +104,64 @@ function formatDisplayTime(iso: string): string {
   });
 }
 
-function formatGroupHeading(iso: string): string {
+/** "Sat 2 Jan" for the Next Up card date line */
+function formatNextUpDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {
     timeZone: "Africa/Harare",
-    weekday: "long",
+    weekday: "short",
     day: "numeric",
-    month: "long",
+    month: "short",
   });
+}
+
+/** Weekday abbreviation, upper-cased, for event row date block */
+function rowWeekday(iso: string): string {
+  return new Date(iso)
+    .toLocaleDateString("en-GB", { timeZone: "Africa/Harare", weekday: "short" })
+    .toUpperCase();
+}
+
+/** Day number string for event row date block */
+function rowDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", {
+    timeZone: "Africa/Harare",
+    day: "numeric",
+  });
+}
+
+/** "16 Jan to 17 Jan" for tournament rows */
+function formatTournamentRange(e: CoachEvent): string {
+  const start = new Date(e.starts_at).toLocaleDateString("en-GB", {
+    timeZone: "Africa/Harare",
+    day: "numeric",
+    month: "short",
+  });
+  if (!e.ends_at) return start;
+  const end = new Date(e.ends_at).toLocaleDateString("en-GB", {
+    timeZone: "Africa/Harare",
+    day: "numeric",
+    month: "short",
+  });
+  return start === end ? start : `${start} to ${end}`;
+}
+
+/** How many days from today (Harare) until the event's start date */
+function daysUntil(iso: string): number {
+  const eventDay = new Date(harareDate(iso));
+  const todayDay = new Date(harareDate(new Date().toISOString()));
+  return Math.round((eventDay.getTime() - todayDay.getTime()) / 86_400_000);
+}
+
+/** "Today" / "Tomorrow" / "In N days" / "In progress" label for Next Up card */
+function nextUpCountdown(e: CoachEvent, nowMs: number): string {
+  if (e.type === "tournament" && new Date(e.starts_at).getTime() < nowMs) {
+    return "In progress";
+  }
+  const d = daysUntil(e.starts_at);
+  if (d === 0) return "Today";
+  if (d === 1) return "Tomorrow";
+  if (d > 1) return `In ${d} days`;
+  return "";
 }
 
 // ── Form types ─────────────────────────────────────────────────────────────
@@ -255,19 +296,21 @@ function buildPatchBody(form: EventForm, original: CoachEvent): Record<string, u
   return body;
 }
 
-// ── Style helpers (pure — defined outside component) ──────────────────────
+// ── Style helpers — sheet (light cream theme) ──────────────────────────────
 
 function inputCls(hasErr?: boolean): string {
   return [
-    "w-full rounded-xl border px-3 py-3 text-sm outline-none",
-    "focus:ring-2 focus:ring-[#2ecc71] min-h-[44px]",
-    "bg-[#163220] text-white placeholder:text-[#7aab88]",
-    "[color-scheme:dark]",
-    hasErr ? "border-red-500" : "border-[rgba(255,255,255,0.22)]",
+    "w-full rounded-xl px-3 text-base outline-none",
+    "focus:ring-2 focus:ring-[#14532d] min-h-[48px]",
+    "bg-white text-[#17170f] placeholder:text-[#8a8575]",
+    "[color-scheme:light]",
+    hasErr
+      ? "border-2 border-[#b91c1c]"
+      : "border-2 border-[#cfc9b6]",
   ].join(" ");
 }
 
-const labelCls = "block mb-1.5 text-sm font-semibold text-[#c8edd0]";
+const labelCls = "block mb-1.5 text-[13px] font-bold text-[#3d3d33]";
 
 // ── Sub-components (outside main to keep stable references) ───────────────
 
@@ -285,7 +328,7 @@ function TypeTag({ type }: { type: EventType }) {
 
 function FieldError({ msg }: { msg?: string }) {
   if (!msg) return null;
-  return <p className="mt-1 text-xs" style={{ color: "#ef4444" }}>{msg}</p>;
+  return <p className="mt-1 text-xs font-semibold" style={{ color: "#b91c1c" }}>{msg}</p>;
 }
 
 interface EventRowProps {
@@ -301,28 +344,64 @@ function EventRow({ e, nowMs, onEdit, onLogResult }: EventRowProps) {
     e.status !== "played" &&
     new Date(e.starts_at).getTime() < nowMs;
 
+  // Sub-line text
+  let subLine: string;
+  if (e.type === "tournament") {
+    subLine = formatTournamentRange(e);
+    if (e.venue) subLine += ` · ${e.venue}`;
+  } else {
+    subLine = formatDisplayTime(e.starts_at);
+    if (e.venue) subLine += ` · ${e.venue}`;
+    if (e.home_away) {
+      subLine += ` · ${e.home_away.charAt(0).toUpperCase()}${e.home_away.slice(1)}`;
+    }
+    if (e.competition) subLine += ` · ${e.competition}`;
+  }
+
   return (
     <div
-      className="flex items-start gap-3 rounded-xl px-4 py-3"
-      style={{ backgroundColor: "#163220", border: "1px solid rgba(255,255,255,0.1)" }}
+      className="flex items-center gap-3 rounded-2xl"
+      style={{
+        backgroundColor: "rgba(255,255,255,0.10)",
+        padding: "10px 14px",
+      }}
     >
-      <div className="pt-0.5 shrink-0">
-        <TypeTag type={e.type} />
+      {/* Left: date block */}
+      <div
+        className="flex flex-col items-center justify-center shrink-0"
+        style={{ width: 48 }}
+      >
+        <span
+          className="font-bold uppercase leading-none"
+          style={{ fontSize: 11, color: "#c5e3cc" }}
+        >
+          {rowWeekday(e.starts_at)}
+        </span>
+        <span
+          className="font-extrabold text-white leading-tight"
+          style={{ fontSize: 22 }}
+        >
+          {rowDay(e.starts_at)}
+        </span>
       </div>
+
+      {/* Middle: title + sub-line */}
       <div className="flex-1 min-w-0">
-        <p className="font-semibold text-sm text-white leading-snug">{e.title}</p>
-        <p className="text-xs mt-0.5" style={{ color: "#c8edd0" }}>
-          {formatDisplayTime(e.starts_at)}
-          {e.venue ? ` · ${e.venue}` : ""}
-          {e.home_away ? ` · ${e.home_away.charAt(0).toUpperCase()}${e.home_away.slice(1)}` : ""}
-          {e.competition ? ` · ${e.competition}` : ""}
+        <p className="font-bold text-white leading-snug" style={{ fontSize: 15 }}>
+          {e.title}
+        </p>
+        <p className="mt-0.5 truncate" style={{ fontSize: 13, color: "#c5e3cc" }}>
+          {subLine}
         </p>
       </div>
+
+      {/* Right: type tag + actions */}
       <div className="flex items-center gap-1 shrink-0">
+        <TypeTag type={e.type} />
         {isPastUnplayed && (
           <button
             onClick={() => onLogResult(e)}
-            className="rounded-lg px-3 py-2 text-xs font-bold min-h-[44px] transition-colors"
+            className="rounded-lg px-3 py-2 text-xs font-bold min-h-[44px] transition-colors ml-1"
             style={{ backgroundColor: "#2ecc71", color: "#0b2e18" }}
           >
             Log result
@@ -331,7 +410,7 @@ function EventRow({ e, nowMs, onEdit, onLogResult }: EventRowProps) {
         <button
           onClick={() => onEdit(e)}
           className="flex items-center justify-center rounded-lg p-2 min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(255,255,255,0.08)]"
-          style={{ color: "#c8edd0" }}
+          style={{ color: "#c5e3cc" }}
           aria-label="Edit event"
         >
           <ChevronRight size={16} />
@@ -673,7 +752,7 @@ export default function CoachSchedulePage() {
         </div>
       </header>
 
-      <div className="max-w-2xl mx-auto px-4 pb-24 pt-4 space-y-5">
+      <div className="max-w-2xl mx-auto px-4 pb-24 pt-4 space-y-4">
 
         {/* Loading skeletons */}
         {isLoading && (
@@ -681,8 +760,8 @@ export default function CoachSchedulePage() {
             {[...Array(4)].map((_, i) => (
               <div
                 key={i}
-                className="h-16 animate-pulse rounded-xl"
-                style={{ backgroundColor: "#163220" }}
+                className="h-16 animate-pulse rounded-2xl"
+                style={{ backgroundColor: "rgba(255,255,255,0.10)" }}
               />
             ))}
           </div>
@@ -711,124 +790,149 @@ export default function CoachSchedulePage() {
             {/* ── Next up card */}
             {nextUp ? (
               <div
-                className="rounded-2xl p-5"
                 style={{
-                  backgroundColor: "#163220",
-                  border: "1px solid rgba(46,204,113,0.3)",
+                  backgroundColor: "#f7f3e8",
+                  borderRadius: 20,
+                  padding: 18,
                 }}
               >
-                <p
-                  className="text-[10px] font-black uppercase tracking-widest mb-3"
-                  style={{ color: "#2ecc71" }}
-                >
-                  {nextUp.type === "match" ? "Next Match" : "Next Event"}
-                </p>
-                <div className="flex items-start gap-2 flex-wrap mb-1">
-                  <TypeTag type={nextUp.type} />
-                  {nextUp.competition && (
-                    <span className="text-xs" style={{ color: "#c8edd0" }}>
-                      {nextUp.competition}
-                    </span>
-                  )}
+                {/* Top row: pill + countdown */}
+                <div className="flex items-center justify-between mb-3">
+                  <span
+                    className="rounded-full font-bold"
+                    style={{
+                      backgroundColor: "#2ecc71",
+                      color: "#0b2e18",
+                      fontSize: 12,
+                      padding: "4px 12px",
+                    }}
+                  >
+                    {nextUp.type === "match" ? "Next match" : "Next event"}
+                  </span>
+                  <span
+                    className="font-semibold"
+                    style={{ fontSize: 13, color: "#14532d" }}
+                  >
+                    {nextUpCountdown(nextUp, nowMs)}
+                  </span>
                 </div>
-                <p className="text-xl font-black text-white leading-tight mt-2">
+
+                {/* Title */}
+                <p
+                  className="font-extrabold leading-tight"
+                  style={{ fontSize: 21, color: "#17170f" }}
+                >
                   {nextUp.title}
                 </p>
-                <p className="text-sm mt-1" style={{ color: "#c8edd0" }}>
-                  {formatDisplayDate(nextUp.starts_at)} · {formatDisplayTime(nextUp.starts_at)}
+
+                {/* Date / time line */}
+                <p className="mt-1" style={{ fontSize: 14, color: "#3d3d33" }}>
+                  {nextUp.type === "tournament"
+                    ? formatTournamentRange(nextUp)
+                    : `${formatNextUpDate(nextUp.starts_at)}, ${formatDisplayTime(nextUp.starts_at)}${nextUp.home_away ? ` · ${nextUp.home_away.charAt(0).toUpperCase()}${nextUp.home_away.slice(1)}` : ""}`}
                 </p>
+
+                {/* Venue line */}
                 {nextUp.venue && (
-                  <p className="text-sm mt-0.5" style={{ color: "#c8edd0" }}>
+                  <p className="mt-0.5" style={{ fontSize: 14, color: "#3d3d33" }}>
                     {nextUp.venue}
-                    {nextUp.home_away ? ` · ${nextUp.home_away}` : ""}
                   </p>
                 )}
-                <div className="flex gap-2 mt-4">
-                  <button
-                    onClick={() => openEdit(nextUp)}
-                    className="rounded-xl px-5 py-2.5 text-sm font-bold min-h-[44px] transition-colors"
-                    style={{ backgroundColor: "#2ecc71", color: "#0b2e18" }}
-                  >
-                    Edit
-                  </button>
-                </div>
+
+                {/* Edit button — full width */}
+                <button
+                  onClick={() => openEdit(nextUp)}
+                  className="w-full flex items-center justify-center font-bold text-white mt-4 transition-colors"
+                  style={{
+                    backgroundColor: "#14532d",
+                    borderRadius: 12,
+                    height: 44,
+                    fontSize: 15,
+                  }}
+                >
+                  Edit
+                </button>
               </div>
             ) : (
               <div
-                className="rounded-2xl px-5 py-10 text-center"
+                className="px-5 py-10 text-center"
                 style={{
-                  backgroundColor: "#163220",
-                  border: "1px dashed rgba(255,255,255,0.18)",
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                  borderRadius: 20,
+                  border: "1px dashed rgba(255,255,255,0.22)",
                 }}
               >
-                <CalendarDays size={28} className="mx-auto mb-3" style={{ color: "#c8edd0" }} />
+                <CalendarDays size={28} className="mx-auto mb-3" style={{ color: "#c5e3cc" }} />
                 <p className="font-bold text-white">Nothing scheduled yet</p>
-                <p className="text-sm mt-1 mb-5" style={{ color: "#c8edd0" }}>
+                <p className="mt-1 mb-5" style={{ fontSize: 14, color: "#c5e3cc" }}>
                   Add your first match, training session or tournament.
                 </p>
                 <button
                   onClick={openAdd}
-                  className="rounded-xl px-5 py-2.5 text-sm font-bold min-h-[44px]"
-                  style={{ backgroundColor: "#2ecc71", color: "#0b2e18" }}
+                  className="rounded-xl px-5 py-2.5 text-sm font-bold min-h-[44px] text-white"
+                  style={{ backgroundColor: "#14532d" }}
                 >
                   Add event
                 </button>
               </div>
             )}
 
-            {/* ── Filter chips */}
-            {upcoming.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4">
-                {(["all", "match", "training", "tournament"] as const).map((f) => {
-                  const active = filter === f;
-                  return (
-                    <button
-                      key={f}
-                      onClick={() => setFilter(f)}
-                      className="rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap capitalize min-h-[44px] shrink-0 transition-colors"
-                      style={
-                        active
-                          ? { backgroundColor: "#2ecc71", color: "#0b2e18" }
-                          : {
-                              backgroundColor: "#163220",
-                              color: "#c8edd0",
-                              border: "1px solid rgba(255,255,255,0.18)",
-                            }
-                      }
-                    >
-                      {f === "all" ? "All" : TYPE_META[f].label}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* ── Filter chips — always visible */}
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4">
+              {(["all", "match", "training", "tournament"] as const).map((f) => {
+                const active = filter === f;
+                return (
+                  <button
+                    key={f}
+                    onClick={() => setFilter(f)}
+                    className="rounded-full whitespace-nowrap shrink-0 min-h-[44px] transition-colors"
+                    style={{
+                      fontSize: 13,
+                      padding: "9px 16px",
+                      fontWeight: active ? 700 : 600,
+                      backgroundColor: active ? "#ffffff" : "rgba(255,255,255,0.12)",
+                      color: active ? "#0b2e18" : "#ffffff",
+                    }}
+                  >
+                    {f === "all" ? "All" : TYPE_META[f].label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* ── Coming up section label */}
+            {(filteredRest.length > 0 || pastUnplayed.length > 0) && (
+              <p
+                className="font-bold uppercase"
+                style={{
+                  fontSize: 12,
+                  letterSpacing: "1px",
+                  color: "#c5e3cc",
+                  marginTop: 4,
+                }}
+              >
+                Coming up
+              </p>
             )}
 
-            {/* ── Coming up grouped list */}
-            {grouped.length === 0 && upcoming.length > 1 && (
-              <p className="text-sm text-center py-4" style={{ color: "#c8edd0" }}>
+            {/* ── Coming up flat list (no per-date headings) */}
+            {grouped.length === 0 && filteredRest.length === 0 && upcoming.length > 1 && (
+              <p className="text-sm text-center py-4" style={{ color: "#c5e3cc" }}>
                 No events match this filter.
               </p>
             )}
 
             {grouped.map(([dateKey, events]) => (
-              <div key={dateKey}>
-                <p
-                  className="text-xs font-black uppercase tracking-wide mb-2"
-                  style={{ color: "#7aab88" }}
-                >
-                  {formatGroupHeading(events[0].starts_at)}
-                </p>
-                <div className="space-y-2">
-                  {events.map((e) => (
-                    <EventRow
-                      key={`${e.id}-${e.occurrence_date ?? e.starts_at}`}
-                      e={e}
-                      nowMs={nowMs}
-                      onEdit={openEdit}
-                      onLogResult={openLogResult}
-                    />
-                  ))}
-                </div>
+              <div key={dateKey} className="space-y-2">
+                {events.map((e) => (
+                  <EventRow
+                    key={`${e.id}-${e.occurrence_date ?? e.starts_at}`}
+                    e={e}
+                    nowMs={nowMs}
+                    onEdit={openEdit}
+                    onLogResult={openLogResult}
+                  />
+                ))}
               </div>
             ))}
 
@@ -836,8 +940,8 @@ export default function CoachSchedulePage() {
             {pastUnplayed.length > 0 && (
               <div>
                 <p
-                  className="text-xs font-black uppercase tracking-wide mb-2"
-                  style={{ color: "#7aab88" }}
+                  className="font-bold uppercase mb-2"
+                  style={{ fontSize: 12, letterSpacing: "1px", color: "#c5e3cc" }}
                 >
                   Past — log missing results
                 </p>
@@ -856,7 +960,7 @@ export default function CoachSchedulePage() {
             )}
 
             {/* ── Footer link */}
-            <p className="text-sm text-center py-2" style={{ color: "#c8edd0" }}>
+            <p className="text-sm text-center py-2" style={{ color: "#c5e3cc" }}>
               Past results are in{" "}
               <Link
                 href="/coach/matches"
@@ -874,7 +978,7 @@ export default function CoachSchedulePage() {
       {sheetOpen && (
         <div
           className="fixed inset-0 z-40"
-          style={{ backgroundColor: "rgba(0,0,0,0.65)" }}
+          style={{ backgroundColor: "rgba(0,0,0,0.55)" }}
           onClick={closeSheet}
         />
       )}
@@ -884,9 +988,8 @@ export default function CoachSchedulePage() {
         <div
           className="fixed bottom-0 left-0 right-0 z-50 schedule-sheet"
           style={{
-            backgroundColor: "#1a3d26",
-            borderTop: "1px solid rgba(255,255,255,0.15)",
-            borderRadius: "16px 16px 0 0",
+            backgroundColor: "#f7f3e8",
+            borderRadius: "24px 24px 0 0",
             maxHeight: "90vh",
             overflowY: "auto",
           }}
@@ -897,19 +1000,22 @@ export default function CoachSchedulePage() {
             <div className="flex justify-center">
               <div
                 className="w-10 h-1 rounded-full"
-                style={{ backgroundColor: "rgba(255,255,255,0.22)" }}
+                style={{ backgroundColor: "#c9c3b0" }}
               />
             </div>
 
             {/* Sheet header */}
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-black text-white">
+              <h2
+                className="font-extrabold leading-none"
+                style={{ fontSize: 22, color: "#17170f" }}
+              >
                 {sheetMode === "edit" ? "Edit event" : "Add event"}
               </h2>
               <button
                 onClick={closeSheet}
-                className="flex items-center justify-center rounded-xl min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(255,255,255,0.08)]"
-                style={{ color: "#c8edd0", fontSize: 22 }}
+                className="flex items-center justify-center rounded-xl min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(0,0,0,0.06)]"
+                style={{ color: "#3d3d33", fontSize: 22 }}
                 aria-label="Close"
               >
                 ×
@@ -920,7 +1026,11 @@ export default function CoachSchedulePage() {
             {sheetMode === "edit" && editingEvent?.repeats_weekly && (
               <div
                 className="rounded-xl px-4 py-3 text-sm font-semibold"
-                style={{ backgroundColor: "#0a2a45", color: "#8ecbff" }}
+                style={{
+                  backgroundColor: "#e8f4ee",
+                  color: "#14532d",
+                  border: "1px solid #14532d",
+                }}
               >
                 Changes apply to every session in this series.
               </div>
@@ -928,8 +1038,12 @@ export default function CoachSchedulePage() {
 
             {/* Type tabs */}
             <div
-              className="flex gap-1 p-1 rounded-xl"
-              style={{ backgroundColor: "#0f2318" }}
+              className="flex gap-1 p-1"
+              style={{
+                backgroundColor: "#e7e1cf",
+                borderRadius: 14,
+                padding: 4,
+              }}
             >
               {(["match", "training", "tournament", "other"] as EventType[]).map((t) => (
                 <button
@@ -939,8 +1053,8 @@ export default function CoachSchedulePage() {
                   className="flex-1 rounded-lg py-2.5 text-xs font-bold capitalize min-h-[44px] transition-colors"
                   style={
                     form.type === t
-                      ? { backgroundColor: "#2ecc71", color: "#0b2e18" }
-                      : { color: "#c8edd0" }
+                      ? { backgroundColor: "#14532d", color: "#ffffff" }
+                      : { color: "#3d3d33", backgroundColor: "transparent" }
                   }
                 >
                   {TYPE_META[t].label}
@@ -953,7 +1067,7 @@ export default function CoachSchedulePage() {
               <>
                 <div>
                   <label className={labelCls}>
-                    Opponent <span style={{ color: "#ef4444" }}>*</span>
+                    Opponent <span style={{ color: "#b91c1c" }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -967,7 +1081,7 @@ export default function CoachSchedulePage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>
-                      Date <span style={{ color: "#ef4444" }}>*</span>
+                      Date <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="date"
@@ -979,7 +1093,7 @@ export default function CoachSchedulePage() {
                   </div>
                   <div>
                     <label className={labelCls}>
-                      Time <span style={{ color: "#ef4444" }}>*</span>
+                      Time <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="time"
@@ -1001,11 +1115,11 @@ export default function CoachSchedulePage() {
                         className="flex-1 rounded-xl py-2.5 text-sm font-semibold capitalize min-h-[44px] transition-colors"
                         style={
                           form.home_away === v
-                            ? { backgroundColor: "#2ecc71", color: "#0b2e18" }
+                            ? { backgroundColor: "#14532d", color: "#ffffff" }
                             : {
-                                backgroundColor: "#163220",
-                                color: "#c8edd0",
-                                border: "1px solid rgba(255,255,255,0.18)",
+                                backgroundColor: "#ffffff",
+                                color: "#17170f",
+                                border: "2px solid #cfc9b6",
                               }
                         }
                       >
@@ -1017,7 +1131,7 @@ export default function CoachSchedulePage() {
                 <div>
                   <label className={labelCls}>
                     Venue{" "}
-                    <span className="font-normal" style={{ color: "#c8edd0" }}>
+                    <span className="font-normal" style={{ color: "#8a8575" }}>
                       (optional)
                     </span>
                   </label>
@@ -1032,7 +1146,7 @@ export default function CoachSchedulePage() {
                 <div>
                   <label className={labelCls}>
                     Competition{" "}
-                    <span className="font-normal" style={{ color: "#c8edd0" }}>
+                    <span className="font-normal" style={{ color: "#8a8575" }}>
                       (optional)
                     </span>
                   </label>
@@ -1052,7 +1166,7 @@ export default function CoachSchedulePage() {
               <>
                 <div>
                   <label className={labelCls}>
-                    Session title <span style={{ color: "#ef4444" }}>*</span>
+                    Session title <span style={{ color: "#b91c1c" }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -1066,7 +1180,7 @@ export default function CoachSchedulePage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>
-                      Date <span style={{ color: "#ef4444" }}>*</span>
+                      Date <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="date"
@@ -1078,7 +1192,7 @@ export default function CoachSchedulePage() {
                   </div>
                   <div>
                     <label className={labelCls}>
-                      Time <span style={{ color: "#ef4444" }}>*</span>
+                      Time <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="time"
@@ -1092,7 +1206,7 @@ export default function CoachSchedulePage() {
                 <div>
                   <label className={labelCls}>
                     Venue{" "}
-                    <span className="font-normal" style={{ color: "#c8edd0" }}>
+                    <span className="font-normal" style={{ color: "#8a8575" }}>
                       (optional)
                     </span>
                   </label>
@@ -1105,18 +1219,20 @@ export default function CoachSchedulePage() {
                   />
                 </div>
                 <div
-                  className="flex items-center justify-between rounded-xl px-4 min-h-[44px]"
+                  className="flex items-center justify-between rounded-xl px-4 min-h-[48px]"
                   style={{
-                    border: "1px solid rgba(255,255,255,0.18)",
-                    backgroundColor: "#163220",
+                    border: "2px solid #cfc9b6",
+                    backgroundColor: "#ffffff",
                   }}
                 >
-                  <span className="text-sm font-semibold text-white">Repeats every week</span>
+                  <span className="text-sm font-semibold" style={{ color: "#17170f" }}>
+                    Repeats every week
+                  </span>
                   <button
                     type="button"
                     onClick={() => setForm((f) => ({ ...f, repeats_weekly: !f.repeats_weekly }))}
                     className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
-                    style={{ backgroundColor: form.repeats_weekly ? "#2ecc71" : "rgba(255,255,255,0.15)" }}
+                    style={{ backgroundColor: form.repeats_weekly ? "#14532d" : "#cfc9b6" }}
                     aria-pressed={form.repeats_weekly}
                     aria-label="Repeat weekly toggle"
                   >
@@ -1130,7 +1246,7 @@ export default function CoachSchedulePage() {
                   <div>
                     <label className={labelCls}>
                       End date{" "}
-                      <span className="font-normal" style={{ color: "#c8edd0" }}>
+                      <span className="font-normal" style={{ color: "#8a8575" }}>
                         (optional)
                       </span>
                     </label>
@@ -1150,7 +1266,7 @@ export default function CoachSchedulePage() {
               <>
                 <div>
                   <label className={labelCls}>
-                    Tournament name <span style={{ color: "#ef4444" }}>*</span>
+                    Tournament name <span style={{ color: "#b91c1c" }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -1164,7 +1280,7 @@ export default function CoachSchedulePage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>
-                      Start date <span style={{ color: "#ef4444" }}>*</span>
+                      Start date <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="date"
@@ -1176,7 +1292,7 @@ export default function CoachSchedulePage() {
                   </div>
                   <div>
                     <label className={labelCls}>
-                      End date <span style={{ color: "#ef4444" }}>*</span>
+                      End date <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="date"
@@ -1190,7 +1306,7 @@ export default function CoachSchedulePage() {
                 <div>
                   <label className={labelCls}>
                     Venue{" "}
-                    <span className="font-normal" style={{ color: "#c8edd0" }}>
+                    <span className="font-normal" style={{ color: "#8a8575" }}>
                       (optional)
                     </span>
                   </label>
@@ -1210,7 +1326,7 @@ export default function CoachSchedulePage() {
               <>
                 <div>
                   <label className={labelCls}>
-                    Title <span style={{ color: "#ef4444" }}>*</span>
+                    Title <span style={{ color: "#b91c1c" }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -1224,7 +1340,7 @@ export default function CoachSchedulePage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>
-                      Date <span style={{ color: "#ef4444" }}>*</span>
+                      Date <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="date"
@@ -1236,7 +1352,7 @@ export default function CoachSchedulePage() {
                   </div>
                   <div>
                     <label className={labelCls}>
-                      Time <span style={{ color: "#ef4444" }}>*</span>
+                      Time <span style={{ color: "#b91c1c" }}>*</span>
                     </label>
                     <input
                       type="time"
@@ -1250,7 +1366,7 @@ export default function CoachSchedulePage() {
                 <div>
                   <label className={labelCls}>
                     Venue{" "}
-                    <span className="font-normal" style={{ color: "#c8edd0" }}>
+                    <span className="font-normal" style={{ color: "#8a8575" }}>
                       (optional)
                     </span>
                   </label>
@@ -1267,7 +1383,7 @@ export default function CoachSchedulePage() {
 
             {/* Sheet-level error */}
             {sheetError && (
-              <p className="text-sm font-semibold" style={{ color: "#fca5a5" }}>
+              <p className="text-sm font-semibold" style={{ color: "#b91c1c" }}>
                 {sheetError}
               </p>
             )}
@@ -1277,22 +1393,28 @@ export default function CoachSchedulePage() {
               <button
                 onClick={handleSaveEvent}
                 disabled={saveEvent.isPending}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold min-h-[44px] transition-opacity disabled:opacity-60"
-                style={{ backgroundColor: "#2ecc71", color: "#0b2e18" }}
+                className="flex-1 flex items-center justify-center gap-2 font-bold text-white transition-opacity disabled:opacity-60"
+                style={{
+                  backgroundColor: "#14532d",
+                  borderRadius: 14,
+                  height: 52,
+                  fontSize: 17,
+                }}
               >
                 {saveEvent.isPending ? (
-                  <><Loader2 size={15} className="animate-spin" /> Saving…</>
+                  <><Loader2 size={16} className="animate-spin" /> Saving…</>
                 ) : (
                   "Save"
                 )}
               </button>
               <button
                 onClick={closeSheet}
-                className="rounded-xl px-5 py-3 text-sm font-semibold min-h-[44px] transition-colors"
+                className="rounded-xl px-5 font-semibold min-h-[44px] transition-colors"
                 style={{
-                  backgroundColor: "#163220",
-                  color: "#c8edd0",
-                  border: "1px solid rgba(255,255,255,0.18)",
+                  backgroundColor: "transparent",
+                  color: "#14532d",
+                  border: "2px solid #14532d",
+                  fontSize: 15,
                 }}
               >
                 Cancel
@@ -1303,15 +1425,15 @@ export default function CoachSchedulePage() {
             {sheetMode === "edit" && editingEvent && (
               <div
                 className="border-t pt-4 space-y-1"
-                style={{ borderColor: "rgba(255,255,255,0.1)" }}
+                style={{ borderColor: "#e3ddd0" }}
               >
                 {/* Cancel event */}
                 {cancelConfirmId === editingEvent.id ? (
                   <div
                     className="rounded-xl px-4 py-4 space-y-3"
-                    style={{ backgroundColor: "#2a1515" }}
+                    style={{ backgroundColor: "#fde8e8" }}
                   >
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold" style={{ color: "#7f1d1d" }}>
                       {editingEvent.repeats_weekly
                         ? "This is a weekly repeating session. Cancelling will cancel the whole series, not just this date. Proceed?"
                         : "Cancel this event?"}
@@ -1320,8 +1442,8 @@ export default function CoachSchedulePage() {
                       <button
                         onClick={() => cancelEvent.mutate(editingEvent.id)}
                         disabled={cancelEvent.isPending}
-                        className="rounded-xl px-4 py-2.5 text-sm font-bold min-h-[44px] transition-opacity disabled:opacity-60"
-                        style={{ backgroundColor: "#ef4444", color: "#fff" }}
+                        className="rounded-xl px-4 py-2.5 text-sm font-bold min-h-[44px] transition-opacity disabled:opacity-60 text-white"
+                        style={{ backgroundColor: "#b91c1c" }}
                       >
                         {cancelEvent.isPending ? "Cancelling…" : "Yes, cancel"}
                       </button>
@@ -1329,9 +1451,9 @@ export default function CoachSchedulePage() {
                         onClick={() => setCancelConfirmId(null)}
                         className="rounded-xl px-4 py-2.5 text-sm font-semibold min-h-[44px]"
                         style={{
-                          backgroundColor: "#163220",
-                          color: "#c8edd0",
-                          border: "1px solid rgba(255,255,255,0.18)",
+                          backgroundColor: "transparent",
+                          color: "#b91c1c",
+                          border: "2px solid #b91c1c",
                         }}
                       >
                         Go back
@@ -1341,8 +1463,8 @@ export default function CoachSchedulePage() {
                 ) : (
                   <button
                     onClick={() => setCancelConfirmId(editingEvent.id)}
-                    className="w-full text-left rounded-xl px-4 py-3 text-sm font-semibold min-h-[44px] transition-colors hover:bg-[rgba(239,68,68,0.08)]"
-                    style={{ color: "#fca5a5" }}
+                    className="w-full text-left rounded-xl px-4 py-3 text-sm font-semibold min-h-[44px] transition-colors hover:bg-[rgba(185,28,28,0.06)]"
+                    style={{ color: "#b91c1c" }}
                   >
                     Cancel event
                   </button>
@@ -1352,17 +1474,17 @@ export default function CoachSchedulePage() {
                 {deleteConfirmId === editingEvent.id ? (
                   <div
                     className="rounded-xl px-4 py-4 space-y-3"
-                    style={{ backgroundColor: "#2a1515" }}
+                    style={{ backgroundColor: "#fde8e8" }}
                   >
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold" style={{ color: "#7f1d1d" }}>
                       Delete this event permanently?
                     </p>
                     <div className="flex gap-2">
                       <button
                         onClick={() => deleteEvent.mutate(editingEvent.id)}
                         disabled={deleteEvent.isPending}
-                        className="rounded-xl px-4 py-2.5 text-sm font-bold min-h-[44px] transition-opacity disabled:opacity-60"
-                        style={{ backgroundColor: "#ef4444", color: "#fff" }}
+                        className="rounded-xl px-4 py-2.5 text-sm font-bold min-h-[44px] transition-opacity disabled:opacity-60 text-white"
+                        style={{ backgroundColor: "#b91c1c" }}
                       >
                         {deleteEvent.isPending ? "Deleting…" : "Delete"}
                       </button>
@@ -1370,9 +1492,9 @@ export default function CoachSchedulePage() {
                         onClick={() => setDeleteConfirmId(null)}
                         className="rounded-xl px-4 py-2.5 text-sm font-semibold min-h-[44px]"
                         style={{
-                          backgroundColor: "#163220",
-                          color: "#c8edd0",
-                          border: "1px solid rgba(255,255,255,0.18)",
+                          backgroundColor: "transparent",
+                          color: "#b91c1c",
+                          border: "2px solid #b91c1c",
                         }}
                       >
                         Go back
@@ -1382,8 +1504,8 @@ export default function CoachSchedulePage() {
                 ) : (
                   <button
                     onClick={() => setDeleteConfirmId(editingEvent.id)}
-                    className="w-full text-left rounded-xl px-4 py-3 text-sm font-semibold min-h-[44px] transition-colors hover:bg-[rgba(239,68,68,0.08)]"
-                    style={{ color: "#f87171" }}
+                    className="w-full text-left rounded-xl px-4 py-3 text-sm font-semibold min-h-[44px] transition-colors hover:bg-[rgba(185,28,28,0.06)]"
+                    style={{ color: "#b91c1c" }}
                   >
                     Delete event
                   </button>
@@ -1399,9 +1521,8 @@ export default function CoachSchedulePage() {
         <div
           className="fixed bottom-0 left-0 right-0 z-50 schedule-sheet"
           style={{
-            backgroundColor: "#1a3d26",
-            borderTop: "1px solid rgba(255,255,255,0.15)",
-            borderRadius: "16px 16px 0 0",
+            backgroundColor: "#f7f3e8",
+            borderRadius: "24px 24px 0 0",
             maxHeight: "90vh",
             overflowY: "auto",
           }}
@@ -1411,16 +1532,21 @@ export default function CoachSchedulePage() {
             <div className="flex justify-center">
               <div
                 className="w-10 h-1 rounded-full"
-                style={{ backgroundColor: "rgba(255,255,255,0.22)" }}
+                style={{ backgroundColor: "#c9c3b0" }}
               />
             </div>
 
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-black text-white">Log result</h2>
+              <h2
+                className="font-extrabold leading-none"
+                style={{ fontSize: 22, color: "#17170f" }}
+              >
+                Log result
+              </h2>
               <button
                 onClick={closeLogSheet}
-                className="flex items-center justify-center rounded-xl min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(255,255,255,0.08)]"
-                style={{ color: "#c8edd0", fontSize: 22 }}
+                className="flex items-center justify-center rounded-xl min-h-[44px] min-w-[44px] transition-colors hover:bg-[rgba(0,0,0,0.06)]"
+                style={{ color: "#3d3d33", fontSize: 22 }}
                 aria-label="Close"
               >
                 ×
@@ -1459,11 +1585,11 @@ export default function CoachSchedulePage() {
                     className="flex-1 rounded-xl py-2.5 text-sm font-semibold capitalize min-h-[44px] transition-colors"
                     style={
                       logForm.venue === v
-                        ? { backgroundColor: "#2ecc71", color: "#0b2e18" }
+                        ? { backgroundColor: "#14532d", color: "#ffffff" }
                         : {
-                            backgroundColor: "#163220",
-                            color: "#c8edd0",
-                            border: "1px solid rgba(255,255,255,0.18)",
+                            backgroundColor: "#ffffff",
+                            color: "#17170f",
+                            border: "2px solid #cfc9b6",
                           }
                     }
                   >
@@ -1504,7 +1630,7 @@ export default function CoachSchedulePage() {
                 className={inputCls()}
               >
                 {FORMATIONS.map((f) => (
-                  <option key={f} value={f} style={{ backgroundColor: "#1a3d26", color: "#fff" }}>
+                  <option key={f} value={f} style={{ backgroundColor: "#ffffff", color: "#17170f" }}>
                     {f}
                   </option>
                 ))}
@@ -1514,7 +1640,7 @@ export default function CoachSchedulePage() {
             <div>
               <label className={labelCls}>
                 Goalscorers{" "}
-                <span className="font-normal" style={{ color: "#c8edd0" }}>
+                <span className="font-normal" style={{ color: "#8a8575" }}>
                   (optional)
                 </span>
               </label>
@@ -1553,7 +1679,7 @@ export default function CoachSchedulePage() {
             <div>
               <label className={labelCls}>
                 Notes{" "}
-                <span className="font-normal" style={{ color: "#c8edd0" }}>
+                <span className="font-normal" style={{ color: "#8a8575" }}>
                   (optional)
                 </span>
               </label>
@@ -1567,7 +1693,7 @@ export default function CoachSchedulePage() {
             </div>
 
             {logSheetError && (
-              <p className="text-sm font-semibold" style={{ color: "#fca5a5" }}>
+              <p className="text-sm font-semibold" style={{ color: "#b91c1c" }}>
                 {logSheetError}
               </p>
             )}
@@ -1576,22 +1702,28 @@ export default function CoachSchedulePage() {
               <button
                 onClick={handleSaveResult}
                 disabled={logResult.isPending || linkMatch.isPending}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold min-h-[44px] transition-opacity disabled:opacity-60"
-                style={{ backgroundColor: "#2ecc71", color: "#0b2e18" }}
+                className="flex-1 flex items-center justify-center gap-2 font-bold text-white transition-opacity disabled:opacity-60"
+                style={{
+                  backgroundColor: "#14532d",
+                  borderRadius: 14,
+                  height: 52,
+                  fontSize: 17,
+                }}
               >
                 {logResult.isPending || linkMatch.isPending ? (
-                  <><Loader2 size={15} className="animate-spin" /> Saving…</>
+                  <><Loader2 size={16} className="animate-spin" /> Saving…</>
                 ) : (
                   "Save result"
                 )}
               </button>
               <button
                 onClick={closeLogSheet}
-                className="rounded-xl px-5 py-3 text-sm font-semibold min-h-[44px]"
+                className="rounded-xl px-5 font-semibold min-h-[44px]"
                 style={{
-                  backgroundColor: "#163220",
-                  color: "#c8edd0",
-                  border: "1px solid rgba(255,255,255,0.18)",
+                  backgroundColor: "transparent",
+                  color: "#14532d",
+                  border: "2px solid #14532d",
+                  fontSize: 15,
                 }}
               >
                 Cancel
