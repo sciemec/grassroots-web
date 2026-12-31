@@ -93,6 +93,8 @@ export default function AdminAnnouncementsPage() {
 
   const publish = async () => {
     if (!form.title.trim() || !form.body.trim()) return;
+    const audience = form.target_role === "all" ? "ALL users" : `every ${form.target_role}`;
+    if (!window.confirm(`Are you sure you want to send "${form.title.trim()}" to ${audience}?`)) return;
     setSaving(true);
     setBroadcastResult(null);
 

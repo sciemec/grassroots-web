@@ -9,6 +9,7 @@ import {
   UserCheck, Filter, X, Check, AlertTriangle, RefreshCw,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { confirmRoleChange, confirmSuspend } from "@/lib/admin-confirm";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
 
@@ -627,6 +628,12 @@ export default function AdminUsersPage() {
     mutationFn: (id: string) => api.post(`/admin/users/${id}/toggle-active`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-users"] }),
   });
+
+  // Suspending asks first; re-activating does not.
+  const toggleUser = (u: AdminUser) => {
+    if (u.is_active && !confirmSuspend(displayName(u.name, u.age_group))) return;
+    toggleMutation.mutate(u.id);
+  };
 
   const roleMutation = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) =>
@@ -1469,7 +1476,7 @@ export default function AdminUsersPage() {
               <UserCard
                 key={u.id}
                 u={u}
-                onToggle={() => toggleMutation.mutate(u.id)}
+                onToggle={() => toggleUser(u)}
                 toggling={toggleMutation.isPending && (toggleMutation.variables as string) === u.id}
               />
             ))}
@@ -1542,7 +1549,9 @@ export default function AdminUsersPage() {
                                 return (
                                   <button
                                     key={r}
-                                    onClick={() => roleMutation.mutate({ id: u.id, role: r })}
+                                    onClick={() => {
+                                      if (confirmRoleChange(safeName, u.role, r)) roleMutation.mutate({ id: u.id, role: r });
+                                    }}
                                     disabled={roleMutation.isPending && roleMutation.variables?.id === u.id}
                                     className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs capitalize hover:bg-gray-50 first:rounded-t-xl last:rounded-b-xl"
                                     style={{ color: rp2.text }}
@@ -1589,7 +1598,7 @@ export default function AdminUsersPage() {
                             View
                           </Link>
                           <button
-                            onClick={() => toggleMutation.mutate(u.id)}
+                            onClick={() => toggleUser(u)}
                             disabled={toggleMutation.isPending && (toggleMutation.variables as string) === u.id}
                             className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 transition-colors ${
                               !u.is_active

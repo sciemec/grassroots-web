@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { confirmRoleChange, confirmSuspend } from "@/lib/admin-confirm";
 import {
   ArrowLeft,
   User,
@@ -300,7 +301,9 @@ export default function AdminUserDetailPage() {
                     return (
                       <button
                         key={r}
-                        onClick={() => roleMutation.mutate(r)}
+                        onClick={() => {
+                          if (confirmRoleChange(u.name ?? "this user", u.role, r)) roleMutation.mutate(r);
+                        }}
                         disabled={roleMutation.isPending}
                         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs capitalize hover:bg-gray-50 first:rounded-t-xl last:rounded-b-xl"
                         style={{ color: rp2.text }}
@@ -315,7 +318,10 @@ export default function AdminUserDetailPage() {
 
               {/* Suspend / Activate */}
               <button
-                onClick={() => toggleMutation.mutate()}
+                onClick={() => {
+                  if (active && !confirmSuspend(u.name ?? "this user")) return;
+                  toggleMutation.mutate();
+                }}
                 disabled={toggleMutation.isPending}
                 className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50 ${
                   active

@@ -212,7 +212,11 @@ export default function AdminSubscriptionsPage() {
                         <td className="px-4 py-3">
                           {s.status !== "cancelled" && (
                             <button
-                              onClick={() => cancelMutation.mutate(s.id)}
+                              onClick={() => {
+                                if (window.confirm(`Are you sure you want to cancel the ${s.plan} subscription for ${s.user_name}?`)) {
+                                  cancelMutation.mutate(s.id);
+                                }
+                              }}
                               disabled={cancelling}
                               className="flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
                             >
