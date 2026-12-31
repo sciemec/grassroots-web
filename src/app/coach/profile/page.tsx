@@ -202,12 +202,13 @@ export default function CoachProfilePage() {
             <div className="sm:col-span-2">
               <label className={labelCls}>Bio / About</label>
               <textarea
-                {...register("bio")}
+                {...register("bio", { maxLength: { value: 500, message: "Bio must be 500 characters or fewer." } })}
                 rows={4}
                 maxLength={500}
                 placeholder="Tell scouts and players about your coaching philosophy…"
                 className={`${inputCls} resize-none`}
               />
+              {errors.bio && <p className="mt-1 text-xs text-destructive">{errors.bio.message}</p>}
             </div>
           </div>
         </div>
