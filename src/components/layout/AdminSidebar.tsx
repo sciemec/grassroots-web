@@ -8,7 +8,7 @@ import {
   Home, Users, UserCircle, Target, Globe, LogOut, Menu, X,
   ShieldCheck, Search, CreditCard, BarChart3, Megaphone, Film,
   MessageSquare, Building2, Activity, Radio, Smartphone, Sparkles,
-  ChevronLeft, ChevronRight, Tag, Share2, LayoutGrid,
+  ChevronLeft, ChevronRight, Tag, Share2, LayoutGrid, CalendarDays,
 } from 'lucide-react';
 import { useAuthStore } from '@/lib/auth-store';
 import { useSidebarStore } from '@/lib/sidebar-store';
@@ -34,7 +34,8 @@ const ADMIN_TOOLS = [
   { href: '/admin/pwa',            label: 'PWA Stats',       icon: <Smartphone size={16} /> },
   { href: '/admin/player-preview', label: 'Player Preview',  icon: <Sparkles size={16} /> },
   { href: '/admin/talent-cards',   label: 'Talent Cards',    icon: <LayoutGrid size={16} /> },
-  { href: '/admin/facebook-queue', label: 'Facebook Queue',  icon: <Share2 size={16} /> },
+  { href: '/admin/facebook-queue',    label: 'Facebook Queue',   icon: <Share2 size={16} /> },
+  { href: '/admin/featured-fixtures', label: 'Featured Fixtures', icon: <CalendarDays size={16} /> },
 ];
 
 const HUB_LINKS = [

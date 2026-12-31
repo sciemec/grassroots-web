@@ -30,6 +30,7 @@ interface CoachEvent {
   status: EventStatus;
   match_id?: string | null;
   occurrence_date?: string | null;
+  grs_may_feature?: boolean;
 }
 
 interface LogResultForm {
@@ -183,6 +184,7 @@ interface EventForm {
   tournament_name: string;
   start_date: string;
   end_date: string;
+  grs_may_feature: boolean;
 }
 
 const EMPTY_FORM: EventForm = {
@@ -191,6 +193,7 @@ const EMPTY_FORM: EventForm = {
   home_away: "home", venue: "", competition: "",
   title: "", repeats_weekly: false, repeat_until: "",
   tournament_name: "", start_date: "", end_date: "",
+  grs_may_feature: false,
 };
 
 function eventToForm(e: CoachEvent): EventForm {
@@ -208,6 +211,7 @@ function eventToForm(e: CoachEvent): EventForm {
     tournament_name: e.type === "tournament" ? e.title : "",
     start_date: e.type === "tournament" ? harareDate(e.starts_at) : "",
     end_date: e.type === "tournament" && e.ends_at ? harareDate(e.ends_at) : "",
+    grs_may_feature: e.grs_may_feature ?? false,
   };
 }
 
@@ -223,6 +227,7 @@ function buildPostBody(form: EventForm): Record<string, unknown> {
       home_away: form.home_away,
       ...(form.venue ? { venue: form.venue } : {}),
       ...(form.competition ? { competition: form.competition } : {}),
+      grs_may_feature: form.grs_may_feature,
     };
   }
   if (form.type === "training") {
@@ -242,6 +247,7 @@ function buildPostBody(form: EventForm): Record<string, unknown> {
       starts_at: `${form.start_date}T00:00:00+02:00`,
       ends_at: `${form.end_date}T23:59:00+02:00`,
       ...(form.venue ? { venue: form.venue } : {}),
+      grs_may_feature: form.grs_may_feature,
     };
   }
   // other — no ends_at
@@ -264,6 +270,7 @@ function buildPatchBody(form: EventForm, original: CoachEvent): Record<string, u
     // so we always send them so emptying a field actually clears it.
     body.venue = form.venue || null;
     body.competition = form.competition || null;
+    body.grs_may_feature = form.grs_may_feature;
     if (form.date !== harareDate(original.starts_at) || form.time !== harareTime(original.starts_at)) {
       body.starts_at = toHarareISO(form.date, form.time);
     }
@@ -279,6 +286,7 @@ function buildPatchBody(form: EventForm, original: CoachEvent): Record<string, u
   } else if (form.type === "tournament") {
     body.title = form.tournament_name;
     body.venue = form.venue || null;
+    body.grs_may_feature = form.grs_may_feature;
     if (form.start_date !== harareDate(original.starts_at)) {
       body.starts_at = `${form.start_date}T00:00:00+02:00`;
     }
@@ -1087,7 +1095,7 @@ export default function CoachSchedulePage() {
                 <button
                   key={t}
                   type="button"
-                  onClick={() => { setForm((f) => ({ ...f, type: t })); setFormErrors({}); }}
+                  onClick={() => { setForm((f) => ({ ...f, type: t, grs_may_feature: (t === "match" || t === "tournament") ? f.grs_may_feature : false })); setFormErrors({}); }}
                   className="flex-1 rounded-lg py-2.5 text-xs font-bold capitalize min-h-[44px] transition-colors"
                   style={
                     form.type === t
@@ -1268,7 +1276,7 @@ export default function CoachSchedulePage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setForm((f) => ({ ...f, repeats_weekly: !f.repeats_weekly }))}
+                    onClick={() => setForm((f) => ({ ...f, repeats_weekly: !f.repeats_weekly, grs_may_feature: !f.repeats_weekly ? false : f.grs_may_feature }))}
                     className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
                     style={{ backgroundColor: form.repeats_weekly ? "#14532d" : "#cfc9b6" }}
                     aria-pressed={form.repeats_weekly}
@@ -1417,6 +1425,30 @@ export default function CoachSchedulePage() {
                   />
                 </div>
               </>
+            )}
+
+            {/* ── GRS feature opt-in (match / tournament only, not weekly-repeating) */}
+            {(form.type === "match" || form.type === "tournament") && !form.repeats_weekly && (
+              <div
+                className="rounded-xl px-4 py-3"
+                style={{ border: "2px solid #cfc9b6", backgroundColor: "#ffffff" }}
+              >
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.grs_may_feature}
+                    onChange={(e) => setForm((f) => ({ ...f, grs_may_feature: e.target.checked }))}
+                    className="mt-0.5 accent-[#14532d]"
+                    style={{ width: 18, height: 18, flexShrink: 0 }}
+                  />
+                  <span className="text-sm font-semibold" style={{ color: "#17170f" }}>
+                    Let GRS feature this fixture on its social media pages (shows date, time and venue)
+                  </span>
+                </label>
+                <p className="mt-1.5 text-xs" style={{ color: "#8a8575", paddingLeft: 30 }}>
+                  You can untick this any time. GRS never posts your training sessions.
+                </p>
+              </div>
             )}
 
             {/* Sheet-level error */}
