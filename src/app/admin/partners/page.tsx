@@ -12,6 +12,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
+import { confirmSuspendPartner } from "@/lib/admin-confirm";
 
 interface Partner {
   id: string;
@@ -349,7 +350,10 @@ export default function AdminPartnersPage() {
 
                   {partner.status === "verified" && (
                     <button
-                      onClick={() => suspendMutation.mutate({ id: partner.id, n: notes[partner.id] ?? "" })}
+                      onClick={() => {
+                        if (!confirmSuspendPartner(partner.organisation_name)) return;
+                        suspendMutation.mutate({ id: partner.id, n: notes[partner.id] ?? "" });
+                      }}
                       disabled={isPending(partner.id)}
                       style={{
                         padding: "8px 16px", borderRadius: 10,
