@@ -9,6 +9,7 @@ import {
   ShieldCheck, Search, CreditCard, BarChart3, Megaphone, Film,
   MessageSquare, Building2, Activity, Radio, Smartphone, Sparkles,
   ChevronLeft, ChevronRight, Tag, Share2, LayoutGrid, CalendarDays,
+  Trophy, Newspaper,
 } from 'lucide-react';
 import { SHOW_STREAM_CONTROL } from "@/lib/admin-features";
 import { useAuthStore } from '@/lib/auth-store';
@@ -37,6 +38,8 @@ const ADMIN_TOOLS = [
   { href: '/admin/talent-cards',   label: 'Talent Cards',    icon: <LayoutGrid size={16} /> },
   { href: '/admin/facebook-queue',    label: 'Facebook Queue',   icon: <Share2 size={16} /> },
   { href: '/admin/featured-fixtures', label: 'Featured Fixtures', icon: <CalendarDays size={16} /> },
+  { href: '/admin/skill-challenge',   label: 'Skill Challenge',   icon: <Trophy size={16} /> },
+  { href: '/admin/media-requests',    label: 'Media Requests',    icon: <Newspaper size={16} /> },
 ];
 
 const HUB_LINKS = [
