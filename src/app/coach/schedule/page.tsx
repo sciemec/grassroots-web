@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { ArrowLeft, Plus, CalendarDays, Loader2, ChevronRight } from "lucide-react";
+import { ArrowLeft, Plus, CalendarDays, Loader2, ChevronRight, Share2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
 import { safeArray } from "@/lib/safe-array";
@@ -840,19 +840,38 @@ export default function CoachSchedulePage() {
                   </p>
                 )}
 
-                {/* Edit button — full width */}
-                <button
-                  onClick={() => openEdit(nextUp)}
-                  className="w-full flex items-center justify-center font-bold text-white mt-4 transition-colors"
-                  style={{
-                    backgroundColor: "#14532d",
-                    borderRadius: 12,
-                    height: 44,
-                    fontSize: 15,
-                  }}
-                >
-                  Edit
-                </button>
+                {/* Edit + Make card buttons */}
+                <div className="flex gap-2 mt-4">
+                  <button
+                    onClick={() => openEdit(nextUp)}
+                    className="flex items-center justify-center font-bold text-white transition-colors"
+                    style={{
+                      flex: "0 0 60%",
+                      backgroundColor: "#14532d",
+                      borderRadius: 12,
+                      height: 44,
+                      fontSize: 15,
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <Link
+                    href={`/coach/schedule/make-card?eventId=${nextUp.id}&date=${nextUp.occurrence_date ?? harareDate(nextUp.starts_at)}`}
+                    className="flex flex-1 items-center justify-center gap-1.5 font-bold transition-colors"
+                    style={{
+                      backgroundColor: "rgba(20,83,45,0.15)",
+                      color: "#14532d",
+                      border: "2px solid #14532d",
+                      borderRadius: 12,
+                      height: 44,
+                      fontSize: 13,
+                      textDecoration: "none",
+                    }}
+                  >
+                    <Share2 size={14} />
+                    Make card
+                  </Link>
+                </div>
               </div>
             ) : (
               <div
@@ -899,6 +918,24 @@ export default function CoachSchedulePage() {
                   </button>
                 );
               })}
+            </div>
+
+            {/* ── Share this week */}
+            <div className="flex justify-end">
+              <Link
+                href="/coach/schedule/make-card?mode=week"
+                className="flex items-center gap-1.5 rounded-full font-semibold transition-colors min-h-[36px]"
+                style={{
+                  fontSize: 12,
+                  padding: "6px 14px",
+                  backgroundColor: "rgba(255,255,255,0.10)",
+                  color: "#c5e3cc",
+                  textDecoration: "none",
+                }}
+              >
+                <Share2 size={12} />
+                Share this week
+              </Link>
             </div>
 
             {/* ── Coming up section label */}
@@ -1421,6 +1458,23 @@ export default function CoachSchedulePage() {
                 Cancel
               </button>
             </div>
+
+            {/* Make card link — edit mode only, not for cancelled/played */}
+            {sheetMode === "edit" && editingEvent &&
+              editingEvent.status !== "cancelled" &&
+              editingEvent.status !== "played" && (
+              <div className="flex justify-center pt-1">
+                <Link
+                  href={`/coach/schedule/make-card?eventId=${editingEvent.id}&date=${editingEvent.occurrence_date ?? harareDate(editingEvent.starts_at)}`}
+                  className="flex items-center gap-1.5 text-sm font-semibold transition-colors"
+                  style={{ color: "#14532d", textDecoration: "none" }}
+                  onClick={closeSheet}
+                >
+                  <Share2 size={14} />
+                  Make a card for this event →
+                </Link>
+              </div>
+            )}
 
             {/* Cancel / Delete — edit mode only */}
             {sheetMode === "edit" && editingEvent && (
