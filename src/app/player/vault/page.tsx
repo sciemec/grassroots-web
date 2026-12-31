@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Film, Upload, Trash2, Play, X, Plus, Copy, Check,
@@ -1128,9 +1129,9 @@ export default function PlayerVaultPage() {
       <main className="flex-1 overflow-auto p-6 pt-16 lg:pt-6">
         {/* Header */}
         <div className="mb-6">
-          <a href="/player" className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-[#f0b429] transition-colors">
+          <Link href="/player" prefetch={false} className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-[#f0b429] transition-colors">
             <ChevronRight className="h-3.5 w-3.5 rotate-180" /> Player Hub
-          </a>
+          </Link>
           <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold text-[#f0b429]">
             <Film className="h-6 w-6 text-primary" />
             Highlight Vault
@@ -1142,20 +1143,20 @@ export default function PlayerVaultPage() {
 
         {/* My Videos — quick access to Showcase and Capture */}
         <div className="mb-5 grid grid-cols-2 gap-3">
-          <a href="/player/showcase" className="flex items-center gap-3 rounded-xl border border-[#f0b429]/15 bg-card/60 px-4 py-3 transition-colors hover:bg-[#f0b429]/5">
+          <Link href="/player/showcase" prefetch={false} className="flex items-center gap-3 rounded-xl border border-[#f0b429]/15 bg-card/60 px-4 py-3 transition-colors hover:bg-[#f0b429]/5">
             <span className="text-xl">🏅</span>
             <div>
               <p className="text-sm font-semibold text-[#f0b429]">Talent Showcase</p>
               <p className="text-xs text-muted-foreground">Upload skill clips for scouts</p>
             </div>
-          </a>
-          <a href="/player/match-eye" className="flex items-center gap-3 rounded-xl border border-[#f0b429]/15 bg-card/60 px-4 py-3 transition-colors hover:bg-[#f0b429]/5">
+          </Link>
+          <Link href="/player/match-eye" prefetch={false} className="flex items-center gap-3 rounded-xl border border-[#f0b429]/15 bg-card/60 px-4 py-3 transition-colors hover:bg-[#f0b429]/5">
             <span className="text-xl">📷</span>
             <div>
               <p className="text-sm font-semibold text-[#f0b429]">Moment Capture</p>
               <p className="text-xs text-muted-foreground">Record &amp; get THUTO feedback</p>
             </div>
-          </a>
+          </Link>
         </div>
 
         {/* Local mode banner */}

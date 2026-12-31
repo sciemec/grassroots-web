@@ -983,7 +983,7 @@ export default function FootballDrillsLabPage() {
                 <BookmarkCheck className="mx-auto mb-3 h-10 w-10 text-[#1c3d22]/30" />
                 <p className="font-black text-[#1c3d22]">No saved plans yet</p>
                 <p className="mt-1 text-sm text-gray-500">
-                  Complete the field tests on the <a href="/player/assessment" className="underline text-[#1c3d22]">Assessment page</a> and save a drill plan.
+                  Complete the field tests on the <Link href="/player/assessment" prefetch={false} className="underline text-[#1c3d22]">Assessment page</Link> and save a drill plan.
                 </p>
               </div>
             ) : (

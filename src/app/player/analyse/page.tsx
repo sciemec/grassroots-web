@@ -778,11 +778,11 @@ export default function AnalysePage() {
               <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
                 You've used your 1 free AI analysis. Upgrade to Pro to run unlimited biomechanics tests and unlock your full talent profile.
               </p>
-              <a href="/player/subscription"
+              <Link href="/player/subscription" prefetch={false}
                 className="inline-block mt-2 text-xs font-bold px-3 py-1.5 rounded-lg"
                 style={{ background: "#1c3d22", color: "#fff" }}>
                 Upgrade to Pro →
-              </a>
+              </Link>
             </div>
           </div>
         )}

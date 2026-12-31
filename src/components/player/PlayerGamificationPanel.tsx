@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Flame, Star, Zap, Trophy, ChevronRight, CheckCircle2, SkipForward,
   TrendingUp, TrendingDown, Minus, Shield,
@@ -293,9 +294,9 @@ export function PlayerGamificationPanel() {
       ) : (
         <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-5 text-center">
           <p className="text-sm text-white/40 font-medium">No physical attributes measured yet.</p>
-          <a href="/player/attributes" className="text-sm text-[#f0b429] mt-1 block font-semibold">
+          <Link href="/player/attributes" prefetch={false} className="text-sm text-[#f0b429] mt-1 block font-semibold">
             Log your first measurement →
-          </a>
+          </Link>
         </div>
       )}
 
@@ -360,7 +361,7 @@ export function PlayerGamificationPanel() {
           ) : (
             <div className="flex flex-col items-center justify-center py-3">
               <p className="text-sm text-white/30 text-center">No active goal.</p>
-              <a href="/player/goal" className="text-sm text-[#f0b429] mt-1 font-semibold">Set a goal →</a>
+              <Link href="/player/goal" prefetch={false} className="text-sm text-[#f0b429] mt-1 font-semibold">Set a goal →</Link>
             </div>
           )}
         </div>

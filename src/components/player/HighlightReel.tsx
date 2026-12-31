@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Film, Play, X } from "lucide-react";
 import api from "@/lib/api";
 
@@ -72,9 +73,9 @@ export function HighlightReel({
         {mode === "self" ? (
           <p className="text-sm text-emerald-400">
             No highlights yet.{" "}
-            <a href="/player/showcase" className="text-[#f0b429] hover:underline">
+            <Link href="/player/showcase" prefetch={false} className="text-[#f0b429] hover:underline">
               Upload your first skill clip →
-            </a>
+            </Link>
           </p>
         ) : (
           <p className="text-sm text-emerald-400">This player has no public highlights yet.</p>
@@ -95,12 +96,13 @@ export function HighlightReel({
             </span>
           </div>
           {mode === "self" && (
-            <a
+            <Link
               href="/player/showcase"
+              prefetch={false}
               className="text-xs text-muted-foreground transition-colors hover:text-[#f0b429]"
             >
               Manage →
-            </a>
+            </Link>
           )}
         </div>
 

@@ -332,9 +332,9 @@ function PathwayPageInner() {
             style={{ display: 'block', padding: '12px', borderRadius: 10, border: '1px solid #ddd', color: '#555', fontWeight: 700, fontSize: 14, textDecoration: 'none', textAlign: 'center' }}>
             Create free account →
           </a>
-          <a href="/player" style={{ display: 'inline-block', marginTop: 16, fontSize: 12, color: '#999' }}>
+          <Link href="/player" prefetch={false} style={{ display: 'inline-block', marginTop: 16, fontSize: 12, color: '#999' }}>
             ← Back to Player Hub
-          </a>
+          </Link>
         </div>
       </div>
     );

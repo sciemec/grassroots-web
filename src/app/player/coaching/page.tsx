@@ -98,7 +98,7 @@ export default function PlayerCoachingDashboard() {
             className="block py-3 rounded-xl border border-gray-200 text-gray-600 font-bold text-sm mb-4">
             Create free account →
           </a>
-          <a href="/player" className="text-xs text-gray-400 hover:text-gray-600">← Back to Player Hub</a>
+          <Link href="/player" prefetch={false} className="text-xs text-gray-400 hover:text-gray-600">← Back to Player Hub</Link>
         </div>
       </div>
     );

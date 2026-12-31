@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import {
   CheckCircle2, Circle, ChevronRight, Loader2, Gift,
   ShieldCheck, AlertCircle, ExternalLink, Users, DollarSign, Copy, Check, Share2,
@@ -356,9 +357,9 @@ export default function PlayerGiftCardPage() {
                     ? "Verified"
                     : (
                         <span>
-                          <a href="/player/verification" className="font-bold text-[#1a4329] underline">
+                          <Link href="/player/verification" prefetch={false} className="font-bold text-[#1a4329] underline">
                             Get verified ($1)
-                          </a>
+                          </Link>
                           {" "}to unlock your Community Support Card
                         </span>
                       )
@@ -573,9 +574,9 @@ export default function PlayerGiftCardPage() {
                   {!unlock.can_self_payee && (
                     <p className="text-xs text-gray-400 mt-1">
                       &quot;My own account&quot; requires verification.{" "}
-                      <a href="/player/verification" className="text-[#1a4329] font-bold underline">
+                      <Link href="/player/verification" prefetch={false} className="text-[#1a4329] font-bold underline">
                         Get verified to unlock
-                      </a>
+                      </Link>
                     </p>
                   )}
                 </div>
@@ -837,9 +838,9 @@ function CardIdRow({ displayCode, publicCode, copied, onCopy }: {
             <Share2 size={15} />
           </a>
         </div>
-        <a href="/gift-cards/verify" className="text-xs text-[#1a4329] underline">
+        <Link href="/gift-cards/verify" prefetch={false} className="text-xs text-[#1a4329] underline">
           Supporters: check a card ID before you pay →
-        </a>
+        </Link>
       </div>
     </div>
   );
@@ -1134,7 +1135,7 @@ function VideoSelector({ cardId, selected, onSaved }: {
   if (vault.length === 0) return (
     <p className="text-sm text-gray-400 text-center py-4">
       No vault videos yet.{" "}
-      <a href="/player/vault" className="text-[#1a4329] font-bold underline">Upload training clips</a>.
+      <Link href="/player/vault" prefetch={false} className="text-[#1a4329] font-bold underline">Upload training clips</Link>.
     </p>
   );
 
