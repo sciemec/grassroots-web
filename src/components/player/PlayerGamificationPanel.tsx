@@ -11,6 +11,7 @@ import {
   PolarRadiusAxis, ResponsiveContainer, Tooltip,
 } from "recharts";
 import api from "@/lib/api";
+import { useAuthStore } from "@/lib/auth-store";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -122,6 +123,7 @@ const RANK_COLOURS: Record<string, string> = {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function PlayerGamificationPanel() {
+  const token = useAuthStore((s) => s.token);
   const [gam,      setGam]      = useState<GamificationData | null>(null);
   const [statuses, setStatuses] = useState<AttributeStatus[]>([]);
   const [mission,  setMission]  = useState<GoalMission | null>(null);
@@ -130,7 +132,6 @@ export function PlayerGamificationPanel() {
   const [loading,  setLoading]  = useState(true);
 
   useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null;
     if (!token) { setLoading(false); return; }
 
     Promise.allSettled([
@@ -150,7 +151,7 @@ export function PlayerGamificationPanel() {
         }
       }
     }).finally(() => setLoading(false));
-  }, []);
+  }, [token]);
 
   const handleMission = async (status: "done" | "skip") => {
     if (!mission) return;
@@ -164,7 +165,7 @@ export function PlayerGamificationPanel() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-white/5 p-5 animate-pulse mb-6">
+      <div className="rounded-2xl border border-white/10 bg-card p-5 animate-pulse mb-6">
         <div className="h-6 w-40 rounded bg-white/10 mb-3" />
         <div className="h-40 rounded bg-white/5" />
       </div>
@@ -186,30 +187,30 @@ export function PlayerGamificationPanel() {
     <div className="mb-6 space-y-3">
 
       {/* ── Row 1: Level + XP bar ─────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm px-4 py-3">
+      <div className="rounded-2xl border border-white/10 bg-card px-4 py-3">
         <div className="flex items-center justify-between mb-2">
           {/* Level badge */}
           <div className="flex items-center gap-2">
             <span
               className="text-xs font-black px-2.5 py-1 rounded-full"
-              style={{ background: level.colour + "22", color: level.colour, border: `1px solid ${level.colour}44` }}
+              style={{ background: level.colour + "66", color: "#fff", border: `1px solid ${level.colour}` }}
             >
               {level.label}
             </span>
-            <span className="text-xs text-white/50 font-medium">
+            <span className="text-xs text-white/70 font-medium">
               {gam.xpTotal.toLocaleString()} XP
             </span>
           </div>
 
           {/* Streak + Rank */}
           <div className="flex items-center gap-3">
-            <div className={`flex items-center gap-1 text-sm font-bold ${gam.activeToday ? "text-orange-400" : "text-white/40"}`}>
+            <div className={`flex items-center gap-1 text-sm font-bold ${gam.activeToday ? "text-orange-400" : "text-white/70"}`}>
               <Flame className="w-4 h-4" />
               <span>{gam.streak}</span>
             </div>
             <span
               className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-              style={{ background: (RANK_COLOURS[gam.rank] ?? "#6b7280") + "22", color: RANK_COLOURS[gam.rank] ?? "#9ca3af", border: `1px solid ${RANK_COLOURS[gam.rank] ?? "#6b7280"}44` }}
+              style={{ background: (RANK_COLOURS[gam.rank] ?? "#6b7280") + "66", color: "#fff", border: `1px solid ${RANK_COLOURS[gam.rank] ?? "#6b7280"}` }}
             >
               {gam.rank}
             </span>
@@ -224,7 +225,7 @@ export function PlayerGamificationPanel() {
           />
         </div>
         {level.xp_to_next > 0 && (
-          <p className="text-[10px] text-white/30 mt-1">
+          <p className="text-[10px] text-white/70 mt-1">
             {level.xp_to_next.toLocaleString()} XP to next level
           </p>
         )}
@@ -232,10 +233,10 @@ export function PlayerGamificationPanel() {
 
       {/* ── Row 2: Radar chart ────────────────────────────────────────────── */}
       {hasRadar ? (
-        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm px-4 py-4">
+        <div className="rounded-2xl border border-white/10 bg-card px-4 py-4">
           <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Physical Profile</p>
-            <p className="text-[10px] text-white/30">Tap a spoke to expand</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-white/70">Physical Profile</p>
+            <p className="text-[10px] text-white/70">Tap a spoke to expand</p>
           </div>
 
           <div style={{ height: 220 }}>
@@ -270,7 +271,7 @@ export function PlayerGamificationPanel() {
           {/* Expanded category detail */}
           {expanded && expandedStatuses.length > 0 && (
             <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
-              <p className="text-xs font-black uppercase tracking-widest text-white/40 mb-2">{expanded}</p>
+              <p className="text-xs font-black uppercase tracking-widest text-white/70 mb-2">{expanded}</p>
               {expandedStatuses.map((s) => (
                 <div key={s.code} className="flex items-center justify-between">
                   <span className="text-sm text-white/70">{s.display_name}</span>
@@ -281,10 +282,10 @@ export function PlayerGamificationPanel() {
                         style={{ width: `${s.current_percentile}%`, background: s.current_percentile >= 70 ? "#16a34a" : s.current_percentile >= 40 ? "#f0b429" : "#dc2626" }}
                       />
                     </div>
-                    <span className="text-xs font-bold text-white/60 w-8 text-right">{s.current_percentile}%</span>
+                    <span className="text-xs font-bold text-white/70 w-8 text-right">{s.current_percentile}%</span>
                     {s.trend === "improving"  && <TrendingUp   className="w-3 h-3 text-green-400"  />}
                     {s.trend === "declining"  && <TrendingDown className="w-3 h-3 text-red-400"    />}
-                    {(s.trend === "plateau" || s.trend === "stable") && <Minus className="w-3 h-3 text-white/30" />}
+                    {(s.trend === "plateau" || s.trend === "stable") && <Minus className="w-3 h-3 text-white/70" />}
                   </div>
                 </div>
               ))}
@@ -292,8 +293,8 @@ export function PlayerGamificationPanel() {
           )}
         </div>
       ) : (
-        <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-5 text-center">
-          <p className="text-sm text-white/40 font-medium">No physical attributes measured yet.</p>
+        <div className="rounded-2xl border border-white/10 bg-card px-4 py-5 text-center">
+          <p className="text-sm text-white/70 font-medium">No physical attributes measured yet.</p>
           <Link href="/player/attributes" prefetch={false} className="text-sm text-[#f0b429] mt-1 block font-semibold">
             Log your first measurement →
           </Link>
@@ -304,24 +305,24 @@ export function PlayerGamificationPanel() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
 
         {/* Quick stats */}
-        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm px-3 py-3">
-          <p className="text-xs font-black uppercase tracking-widest text-white/40 mb-2">Quick Stats</p>
+        <div className="rounded-2xl border border-white/10 bg-card px-3 py-3">
+          <p className="text-xs font-black uppercase tracking-widest text-white/70 mb-2">Quick Stats</p>
           <div className="space-y-2">
             <div className="flex justify-between">
-              <span className="text-sm text-white/50">Sessions</span>
+              <span className="text-sm text-white/70">Sessions</span>
               <span className="text-sm font-bold text-white/80">{gam.totalSessions}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-sm text-white/50">Total XP</span>
-              <span className="text-sm font-bold" style={{ color: level.colour }}>{gam.xpTotal.toLocaleString()}</span>
+              <span className="text-sm text-white/70">Total XP</span>
+              <span className="text-sm font-bold text-white/80">{gam.xpTotal.toLocaleString()}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-sm text-white/50">Streak</span>
+              <span className="text-sm text-white/70">Streak</span>
               <span className="text-sm font-bold text-orange-400">🔥 {gam.streak}</span>
             </div>
             {gam.dq > 0 && (
               <div className="flex justify-between">
-                <span className="text-sm text-white/50">DQ Score</span>
+                <span className="text-sm text-white/70">DQ Score</span>
                 <span className="text-sm font-bold text-white/80">{gam.dq.toFixed(1)}</span>
               </div>
             )}
@@ -329,8 +330,8 @@ export function PlayerGamificationPanel() {
         </div>
 
         {/* Today's mission */}
-        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm px-3 py-3">
-          <p className="text-xs font-black uppercase tracking-widest text-white/40 mb-2">Today&apos;s Mission</p>
+        <div className="rounded-2xl border border-white/10 bg-card px-3 py-3">
+          <p className="text-xs font-black uppercase tracking-widest text-white/70 mb-2">Today&apos;s Mission</p>
           {mission ? (
             missionDone ? (
               <div className="flex flex-col items-center justify-center py-3">
@@ -351,7 +352,7 @@ export function PlayerGamificationPanel() {
                   <button
                     onClick={() => handleMission("skip")}
                     className="flex-1 text-xs font-bold py-2 rounded-lg text-center min-h-[36px]"
-                    style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.3)", border: "1px solid rgba(255,255,255,0.08)" }}
+                    style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.08)" }}
                   >
                     Skip
                   </button>
@@ -360,7 +361,7 @@ export function PlayerGamificationPanel() {
             )
           ) : (
             <div className="flex flex-col items-center justify-center py-3">
-              <p className="text-sm text-white/30 text-center">No active goal.</p>
+              <p className="text-sm text-white/70 text-center">No active goal.</p>
               <Link href="/player/goal" prefetch={false} className="text-sm text-[#f0b429] mt-1 font-semibold">Set a goal →</Link>
             </div>
           )}
@@ -369,8 +370,8 @@ export function PlayerGamificationPanel() {
 
       {/* ── Row 4: Badges ribbon ──────────────────────────────────────────── */}
       {gam.newBadges && gam.newBadges.length > 0 && (
-        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm px-4 py-3">
-          <p className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-2">Badges Earned</p>
+        <div className="rounded-2xl border border-white/10 bg-card px-4 py-3">
+          <p className="text-[10px] font-black uppercase tracking-widest text-white/70 mb-2">Badges Earned</p>
           <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
             {gam.newBadges.map((badge) => {
               const meta = BADGE_META[badge] ?? { emoji: "🎖️", colour: "#6b7280" };
@@ -378,10 +379,10 @@ export function PlayerGamificationPanel() {
                 <div
                   key={badge}
                   className="flex-shrink-0 flex flex-col items-center gap-1 px-3 py-2 rounded-xl"
-                  style={{ background: meta.colour + "18", border: `1px solid ${meta.colour}33` }}
+                  style={{ background: meta.colour + "66", border: `1px solid ${meta.colour}` }}
                 >
                   <span className="text-lg">{meta.emoji}</span>
-                  <span className="text-[9px] font-bold whitespace-nowrap" style={{ color: meta.colour }}>{badge}</span>
+                  <span className="text-[9px] font-bold whitespace-nowrap text-white">{badge}</span>
                 </div>
               );
             })}
