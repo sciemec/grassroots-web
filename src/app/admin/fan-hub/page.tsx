@@ -31,19 +31,19 @@ interface FanHubVideo {
 type StatusTab = "pending" | "approved";
 
 const CLIP_TYPE_COLOURS: Record<string, string> = {
-  highlight:  "bg-amber-500/20 text-amber-300",
-  full:       "bg-blue-500/20 text-blue-300",
-  goals:      "bg-green-500/20 text-green-300",
-  training:   "bg-purple-500/20 text-purple-300",
-  analysis:   "bg-cyan-500/20 text-cyan-300",
-  live:       "bg-red-500/20 text-red-300",
+  highlight:  "bg-amber-100 text-amber-800",
+  full:       "bg-blue-100 text-blue-800",
+  goals:      "bg-green-100 text-green-800",
+  training:   "bg-purple-100 text-purple-800",
+  analysis:   "bg-cyan-100 text-cyan-800",
+  live:       "bg-red-100 text-red-800",
 };
 
 function VideoSkeleton() {
   return (
     <div className="space-y-3">
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="h-24 animate-pulse rounded-xl bg-white/5" />
+        <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-200" />
       ))}
     </div>
   );
@@ -106,23 +106,23 @@ export default function AdminFanHubPage() {
   if (!hasHydrated || !user) return null;
 
   return (
-    <main className="gs-watermark overflow-auto p-6">
+    <main className="gs-watermark max-w-[100vw] overflow-auto p-6 lg:max-w-none">
         {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link href="/admin" className="rounded-lg p-1.5 hover:bg-muted transition-colors">
+            <Link href="/admin" className="rounded-lg p-1.5 text-[#1a5c2a] hover:bg-black/5 transition-colors">
               <ArrowLeft className="h-4 w-4" />
             </Link>
-            <Film className="h-6 w-6 text-[#f0b429]" />
+            <Film className="h-6 w-6 text-[#c8962a]" />
             <div>
-              <h1 className="text-xl font-bold text-white">Fan Hub Moderation</h1>
-              <p className="text-xs text-white/50">Review and approve community video submissions</p>
+              <h1 className="text-xl font-bold text-[#1a5c2a]">Fan Hub Moderation</h1>
+              <p className="text-xs text-gray-600">Review and approve community video submissions</p>
             </div>
           </div>
           <button
             onClick={() => refetch()}
             disabled={isRefetching}
-            className="flex items-center gap-1.5 rounded-lg bg-white/5 px-3 py-1.5 text-xs text-white/60 transition-colors hover:bg-white/10"
+            className="flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-700 transition-colors hover:bg-gray-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isRefetching ? "animate-spin" : ""}`} />
             Refresh
@@ -137,8 +137,8 @@ export default function AdminFanHubPage() {
               onClick={() => setStatusTab(tab)}
               className={`rounded-lg px-4 py-1.5 text-sm font-medium capitalize transition-colors ${
                 statusTab === tab
-                  ? "bg-[#f0b429] text-[#1a3a1a]"
-                  : "bg-white/5 text-white/60 hover:bg-white/10"
+                  ? "border border-[#1a5c2a] bg-[#1a5c2a] text-white"
+                  : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
               }`}
             >
               {tab}
@@ -155,9 +155,9 @@ export default function AdminFanHubPage() {
         {isLoading || pastEnd ? (
           <VideoSkeleton />
         ) : videos.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-[#f0b429]/10 bg-white/5 text-center">
-            <CheckCircle className="mb-3 h-8 w-8 text-green-400/60" />
-            <p className="text-sm font-medium text-white/60">
+          <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white text-center">
+            <CheckCircle className="mb-3 h-8 w-8 text-green-600" />
+            <p className="text-sm font-medium text-gray-600">
               {statusTab === "pending" ? "No videos awaiting review" : "No approved videos yet"}
             </p>
           </div>
@@ -170,11 +170,11 @@ export default function AdminFanHubPage() {
               return (
                 <div
                   key={video.id}
-                  className="flex items-center gap-4 rounded-xl border border-[#f0b429]/10 bg-white/5 p-4 transition-colors hover:bg-white/[0.07]"
+                  className="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-nowrap"
                 >
                   {/* Thumbnail */}
                   <div
-                    className="relative h-16 w-28 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-black/40"
+                    className="relative h-16 w-28 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-gray-700"
                     onClick={() => setPreviewId(previewId === video.id ? null : video.id)}
                   >
                     {video.thumbnail_url ? (
@@ -186,7 +186,7 @@ export default function AdminFanHubPage() {
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center">
-                        <Film className="h-6 w-6 text-white/20" />
+                        <Film className="h-6 w-6 text-white/50" />
                       </div>
                     )}
                     <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity hover:opacity-100">
@@ -197,28 +197,28 @@ export default function AdminFanHubPage() {
                   {/* Info */}
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${CLIP_TYPE_COLOURS[video.clip_type] ?? "bg-white/10 text-white/50"}`}>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${CLIP_TYPE_COLOURS[video.clip_type] ?? "bg-gray-100 text-gray-700"}`}>
                         {video.clip_type}
                       </span>
                       {video.is_ai_generated && (
-                        <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-purple-300">
+                        <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold uppercase text-purple-800">
                           THUTO AI
                         </span>
                       )}
                       {video.is_live && (
-                        <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-red-300">
+                        <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase text-red-800">
                           LIVE
                         </span>
                       )}
                       {video.report_count >= 3 && (
-                        <span className="flex items-center gap-1 rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300">
+                        <span className="flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">
                           <AlertTriangle className="h-3 w-3" />
                           {video.report_count} reports
                         </span>
                       )}
                     </div>
-                    <p className="truncate text-sm font-medium text-white">{video.title}</p>
-                    <p className="mt-0.5 text-[11px] text-white/40">
+                    <p className="break-words text-sm font-medium text-gray-900 sm:truncate">{video.title}</p>
+                    <p className="mt-0.5 text-xs text-gray-600">
                       {video.uploader_name ?? "Anonymous"}
                       {video.province ? ` · ${video.province}` : ""}
                       {" · "}
@@ -228,12 +228,12 @@ export default function AdminFanHubPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex flex-shrink-0 gap-2">
+                  <div className="flex w-full flex-shrink-0 gap-2 sm:w-auto">
                     {statusTab === "pending" && (
                       <button
                         onClick={() => approveMutation.mutate(video.id)}
                         disabled={isApproving || isDeleting}
-                        className="flex items-center gap-1.5 rounded-lg bg-green-600/20 px-3 py-1.5 text-xs font-semibold text-green-300 transition-colors hover:bg-green-600/30 disabled:opacity-50"
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-green-100 px-3 py-2.5 text-xs font-semibold text-green-800 transition-colors hover:bg-green-200 sm:flex-none sm:py-1.5 disabled:opacity-50"
                       >
                         {isApproving ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -250,7 +250,7 @@ export default function AdminFanHubPage() {
                         }
                       }}
                       disabled={isApproving || isDeleting}
-                      className="flex items-center gap-1.5 rounded-lg bg-red-600/20 px-3 py-1.5 text-xs font-semibold text-red-300 transition-colors hover:bg-red-600/30 disabled:opacity-50"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-100 px-3 py-2.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-200 sm:flex-none sm:py-1.5 disabled:opacity-50"
                     >
                       {isDeleting ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
