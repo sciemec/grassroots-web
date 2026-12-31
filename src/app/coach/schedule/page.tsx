@@ -541,8 +541,17 @@ export default function CoachSchedulePage() {
       editingEvent
         ? api.patch(`/coach/events/${editingEvent.id}`, body)
         : api.post("/coach/events", body),
-    onSuccess: () => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["coach-events"] });
+      // Show "Make card" banner only after a CREATE of a match or tournament
+      if (!editingEvent && (form.type === "match" || form.type === "tournament")) {
+        const ev = res.data?.data ?? res.data;
+        const id: string | undefined = ev?.id;
+        const startsAt: string | undefined = ev?.starts_at;
+        if (id && startsAt) {
+          setMakeCardBanner({ id, date: harareDate(startsAt) });
+        }
+      }
       closeSheet();
     },
     onError: () => setSheetError("Could not save. Please try again."),
@@ -772,6 +781,35 @@ export default function CoachSchedulePage() {
       </header>
 
       <div className="max-w-2xl mx-auto px-4 pb-24 pt-4 space-y-4">
+
+        {/* Make-card prompt banner (after create of Match/Tournament) */}
+        {makeCardBanner && (
+          <div
+            className="rounded-2xl flex items-center justify-between gap-3 px-4 py-3"
+            style={{ backgroundColor: "#f7f3e8" }}
+          >
+            <p className="text-sm font-semibold" style={{ color: "#17170f" }}>
+              Event saved. Make a card for it?
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href={`/coach/schedule/make-card?eventId=${makeCardBanner.id}&date=${makeCardBanner.date}`}
+                className="rounded-xl px-3 text-sm font-bold flex items-center transition-colors"
+                style={{ backgroundColor: "#14532d", color: "#ffffff", minHeight: 44 }}
+              >
+                Make card
+              </Link>
+              <button
+                onClick={() => setMakeCardBanner(null)}
+                className="flex items-center justify-center rounded-xl transition-colors hover:bg-[rgba(0,0,0,0.06)]"
+                style={{ color: "#3d3d33", fontSize: 20, minHeight: 44, minWidth: 44 }}
+                aria-label="Dismiss"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Loading skeletons */}
         {isLoading && (
