@@ -9,7 +9,7 @@ import {
   UserCheck, Filter, X, Check, AlertTriangle, RefreshCw,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { confirmRoleChange, confirmSuspend } from "@/lib/admin-confirm";
+import { adminActionFeedback, confirmRoleChange, confirmSuspend } from "@/lib/admin-confirm";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
 
@@ -625,6 +625,7 @@ export default function AdminUsersPage() {
 
   // ── Mutations ──────────────────────────────────────────────────────────────
   const toggleMutation = useMutation({
+    ...adminActionFeedback,
     mutationFn: (id: string) => api.post(`/admin/users/${id}/toggle-active`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-users"] }),
   });
@@ -636,6 +637,7 @@ export default function AdminUsersPage() {
   };
 
   const roleMutation = useMutation({
+    ...adminActionFeedback,
     mutationFn: ({ id, role }: { id: string; role: string }) =>
       api.patch(`/admin/users/${id}`, { role }),
     onSuccess: () => {

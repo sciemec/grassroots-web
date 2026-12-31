@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { confirmRoleChange, confirmSuspend } from "@/lib/admin-confirm";
+import { adminActionFeedback, confirmRoleChange, confirmSuspend } from "@/lib/admin-confirm";
 import {
   ArrowLeft,
   User,
@@ -160,11 +160,13 @@ export default function AdminUserDetailPage() {
   });
 
   const toggleMutation = useMutation({
+    ...adminActionFeedback,
     mutationFn: () => api.post(`/admin/users/${id}/toggle-active`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-user", id] }),
   });
 
   const roleMutation = useMutation({
+    ...adminActionFeedback,
     mutationFn: (role: string) => api.patch(`/admin/users/${id}`, { role }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-user", id] }),
   });

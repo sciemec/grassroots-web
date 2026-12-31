@@ -7,6 +7,7 @@ import { ArrowLeft, CreditCard, Loader2, AlertTriangle } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
+import { adminActionFeedback } from "@/lib/admin-confirm";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 const GRS_GREEN = "#1a5c2a";
@@ -83,6 +84,7 @@ export default function AdminSubscriptionsPage() {
   });
 
   const cancelMutation = useMutation({
+    ...adminActionFeedback,
     mutationFn: (id: string) => api.put(`/admin/subscriptions/${id}/cancel`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-subscriptions"] });
