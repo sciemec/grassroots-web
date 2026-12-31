@@ -18,6 +18,9 @@ function greeting(): string {
   return "Good evening";
 }
 
+// Hidden, not removed: these lines are made up. Set to true once WIRE shows real news.
+const SHOW_LIVE_WIRE: boolean = false;
+
 const WIRE = [
   "Match Eye: AI tactical analysis — live",
   "xG data updated — Dynamos FC vs Highlanders (90 min logged)",
@@ -121,6 +124,7 @@ export default function AnalystHubPage() {
   const [wireIndex, setWireIndex] = useState(0);
 
   useEffect(() => {
+    if (!SHOW_LIVE_WIRE) return;
     const id = setInterval(() => setWireIndex((p) => (p + 1) % WIRE.length), 4500);
     return () => clearInterval(id);
   }, []);
@@ -170,17 +174,19 @@ export default function AnalystHubPage() {
       </div>
 
       {/* Live wire ticker */}
-      <div style={{ backgroundColor: "#fffbeb", borderBottom: "1px solid #fde68a" }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-3">
-          <span className="shrink-0 inline-flex items-center gap-1 rounded text-[9px] font-black uppercase tracking-widest px-2 py-0.5 text-white"
-            style={{ backgroundColor: "#dc2626" }}>
-            <Radio size={9} className="animate-pulse" /> Live Wire
-          </span>
-          <p className="text-xs font-semibold truncate" style={{ color: "#92400e" }}>
-            {WIRE[wireIndex]}
-          </p>
+      {SHOW_LIVE_WIRE && (
+        <div style={{ backgroundColor: "#fffbeb", borderBottom: "1px solid #fde68a" }}>
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-3">
+            <span className="shrink-0 inline-flex items-center gap-1 rounded text-[9px] font-black uppercase tracking-widest px-2 py-0.5 text-white"
+              style={{ backgroundColor: "#dc2626" }}>
+              <Radio size={9} className="animate-pulse" /> Live Wire
+            </span>
+            <p className="text-xs font-semibold truncate" style={{ color: "#92400e" }}>
+              {WIRE[wireIndex]}
+            </p>
+          </div>
         </div>
-      </div>
+      )}
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
 
