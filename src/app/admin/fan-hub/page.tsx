@@ -83,7 +83,7 @@ export default function AdminFanHubPage() {
   const videos = safeArray<FanHubVideo>(data);
 
   const approveMutation = useMutation({
-    mutationFn: (id: string) => api.patch(`/admin/fan-hub/videos/${id}/approve`),
+    mutationFn: (id: string) => api.patch(`/fan-hub/videos/${id}/approve`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-fan-hub"] });
     },
