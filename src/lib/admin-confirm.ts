@@ -10,6 +10,12 @@ export function confirmSuspendPartner(name: string): boolean {
   );
 }
 
+export function confirmRejectPartner(name: string): boolean {
+  return window.confirm(
+    `Are you sure you want to reject ${name}?\n\nThey will move to the Suspended tab. You can reinstate them later.`
+  );
+}
+
 export function confirmRoleChange(name: string, from: string, to: string): boolean {
   const warning = to === "admin" ? "\n\nThis gives them admin access." : "";
   return window.confirm(`Are you sure you want to change ${name} from ${from} to ${to}?${warning}`);

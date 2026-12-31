@@ -12,7 +12,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
-import { confirmSuspendPartner } from "@/lib/admin-confirm";
+import { confirmRejectPartner, confirmSuspendPartner } from "@/lib/admin-confirm";
 
 interface Partner {
   id: string;
@@ -97,15 +97,21 @@ export default function AdminPartnersPage() {
     onError: () => showToast("Verification failed. Please try again.", false),
   });
 
+  // Also used to reject an application: the server has no separate "rejected" status.
   const suspendMutation = useMutation({
-    mutationFn: ({ id, n }: { id: string; n: string }) =>
+    mutationFn: ({ id, n }: { id: string; n: string; rejecting?: boolean }) =>
       api.patch(`/admin/partners/${id}/suspend`, { notes: n }),
-    onSuccess: (_, { id }) => {
+    onSuccess: (_, { id, rejecting }) => {
       queryClient.invalidateQueries({ queryKey: ["admin-partners"] });
       setNotesOpen((p) => ({ ...p, [id]: false }));
-      showToast("Partner suspended. Their active contact requests have been closed.");
+      showToast(
+        rejecting
+          ? "Application rejected. You can find them in the Suspended tab."
+          : "Partner suspended. Their active contact requests have been closed."
+      );
     },
-    onError: () => showToast("Suspension failed. Please try again.", false),
+    onError: (_, { rejecting }) =>
+      showToast(`${rejecting ? "Rejection" : "Suspension"} failed. Please try again.`, false),
   });
 
   const partners = (data?.data ?? []).filter((p) =>
@@ -336,15 +342,35 @@ export default function AdminPartnersPage() {
                         {notesOpen[partner.id] ? "Confirm Verify" : "Verify Partner"}
                       </button>
                       <button
-                        onClick={() => setNotesOpen((p) => ({ ...p, [partner.id]: !p[partner.id] }))}
+                        onClick={() => {
+                          if (!notesOpen[partner.id]) {
+                            setNotesOpen((p) => ({ ...p, [partner.id]: true }));
+                            return;
+                          }
+                          if (!confirmRejectPartner(partner.organisation_name)) return;
+                          suspendMutation.mutate({ id: partner.id, n: notes[partner.id] ?? "", rejecting: true });
+                        }}
+                        disabled={isPending(partner.id)}
                         style={{
-                          padding: "9px 14px", borderRadius: 10, border: "1px solid #e5e5e5",
-                          backgroundColor: "#fff", color: "#6b7280",
+                          padding: "9px 14px", borderRadius: 10, border: "1px solid #fca5a5",
+                          backgroundColor: "#fff", color: "#dc2626",
                           fontSize: 12, fontWeight: 600, cursor: "pointer",
                         }}
                       >
-                        {notesOpen[partner.id] ? "Cancel" : "Reject"}
+                        {notesOpen[partner.id] ? "Confirm Reject" : "Reject"}
                       </button>
+                      {notesOpen[partner.id] && (
+                        <button
+                          onClick={() => setNotesOpen((p) => ({ ...p, [partner.id]: false }))}
+                          style={{
+                            padding: "9px 14px", borderRadius: 10, border: "1px solid #e5e5e5",
+                            backgroundColor: "#fff", color: "#6b7280",
+                            fontSize: 12, fontWeight: 600, cursor: "pointer",
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   )}
 
