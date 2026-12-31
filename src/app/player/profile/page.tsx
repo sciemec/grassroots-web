@@ -1002,7 +1002,7 @@ If no AI analysis data is provided, write a strong profile from position and spo
                 )}
 
                 {/* Form */}
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+                <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 text-card-foreground">
                   <div>
                     <label className="mb-2 block text-sm font-medium">Primary sport</label>
                     <SportSelector
