@@ -7,7 +7,7 @@
     "prebuild": "node scripts/bump-sw-version.js",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint src",
     "postinstall": "patch-package",
     "setup:models": "node scripts/download-models.mjs",
     "ai:server": "bash scripts/grs-ai-server/start.sh"
