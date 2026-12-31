@@ -2,21 +2,25 @@
 // src/app/admin/featured-fixtures/page.tsx
 // Admin-only. Lists coach events that have grs_may_feature=true in a date window.
 // Provides single-event card preview (SingleEventCard) and a "This week across
-// Zimbabwe" roundup using WeekCard, chunked 6 fixtures per card.
-// toPng called twice per export (iOS Safari blank-first-call bug), pixelRatio 3.
-// Transform for preview scaling lives on the PARENT wrapper — the ref node has none.
+// Zimbabwe" roundup using WeekCard, chunked by ROWS_PER_CARD[size] fixtures per card.
+// Cards render at real 1080px. Preview uses transform:scale(previewWidth/1080) on a
+// parent wrapper; the ref node has no transform. Export: fonts.ready → getFontEmbedCSS
+// → toPng×2 at pixelRatio 1.
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Download, Loader2, AlertCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { toPng } from "html-to-image";
+import { toPng, getFontEmbedCSS } from "html-to-image";
 import { useAuthStore } from "@/lib/auth-store";
 import { safeArray } from "@/lib/safe-array";
 import api from "@/lib/api";
 import {
   SingleEventCard,
   WeekCard,
+  CARD_W,
+  CARD_H,
+  ROWS_PER_CARD,
   type CardSize,
   type CardEventType,
   type WeekRow,
@@ -109,13 +113,11 @@ function chunkArray<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
-const PREVIEW_W = 360;
-const PIXEL_RATIO = 3;
-
-async function exportPng(node: HTMLDivElement): Promise<string> {
-  // Call twice — iOS Safari returns blank on the first call
-  await toPng(node, { cacheBust: true, pixelRatio: PIXEL_RATIO });
-  return toPng(node, { cacheBust: true, pixelRatio: PIXEL_RATIO });
+async function exportCardPng(node: HTMLDivElement): Promise<string> {
+  await document.fonts.ready;
+  const fontEmbedCSS = await getFontEmbedCSS(node);
+  await toPng(node, { cacheBust: true, pixelRatio: 1, fontEmbedCSS });
+  return toPng(node, { cacheBust: true, pixelRatio: 1, fontEmbedCSS });
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -129,22 +131,31 @@ export default function FeaturedFixturesPage() {
   const [fromDate, setFromDate] = useState<string>(harareToday);
   const [toDate,   setToDate]   = useState<string>(() => harareDatePlus(14));
 
-  // Selection
-  const [selectedId,  setSelectedId]  = useState<string | null>(null);
-  const [singleSize,  setSingleSize]  = useState<CardSize>("square");
+  // Single-event selection & size
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [singleSize, setSingleSize] = useState<CardSize>("tall");
 
-  // Week card sizes per chunk index
-  const [weekSizes, setWeekSizes] = useState<Record<number, CardSize>>({});
+  // Week roundup — one size toggle shared across all chunks
+  const [weekSize, setWeekSize] = useState<CardSize>("tall");
 
   // Export states
   const [exporting,     setExporting]     = useState(false);
   const [weekExporting, setWeekExporting] = useState<Record<number, boolean>>({});
 
-  // Refs
-  const singleCardRef  = useRef<HTMLDivElement>(null);
-  const weekCardRefs   = useRef<(HTMLDivElement | null)[]>([]);
+  // Preview width (capped at 360, computed from viewport)
+  const [previewWidth, setPreviewWidth] = useState(360);
+  useEffect(() => {
+    function calc() { setPreviewWidth(Math.min(window.innerWidth - 32, 360)); }
+    calc();
+    window.addEventListener("resize", calc);
+    return () => window.removeEventListener("resize", calc);
+  }, []);
 
-  // Auth guard (layout already blocks non-admins; this is a belt-and-suspenders guard)
+  // Refs
+  const singleCardRef = useRef<HTMLDivElement>(null);
+  const weekCardRefs  = useRef<(HTMLDivElement | null)[]>([]);
+
+  // Auth guard
   useEffect(() => {
     if (!hasHydrated) return;
     if (!user || user.role !== "admin") router.push("/login");
@@ -177,7 +188,7 @@ export default function FeaturedFixturesPage() {
   const missingCount = fetchData?.meta?.team_name_missing_count ?? 0;
   const selected     = fixtures.find((f) => f.id === selectedId) ?? null;
 
-  // Week roundup
+  // Week roundup — chunk size follows the active size toggle
   const weekSet      = next7DaySet();
   const weekFixtures = fixtures.filter(
     (f) => !f.team_name_missing && weekSet.has(harareDate(f.starts_at))
@@ -185,7 +196,7 @@ export default function FeaturedFixturesPage() {
   const skippedCount = fixtures.filter(
     (f) => f.team_name_missing && weekSet.has(harareDate(f.starts_at))
   ).length;
-  const weekChunks = chunkArray(weekFixtures, 6);
+  const weekChunks = chunkArray(weekFixtures, ROWS_PER_CARD[weekSize]);
 
   // ── Download handlers ────────────────────────────────────────────────────
 
@@ -193,7 +204,7 @@ export default function FeaturedFixturesPage() {
     if (!singleCardRef.current || !selected) return;
     setExporting(true);
     try {
-      const url = await exportPng(singleCardRef.current);
+      const url = await exportCardPng(singleCardRef.current);
       const a = document.createElement("a");
       a.href     = url;
       a.download = `grs-fixture-${selected.id}.png`;
@@ -208,7 +219,7 @@ export default function FeaturedFixturesPage() {
     if (!ref) return;
     setWeekExporting((prev) => ({ ...prev, [idx]: true }));
     try {
-      const url = await exportPng(ref);
+      const url = await exportCardPng(ref);
       const a = document.createElement("a");
       a.href     = url;
       a.download = `grs-week-zimbabwe-${idx + 1}.png`;
@@ -222,6 +233,14 @@ export default function FeaturedFixturesPage() {
 
   const today        = harareToday();
   const weekStartISO = `${today}T00:00:00+02:00`;
+
+  // Derived preview dimensions
+  const singleScale  = previewWidth / CARD_W;
+  const singleCardH  = CARD_H[singleSize];
+  const singlePrevH  = Math.round(singleCardH * singleScale);
+  const weekScale    = previewWidth / CARD_W;
+  const weekCardH    = CARD_H[weekSize];
+  const weekPrevH    = Math.round(weekCardH * weekScale);
 
   return (
     <div className="min-h-screen bg-[#f4f2ee]">
@@ -377,9 +396,9 @@ export default function FeaturedFixturesPage() {
             ) : (
               <div className="p-4 space-y-4">
 
-                {/* Size toggle */}
+                {/* Size toggle — Tall first */}
                 <div className="flex gap-1 p-1 bg-gray-100 rounded-xl">
-                  {(["square", "tall"] as CardSize[]).map((s) => (
+                  {(["tall", "square"] as CardSize[]).map((s) => (
                     <button
                       key={s}
                       onClick={() => setSingleSize(s)}
@@ -389,40 +408,48 @@ export default function FeaturedFixturesPage() {
                           : "text-gray-500 hover:text-gray-900"
                       }`}
                     >
-                      {s === "square" ? "Square" : "Tall"}
+                      {s === "tall" ? "Tall (WhatsApp status)" : "Square (Facebook)"}
                     </button>
                   ))}
                 </div>
 
-                {/* Card preview — transform on PARENT, ref node has no transform */}
-                <div className="flex justify-center overflow-hidden">
+                {/* Card preview — scaler wrapper, ref node has no transform */}
+                <div className="flex justify-center">
                   <div
                     style={{
-                      width:           PREVIEW_W,
-                      height:          singleSize === "tall" ? 640 : 360,
-                      transformOrigin: "top center",
-                      transform:       "scale(var(--card-scale, 1))",
+                      width:    previewWidth,
+                      height:   singlePrevH,
+                      overflow: "hidden",
+                      flexShrink: 0,
                     }}
-                    className="[--card-scale:0.78] sm:[--card-scale:0.88] lg:[--card-scale:0.78]"
                   >
-                    <div ref={singleCardRef}>
-                      <SingleEventCard
-                        size={singleSize}
-                        teamName={selected.team_name ?? ""}
-                        type={selected.type}
-                        title={
-                          selected.type === "match"
-                            ? (selected.opponent ?? selected.title)
-                            : selected.title
-                        }
-                        opponent={selected.opponent}
-                        startsAtISO={selected.starts_at}
-                        endsAtISO={selected.ends_at}
-                        venue={selected.venue}
-                        showVenue={true}
-                        homeAway={selected.home_away}
-                        competition={selected.competition}
-                      />
+                    <div
+                      style={{
+                        transform:       `scale(${singleScale})`,
+                        transformOrigin: "top left",
+                        width:           CARD_W,
+                        height:          singleCardH,
+                      }}
+                    >
+                      <div ref={singleCardRef}>
+                        <SingleEventCard
+                          size={singleSize}
+                          teamName={selected.team_name ?? ""}
+                          type={selected.type}
+                          title={
+                            selected.type === "match"
+                              ? (selected.opponent ?? selected.title)
+                              : selected.title
+                          }
+                          opponent={selected.opponent}
+                          startsAtISO={selected.starts_at}
+                          endsAtISO={selected.ends_at}
+                          venue={selected.venue}
+                          showVenue={true}
+                          homeAway={selected.home_away}
+                          competition={selected.competition}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -452,11 +479,31 @@ export default function FeaturedFixturesPage() {
 
         {/* ── This week across Zimbabwe ── */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-4">
-          <div>
-            <h2 className="text-base font-black text-gray-900">This week across Zimbabwe</h2>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Opted-in fixtures in the next 7 days (Africa/Harare) · max 6 per card
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-black text-gray-900">This week across Zimbabwe</h2>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Opted-in fixtures in the next 7 days (Africa/Harare) ·{" "}
+                {ROWS_PER_CARD[weekSize]} per card
+              </p>
+            </div>
+
+            {/* Single size toggle for all week cards */}
+            <div className="flex gap-1 p-1 bg-gray-100 rounded-xl">
+              {(["tall", "square"] as CardSize[]).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setWeekSize(s)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                    weekSize === s
+                      ? "bg-[#1a4329] text-white"
+                      : "text-gray-500 hover:text-gray-900"
+                  }`}
+                >
+                  {s === "tall" ? "Tall (WhatsApp)" : "Square (Facebook)"}
+                </button>
+              ))}
+            </div>
           </div>
 
           {isLoading ? (
@@ -485,15 +532,13 @@ export default function FeaturedFixturesPage() {
                   const rows: WeekRow[] = chunk.map((f) => ({
                     startsAtISO: f.starts_at,
                     type:        f.type,
-                    title:
-                      f.type === "match"
-                        ? `${f.team_name} vs ${f.opponent ?? f.title}`
-                        : f.title,
+                    title:       f.title,
+                    opponent:    f.opponent ?? null,
+                    homeAway:    f.home_away ?? null,
+                    venue:       f.venue ?? null,
                   }));
 
-                  const size        = weekSizes[idx] ?? "square";
                   const isExporting = weekExporting[idx] ?? false;
-                  const previewH    = size === "tall" ? 640 : 360;
 
                   return (
                     <div
@@ -504,45 +549,35 @@ export default function FeaturedFixturesPage() {
                         Card {idx + 1} of {weekChunks.length}
                       </p>
 
-                      {/* Size toggle */}
-                      <div className="flex gap-1 p-1 bg-gray-100 rounded-xl max-w-xs">
-                        {(["square", "tall"] as CardSize[]).map((s) => (
-                          <button
-                            key={s}
-                            onClick={() =>
-                              setWeekSizes((prev) => ({ ...prev, [idx]: s }))
-                            }
-                            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors ${
-                              size === s
-                                ? "bg-[#1a4329] text-white"
-                                : "text-gray-500 hover:text-gray-900"
-                            }`}
-                          >
-                            {s === "square" ? "Square" : "Tall"}
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Card preview — transform on PARENT, ref node has no transform */}
-                      <div className="flex justify-center overflow-hidden">
+                      {/* Card preview — scaler wrapper, ref node has no transform */}
+                      <div className="flex justify-center">
                         <div
                           style={{
-                            width:           PREVIEW_W,
-                            height:          previewH,
-                            transformOrigin: "top center",
-                            transform:       "scale(var(--card-scale, 1))",
+                            width:    previewWidth,
+                            height:   weekPrevH,
+                            overflow: "hidden",
+                            flexShrink: 0,
                           }}
-                          className="[--card-scale:0.78] sm:[--card-scale:0.88] lg:[--card-scale:0.78]"
                         >
                           <div
-                            ref={(el) => { weekCardRefs.current[idx] = el; }}
+                            style={{
+                              transform:       `scale(${weekScale})`,
+                              transformOrigin: "top left",
+                              width:           CARD_W,
+                              height:          weekCardH,
+                            }}
                           >
-                            <WeekCard
-                              size={size}
-                              teamName="Across Zimbabwe"
-                              weekStartISO={weekStartISO}
-                              rows={rows}
-                            />
+                            <div
+                              ref={(el) => { weekCardRefs.current[idx] = el; }}
+                            >
+                              <WeekCard
+                                size={weekSize}
+                                teamName="Across Zimbabwe"
+                                weekStartISO={weekStartISO}
+                                rows={rows}
+                                showVenues={true}
+                              />
+                            </div>
                           </div>
                         </div>
                       </div>
