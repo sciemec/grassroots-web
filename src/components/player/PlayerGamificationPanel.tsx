@@ -128,7 +128,7 @@ export function PlayerGamificationPanel() {
   const [statuses, setStatuses] = useState<AttributeStatus[]>([]);
   const [mission,  setMission]  = useState<GoalMission | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [missionDone, setMissionDone] = useState(false);
+  const [missionResult, setMissionResult] = useState<"done" | "skip" | null>(null);
   const [loading,  setLoading]  = useState(true);
 
   useEffect(() => {
@@ -155,7 +155,7 @@ export function PlayerGamificationPanel() {
 
   const handleMission = async (status: "done" | "skip") => {
     if (!mission) return;
-    setMissionDone(true);
+    setMissionResult(status);
     try {
       await api.post("/player/goal/mission", { date: mission.date, status });
     } catch {
@@ -333,7 +333,9 @@ export function PlayerGamificationPanel() {
         <div className="rounded-2xl border border-white/10 bg-card px-3 py-3">
           <p className="text-xs font-black uppercase tracking-widest text-white/70 mb-2">Today&apos;s Mission</p>
           {mission ? (
-            missionDone ? (
+            missionResult === "skip" ? (
+              <p className="py-3 text-center text-sm text-white/70">Skipped for today.</p>
+            ) : missionResult === "done" ? (
               <div className="flex flex-col items-center justify-center py-3">
                 <CheckCircle2 className="w-7 h-7 text-green-400" />
                 <p className="text-xs text-green-400 mt-1 font-semibold">Done!</p>
