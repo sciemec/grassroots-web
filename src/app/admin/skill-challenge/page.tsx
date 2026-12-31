@@ -52,6 +52,41 @@ type Level = {
   sort_order: number;
 };
 
+// ── Loading ──────────────────────────────────────────────────────────────────
+
+/** Fetch a list, throwing on any failure so it is never mistaken for an empty list. */
+async function fetchList<T>(path: string, token: string): Promise<T[]> {
+  const res = await fetch(`${API}${path}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+  });
+  if (res.status === 401) throw new LoadError("Your login has expired. Please sign in again.");
+  if (res.status === 403) throw new LoadError("You don't have permission to see this.");
+  const json = res.ok ? await res.json() : null;
+  if (!Array.isArray(json?.data)) throw new LoadError("The server had a problem. Please try again.");
+  return json.data;
+}
+
+class LoadError extends Error {}
+
+function loadMessage(e: unknown): string {
+  return e instanceof LoadError ? e.message : "No reply from the server. Check your connection and try again.";
+}
+
+function LoadErrorBox({ what, message, onRetry }: { what: string; message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-700">
+      <p className="font-semibold">Could not load {what}</p>
+      <p className="mt-0.5">{message}</p>
+      <button
+        onClick={onRetry}
+        className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 font-medium hover:bg-red-100"
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
 // ── Row ──────────────────────────────────────────────────────────────────────
 
 function EntryRow({
@@ -207,15 +242,13 @@ function LevelsTab({ token }: { token: string }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadLevels = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const res = await fetch(`${API}/admin/skill-challenge/levels`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const j = await res.json();
-      const rows: Level[] = j.data ?? [];
+      const rows = await fetchList<Level>("/admin/skill-challenge/levels", token);
       setLevels(rows);
       const init: typeof editing = {};
       rows.forEach((r) => {
@@ -226,6 +259,8 @@ function LevelsTab({ token }: { token: string }) {
         };
       });
       setEditing(init);
+    } catch (e: unknown) {
+      setLoadError(loadMessage(e));
     } finally {
       setLoading(false);
     }
@@ -260,6 +295,7 @@ function LevelsTab({ token }: { token: string }) {
   }
 
   if (loading) return <p className="text-sm text-gray-500 py-8 text-center">Loading…</p>;
+  if (loadError) return <LoadErrorBox what="the level thresholds" message={loadError} onRetry={loadLevels} />;
 
   return (
     <div className="space-y-3">
@@ -337,6 +373,7 @@ export default function SkillChallengePage() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [levelMap, setLevelMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
 
   const totalPages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
@@ -345,34 +382,32 @@ export default function SkillChallengePage() {
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
+    setLoadError(null);
     try {
-      const [qRes, lRes] = await Promise.all([
-        fetch(`${API}/skill-challenges/review-queue`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API}/admin/skill-challenge/levels`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+      const [queue, allLevels] = await Promise.all([
+        fetchList<Entry>("/skill-challenges/review-queue", token),
+        // Only used for the level badge, so a failure here must not block reviewing.
+        fetchList<Level>("/admin/skill-challenge/levels", token).catch(() => null),
       ]);
-      const qJson = await qRes.json();
-      const lJson = await lRes.json();
 
-      const rows: Entry[] = (qJson.data ?? []).sort(
-        (a: Entry, b: Entry) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      const rows = queue.sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       );
       setEntries(rows);
 
       // Build score→label map from levels (null age_group rows only for simplicity)
-      const levels: Level[] = (lJson.data ?? []).filter((l: Level) => l.age_group === null);
+      const levels = (allLevels ?? []).filter((l) => l.age_group === null);
       levels.sort((a, b) => b.min_score - a.min_score);
       const map: Record<string, string> = {};
       rows.forEach((r) => {
-        if (r.overall_score === null) { map[r.id] = "—"; return; }
+        if (r.overall_score === null || !allLevels) { map[r.id] = "—"; return; }
         const lvl = levels.find((l) => r.overall_score! >= l.min_score);
         map[r.id] = lvl ? lvl.label : "Amateur";
       });
       setLevelMap(map);
+    } catch (e: unknown) {
+      setEntries([]);
+      setLoadError(loadMessage(e));
     } finally {
       setLoading(false);
     }
@@ -409,7 +444,7 @@ export default function SkillChallengePage() {
             }`}
           >
             {t === "queue" ? <Video size={14} /> : <Settings2 size={14} />}
-            {t === "queue" ? `Review Queue (${entries.length})` : "Level Thresholds"}
+            {t === "queue" ? loadError ? "Review Queue" : `Review Queue (${entries.length})` : "Level Thresholds"}
           </button>
         ))}
       </div>
@@ -421,6 +456,8 @@ export default function SkillChallengePage() {
             <div className="flex justify-center py-16">
               <div className="animate-spin rounded-full h-7 w-7 border-2 border-green-700 border-t-transparent" />
             </div>
+          ) : loadError ? (
+            <LoadErrorBox what="the review queue" message={loadError} onRetry={load} />
           ) : entries.length === 0 ? (
             <div className="text-center py-16 text-gray-400 text-sm">
               No entries awaiting review.
