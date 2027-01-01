@@ -620,27 +620,27 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                 <p className="text-sm text-zinc-300">
                   {[profile?.position, profile?.sport, profile?.age_group?.toUpperCase()].filter(Boolean).join(" · ")}
                 </p>
-                <p className="text-xs text-zinc-500">{profile?.province ?? ""}{profile?.club ? ` · ${profile.club}` : ""}</p>
+                <p className="text-xs text-zinc-400">{profile?.province ?? ""}{profile?.club ? ` · ${profile.club}` : ""}</p>
               </div>
               {(profile?.overall_score ?? 0) > 0 && (
                 <div className="flex-shrink-0 text-center">
                   <p className="text-2xl font-black text-[#f0b429]">{profile?.overall_score}</p>
-                  <p className="text-[10px] text-zinc-500 uppercase tracking-widest">Rating</p>
+                  <p className="text-[10px] text-zinc-400 uppercase tracking-widest">Rating</p>
                 </div>
               )}
             </div>
             <div className="grid grid-cols-3 divide-x divide-zinc-800 border-t border-zinc-800 text-center text-xs">
               <div className="py-2.5">
                 <p className="font-bold text-white">{profile?.height_cm ? `${profile.height_cm}cm` : "—"}</p>
-                <p className="text-zinc-500">Height</p>
+                <p className="text-zinc-400">Height</p>
               </div>
               <div className="py-2.5">
                 <p className="font-bold text-white">{profile?.weight_kg ? `${profile.weight_kg}kg` : "—"}</p>
-                <p className="text-zinc-500">Weight</p>
+                <p className="text-zinc-400">Weight</p>
               </div>
               <div className="py-2.5">
                 <p className="font-bold text-white capitalize">{profile?.dominant_foot ?? "—"}</p>
-                <p className="text-zinc-500">Foot</p>
+                <p className="text-zinc-400">Foot</p>
               </div>
             </div>
           </div>
@@ -668,7 +668,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                     </div>
                     <div className="text-right flex-shrink-0 ml-4">
                       <p className="text-[10px] font-semibold text-emerald-500 uppercase tracking-wider">Confirmed</p>
-                      <p className="text-[11px] text-zinc-500">{rec.confirmed_at ?? rec.registered_at}</p>
+                      <p className="text-[11px] text-zinc-400">{rec.confirmed_at ?? rec.registered_at}</p>
                     </div>
                   </div>
                 ))}
@@ -720,7 +720,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
 
           {/* ── Share link banner ── */}
           <div className="flex items-center gap-3 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3">
-            <Copy className="h-4 w-4 flex-shrink-0 text-zinc-500" />
+            <Copy className="h-4 w-4 flex-shrink-0 text-zinc-400" />
             <p className="flex-1 truncate text-xs text-zinc-400 font-mono">
               grassrootssports.live{shareUrl}
             </p>
@@ -745,43 +745,43 @@ Output exactly 3 sentences. No bullet points. No headers.`,
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-500">School Name</label>
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-400">School Name</label>
                 <input
                   type="text"
                   value={academic.schoolName}
                   onChange={(e) => setAcademic((a) => ({ ...a, schoolName: e.target.value }))}
                   placeholder="e.g. Harare High School"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-500">Grade / Form</label>
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-400">Grade / Form</label>
                 <input
                   type="text"
                   value={academic.gradeLevel}
                   onChange={(e) => setAcademic((a) => ({ ...a, gradeLevel: e.target.value }))}
                   placeholder="e.g. Form 4 / Grade 11"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-500">Academic Average</label>
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-400">Academic Average</label>
                 <input
                   type="text"
                   value={academic.average}
                   onChange={(e) => setAcademic((a) => ({ ...a, average: e.target.value }))}
                   placeholder="e.g. 78%  /  B+  /  3.4 GPA"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-500">Academic Year</label>
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-zinc-400">Academic Year</label>
                 <input
                   type="text"
                   value={academic.year}
                   onChange={(e) => setAcademic((a) => ({ ...a, year: e.target.value }))}
                   placeholder="e.g. 2026"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                 />
               </div>
             </div>
@@ -789,7 +789,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
             {/* ── Term History ── */}
             <div className="mt-4 space-y-2">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Term History</p>
+                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">Term History</p>
                 <button
                   type="button"
                   onClick={() =>
@@ -805,7 +805,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
               </div>
 
               {termHistory.length === 0 && (
-                <p className="text-xs text-zinc-600 italic">No terms added yet — click "Add Term" to record individual results.</p>
+                <p className="text-xs text-zinc-400 italic">No terms added yet — click "Add Term" to record individual results.</p>
               )}
 
               {termHistory.map((row) => (
@@ -819,7 +819,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                       )
                     }
                     placeholder="e.g. Term 1 2026"
-                    className="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                    className="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                   />
                   <input
                     type="text"
@@ -830,14 +830,14 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                       )
                     }
                     placeholder="Grade / %"
-                    className="w-24 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#f0b429]/60"
+                    className="w-24 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                   />
                   <button
                     type="button"
                     onClick={() =>
                       setTermHistory((prev) => prev.filter((r) => r.id !== row.id))
                     }
-                    className="rounded-lg border border-zinc-700 bg-zinc-800 p-1.5 text-zinc-500 hover:text-red-400 hover:border-red-500/40 transition-colors"
+                    className="rounded-lg border border-zinc-700 bg-zinc-800 p-1.5 text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -875,9 +875,9 @@ Output exactly 3 sentences. No bullet points. No headers.`,
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-zinc-700 px-4 py-6 text-center">
-                <Sparkles className="mx-auto mb-2 h-6 w-6 text-zinc-600" />
-                <p className="text-sm text-zinc-500">Click "Generate" — THUTO will write a professional 3-sentence summary</p>
-                <p className="mt-1 text-xs text-zinc-600">Fill in the academic section above first for the best results</p>
+                <Sparkles className="mx-auto mb-2 h-6 w-6 text-zinc-400" />
+                <p className="text-sm text-zinc-400">Click "Generate" — THUTO will write a professional 3-sentence summary</p>
+                <p className="mt-1 text-xs text-zinc-400">Fill in the academic section above first for the best results</p>
               </div>
             )}
           </div>
@@ -908,8 +908,8 @@ Output exactly 3 sentences. No bullet points. No headers.`,
 
             {endorsements.length === 0 ? (
               <div className="rounded-xl border border-dashed border-zinc-700 px-4 py-6 text-center">
-                <p className="text-sm text-zinc-500">No endorsements yet</p>
-                <p className="mt-1 text-xs text-zinc-600">Coach quotes make your passport far more credible to scouts</p>
+                <p className="text-sm text-zinc-400">No endorsements yet</p>
+                <p className="mt-1 text-xs text-zinc-400">Coach quotes make your passport far more credible to scouts</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -925,7 +925,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                           )
                         }
                         placeholder="Coach name"
-                        className="flex-1 rounded-lg border border-zinc-600 bg-zinc-700 px-3 py-1.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-[#f0b429]/60"
+                        className="flex-1 rounded-lg border border-zinc-600 bg-zinc-700 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                       />
                       <input
                         type="text"
@@ -936,11 +936,11 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                           )
                         }
                         placeholder="Club / School"
-                        className="flex-1 rounded-lg border border-zinc-600 bg-zinc-700 px-3 py-1.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-[#f0b429]/60"
+                        className="flex-1 rounded-lg border border-zinc-600 bg-zinc-700 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                       />
                       <button
                         onClick={() => setEndorsements((arr) => arr.filter((_, j) => j !== i))}
-                        className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-700 hover:text-red-400 transition-colors"
+                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-700 hover:text-red-400 transition-colors"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -954,7 +954,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                       }
                       placeholder="Coach's words about this player (e.g. 'One of the most technically gifted midfielders I've coached in 15 years.')"
                       rows={2}
-                      className="w-full rounded-lg border border-zinc-600 bg-zinc-700 px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-[#f0b429]/60 resize-none"
+                      className="w-full rounded-lg border border-zinc-600 bg-zinc-700 px-3 py-2 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60 resize-none"
                     />
                   </div>
                 ))}
@@ -984,7 +984,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
 
             {clips.length === 0 ? (
               <div className="rounded-xl border border-dashed border-zinc-700 px-4 py-6 text-center">
-                <p className="text-sm text-zinc-500">No showcase clips yet</p>
+                <p className="text-sm text-zinc-400">No showcase clips yet</p>
                 <Link
                   href="/player/showcase"
                   className="mt-2 inline-block text-xs text-[#f0b429] hover:underline"
@@ -1000,7 +1000,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                       <span className="text-xs font-bold uppercase tracking-wide text-[#f0b429]">
                         {c.skill_type.replace(/_/g, " ")}
                       </span>
-                      <span className="text-[10px] text-zinc-500">{c.view_count} views</span>
+                      <span className="text-[10px] text-zinc-400">{c.view_count} views</span>
                     </div>
                     <RatingBar value={c.ai_rating} />
                     {c.top_strength && (
@@ -1044,7 +1044,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                               {e.score}/100
                             </span>
                           )}
-                          <span className="text-[10px] text-zinc-500">{date}</span>
+                          <span className="text-[10px] text-zinc-400">{date}</span>
                         </div>
                       </div>
                       <p className="text-xs text-zinc-300">{e.summary}</p>
@@ -1108,11 +1108,11 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                       <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">{label}</p>
                       {reading ? (
                         <>
-                          <p className="mt-0.5 text-lg font-bold text-white">{reading.score}<span className="text-xs text-zinc-500">/100</span></p>
+                          <p className="mt-0.5 text-lg font-bold text-white">{reading.score}<span className="text-xs text-zinc-400">/100</span></p>
                           {reading.grade && <span className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold" style={{ background: "#f0b429", color: "#1a1a1a" }}>{reading.grade}</span>}
                         </>
                       ) : (
-                        <p className="mt-1 text-xs text-zinc-500">Not tested yet →</p>
+                        <p className="mt-1 text-xs text-zinc-400">Not tested yet →</p>
                       )}
                     </Link>
                   );
@@ -1127,7 +1127,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                   <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#f0b429] border-t-transparent" />
                 </div>
               ) : Object.keys(coachRatings).length === 0 ? (
-                <p className="py-6 text-center text-xs text-zinc-500">
+                <p className="py-6 text-center text-xs text-zinc-400">
                   No coach ratings yet. Ask your coach to rate you in their Squad Dashboard.
                 </p>
               ) : (
@@ -1162,10 +1162,10 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                           <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">{label}</p>
                           {val != null ? (
                             <p className="mt-0.5 text-lg font-bold text-white">
-                              {val.toFixed(1)}<span className="text-xs text-zinc-500">/10</span>
+                              {val.toFixed(1)}<span className="text-xs text-zinc-400">/10</span>
                             </p>
                           ) : (
-                            <p className="mt-1 text-xs text-zinc-500">Not rated</p>
+                            <p className="mt-1 text-xs text-zinc-400">Not rated</p>
                           )}
                         </div>
                       );
@@ -1193,7 +1193,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                 <Link
                   href="/player/scholarship-reel"
                   className="text-sm font-semibold"
-                  style={{ color: "#1a5c2a" }}
+                  style={{ color: "#4ade80" }}
                 >
                   ▶ Watch Video Reel →
                 </Link>

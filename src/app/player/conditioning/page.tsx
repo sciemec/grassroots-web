@@ -207,7 +207,7 @@ export default function ConditioningLibraryPage() {
                 className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
                   equipment === id
                     ? "border-[#f0b429]/40 bg-white/20 text-white"
-                    : "border-[#f0b429]/10 text-white/50 hover:text-white/70"
+                    : "border-[#f0b429]/10 text-white/80 hover:text-white/70"
                 }`}
               >
                 {label}
@@ -315,7 +315,7 @@ export default function ConditioningLibraryPage() {
 
           {filtered.length === 0 ? (
             <div className="rounded-2xl border border-[#f0b429]/10 bg-card/60 px-6 py-12 text-center">
-              <p className="text-sm text-white/60">No exercises match this filter.</p>
+              <p className="text-sm text-white/80">No exercises match this filter.</p>
               <button
                 onClick={() => { setCategory("all"); setEquipment("any"); }}
                 className="mt-3 text-sm text-[#f0b429] underline"
@@ -388,7 +388,7 @@ function CardTile({
 
         {/* Position tags */}
         {card.position_tags.length > 0 && (
-          <p className="mt-1.5 text-[10px] leading-tight text-white/35">
+          <p className="mt-1.5 text-[10px] leading-tight text-white/80">
             {card.position_tags.slice(0, 3).join(" · ")}
           </p>
         )}

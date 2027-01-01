@@ -601,10 +601,10 @@ const GRS_GREEN = "#1a5c2a";
 const GRS_GOLD = "#f0b429";
 
 const CATEGORY_COLORS: Record<string, string> = {
-  attack:     "#d97706",
+  attack:     "#b45309",
   defence:    "#1d4ed8",
   transition: "#7c3aed",
-  set_piece:  "#0891b2",
+  set_piece:  "#0e7490",
 };
 
 // ── SVG Pitch component ────────────────────────────────────────────────────────
@@ -676,10 +676,10 @@ function LockedFormation({ formation }: { formation: string }) {
   return (
     <div className="rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-6 flex flex-col items-center gap-3">
       <div className="w-10 h-10 rounded-full flex items-center justify-center bg-gray-100">
-        <Lock size={18} className="text-gray-400" />
+        <Lock size={18} className="text-gray-600" />
       </div>
       <p className="text-sm font-bold text-gray-700">{formation}</p>
-      <p className="text-xs text-gray-400 text-center">Unlock this formation with Pro</p>
+      <p className="text-xs text-gray-600 text-center">Unlock this formation with Pro</p>
       <Link
         href="/player/subscription"
         className="text-xs font-black uppercase tracking-wider px-4 py-1.5 rounded-full text-white"
@@ -771,12 +771,12 @@ export default function PlayerTacticsPage() {
         <div style={{ maxWidth: 720, margin: "0 auto", padding: "0 16px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 56 }}>
             <div className="flex items-center gap-3">
-              <Link href="/player" className="flex items-center gap-1 text-gray-400 hover:text-gray-700">
+              <Link href="/player" className="flex items-center gap-1 text-gray-600 hover:text-gray-700">
                 <ChevronLeft size={16} />
               </Link>
               <div>
                 <div style={{ fontWeight: 800, fontSize: 15, color: "#111" }}>Tactics Academy</div>
-                <div style={{ fontSize: 10, color: "#6b7280" }}>
+                <div style={{ fontSize: 10, color: "#4b5563" }}>
                   {POS_DISPLAY[posKey]} · {selectedFormation}
                 </div>
               </div>
@@ -796,7 +796,7 @@ export default function PlayerTacticsPage() {
 
         {/* Position picker */}
         <div className="mb-5">
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400 mb-2">Your Position</p>
+          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600 mb-2">Your Position</p>
           <div className="grid grid-cols-4 gap-2">
             {(Object.keys(POS_DISPLAY) as PosKey[]).map((pk) => (
               <button
@@ -827,7 +827,7 @@ export default function PlayerTacticsPage() {
               className="flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all"
               style={{
                 backgroundColor: activeTab === tab ? GRS_GREEN : "#fff",
-                color: activeTab === tab ? "#fff" : "#6b7280",
+                color: activeTab === tab ? "#fff" : "#4b5563",
                 border: `1.5px solid ${activeTab === tab ? GRS_GREEN : "#e5e7eb"}`,
               }}
             >
@@ -841,7 +841,7 @@ export default function PlayerTacticsPage() {
           <div className="space-y-5">
             {/* Formation selector */}
             <div>
-              <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400 mb-2">Formation</p>
+              <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600 mb-2">Formation</p>
               <div className="flex gap-2 flex-wrap">
                 {allFormations.map((f) => {
                   const isLocked = !isPro && !FREE_FORMATIONS.includes(f);
@@ -853,7 +853,7 @@ export default function PlayerTacticsPage() {
                       className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all"
                       style={{
                         backgroundColor: selectedFormation === f ? GRS_GREEN : isLocked ? "#f3f4f6" : "#fff",
-                        color: selectedFormation === f ? "#fff" : isLocked ? "#9ca3af" : "#374151",
+                        color: selectedFormation === f ? "#fff" : isLocked ? "#6b7280" : "#374151",
                         border: `1.5px solid ${selectedFormation === f ? GRS_GREEN : "#e5e7eb"}`,
                         cursor: isLocked ? "default" : "pointer",
                       }}
@@ -869,8 +869,8 @@ export default function PlayerTacticsPage() {
             {/* Pitch + Duties */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="bg-white rounded-2xl border border-gray-100 p-4">
-                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3">
-                  {selectedFormation} · <span style={{ color: GRS_GOLD }}>You are highlighted</span>
+                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600 mb-3">
+                  {selectedFormation} · <span style={{ color: "#7a5500" }}>You are highlighted</span>
                 </p>
                 <PitchSVG tokens={tokens} highlightLabels={highlightLabels} />
               </div>
@@ -893,7 +893,7 @@ export default function PlayerTacticsPage() {
                             className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-black"
                             style={{
                               backgroundColor: i === 0 ? "#f0fdf4" : i === 1 ? "#fef3c7" : "#ede9fe",
-                              color: i === 0 ? GRS_GREEN : i === 1 ? "#d97706" : "#7c3aed",
+                              color: i === 0 ? GRS_GREEN : i === 1 ? "#b45309" : "#7c3aed",
                             }}
                           >
                             {i + 1}
@@ -915,7 +915,7 @@ export default function PlayerTacticsPage() {
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full py-8 text-center">
                     <Layers size={24} className="text-gray-300 mb-2" />
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-gray-600">
                       No specific duties for {POS_DISPLAY[posKey]} in {selectedFormation} yet.
                     </p>
                   </div>
@@ -934,15 +934,15 @@ export default function PlayerTacticsPage() {
                     onClick={() => setIntelOpen((v) => !v)}
                   >
                     <div>
-                      <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400">Formation Intel</p>
+                      <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600">Formation Intel</p>
                       <p className="text-xs font-bold mt-0.5" style={{ color: GRS_GREEN }}>
                         {intel.name}
-                        <span className="font-normal text-gray-500"> · {intel.style.charAt(0).toUpperCase() + intel.style.slice(1)} style · {intel.era}</span>
+                        <span className="font-normal text-gray-600"> · {intel.style.charAt(0).toUpperCase() + intel.style.slice(1)} style · {intel.era}</span>
                       </p>
                     </div>
                     {intelOpen
-                      ? <ChevronUp size={16} className="text-gray-400 shrink-0" />
-                      : <ChevronDown size={16} className="text-gray-400 shrink-0" />}
+                      ? <ChevronUp size={16} className="text-gray-600 shrink-0" />
+                      : <ChevronDown size={16} className="text-gray-600 shrink-0" />}
                   </button>
 
                   {intelOpen && (
@@ -983,7 +983,7 @@ export default function PlayerTacticsPage() {
                       </div>
 
                       {/* Famous Use */}
-                      <div className="text-[11px] text-gray-500 italic">
+                      <div className="text-[11px] text-gray-600 italic">
                         <span className="font-semibold not-italic text-gray-600">Famous Use: </span>
                         {intel.famousUse}
                       </div>
@@ -996,7 +996,7 @@ export default function PlayerTacticsPage() {
             {/* Locked formations */}
             {!isPro && (
               <div>
-                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3">Pro Formations</p>
+                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600 mb-3">Pro Formations</p>
                 <div className="grid grid-cols-3 gap-3">
                   {allFormations.filter((f) => !FREE_FORMATIONS.includes(f)).map((f) => (
                     <LockedFormation key={f} formation={f} />
@@ -1013,7 +1013,7 @@ export default function PlayerTacticsPage() {
             {/* Progress */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400">Simulations used</p>
+                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600">Simulations used</p>
                 <p className="text-[10px] font-bold text-gray-600">
                   {simCount} / {isPro ? "unlimited" : FREE_SIM_COUNT}
                 </p>
@@ -1032,11 +1032,11 @@ export default function PlayerTacticsPage() {
             {simLocked ? (
               <div className="bg-white rounded-2xl border border-gray-100 p-8 flex flex-col items-center gap-4 text-center">
                 <div className="w-14 h-14 rounded-full flex items-center justify-center bg-gray-100">
-                  <Lock size={22} className="text-gray-400" />
+                  <Lock size={22} className="text-gray-600" />
                 </div>
                 <div>
                   <p className="text-sm font-black text-gray-800">Free simulations used</p>
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-xs text-gray-600 mt-1">
                     Upgrade to Pro for unlimited position simulations across all formations.
                   </p>
                 </div>
@@ -1049,7 +1049,7 @@ export default function PlayerTacticsPage() {
                 </Link>
                 <button
                   onClick={() => { setSimCount(0); setSimIndex(0); setSelected(null); setAnswered(false); }}
-                  className="text-xs text-gray-400 underline"
+                  className="text-xs text-gray-600 underline"
                 >
                   Reset (demo)
                 </button>
@@ -1062,7 +1062,7 @@ export default function PlayerTacticsPage() {
                       <Zap size={15} className="text-blue-600" />
                     </div>
                     <div>
-                      <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400 mb-1">Situation</p>
+                      <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600 mb-1">Situation</p>
                       <p className="text-sm font-semibold text-gray-800 leading-snug">{scenario.situation}</p>
                     </div>
                   </div>
@@ -1129,7 +1129,7 @@ export default function PlayerTacticsPage() {
 
         {/* ── Tactical Principles ── */}
         <div className="mt-10">
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3">
+          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-gray-600 mb-3">
             Tactical Principles
           </p>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -1176,13 +1176,13 @@ export default function PlayerTacticsPage() {
                       <p style={{ fontSize: 13, fontWeight: 700, color: "#111", marginTop: 2 }}>
                         {p.title}
                       </p>
-                      <p style={{ fontSize: 11, color: "#6b7280", marginTop: 2, lineHeight: 1.4 }}>
+                      <p style={{ fontSize: 11, color: "#4b5563", marginTop: 2, lineHeight: 1.4 }}>
                         {p.summary}
                       </p>
                     </div>
                     {isOpen
-                      ? <ChevronUp size={16} color="#9ca3af" style={{ flexShrink: 0 }} />
-                      : <ChevronDown size={16} color="#9ca3af" style={{ flexShrink: 0 }} />
+                      ? <ChevronUp size={16} color="#6b7280" style={{ flexShrink: 0 }} />
+                      : <ChevronDown size={16} color="#6b7280" style={{ flexShrink: 0 }} />
                     }
                   </button>
 
@@ -1239,7 +1239,7 @@ export default function PlayerTacticsPage() {
 
         {/* Bottom link */}
         <div className="mt-8 text-center">
-          <Link href="/coach/tactics/learn" className="text-xs text-gray-400 underline">
+          <Link href="/coach/tactics/learn" className="text-xs text-gray-600 underline">
             View full Tactics Academy (Coach view)
           </Link>
         </div>

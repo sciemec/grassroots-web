@@ -49,17 +49,17 @@ export default function PlayerProgressPage() {
   // Get rating color
   const getRatingColor = (rating: string) => {
     switch(rating) {
-      case 'ELITE': return 'text-emerald-500';
-      case 'GOOD': return 'text-blue-500';
-      default: return 'text-red-500';
+      case 'ELITE': return 'text-emerald-950';
+      case 'GOOD': return 'text-blue-950';
+      default: return 'text-red-950';
     }
   };
 
   // Get form score color
   const getFormColor = (score: number) => {
-    if (score >= 80) return 'text-emerald-500';
-    if (score >= 60) return 'text-amber-500';
-    return 'text-red-500';
+    if (score >= 80) return 'text-emerald-950';
+    if (score >= 60) return 'text-amber-950';
+    return 'text-red-950';
   };
 
   if (!user) return null;
@@ -69,20 +69,20 @@ export default function PlayerProgressPage() {
           
           {/* Header */}
           <div className="mb-6 flex items-center justify-between">
-            <Link href="/player" className="flex items-center gap-2 text-gray-400 hover:text-[#f0b429]">
+            <Link href="/player" className="flex items-center gap-2 text-gray-900 hover:text-gray-950">
               <ArrowLeft className="h-4 w-4" />
               <span className="text-sm">Back to Hub</span>
             </Link>
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-emerald-500" />
-              <span className="text-xs text-gray-500">Your Athletic Journey</span>
+              <TrendingUp className="h-4 w-4 text-emerald-950" />
+              <span className="text-xs text-gray-900">Your Athletic Journey</span>
             </div>
           </div>
 
           {/* Hero */}
           <div className="mb-6 rounded-2xl bg-gradient-to-r from-emerald-900/40 to-blue-900/40 p-5 border border-emerald-800/30">
-            <h1 className="text-xl font-black" style={{ color: "#f0b429" }}>My Progress</h1>
-            <p className="text-sm text-gray-400 mt-1">
+            <h1 className="text-xl font-black" style={{ color: "#111827" }}>My Progress</h1>
+            <p className="text-sm text-gray-900 mt-1">
               Track your improvement over time. Scouts see this graph on your profile.
             </p>
           </div>
@@ -91,23 +91,23 @@ export default function PlayerProgressPage() {
           {latestBiometric && (
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
-                <p className="text-[10px] text-gray-500 uppercase">Current Form</p>
+                <p className="text-[10px] text-gray-900 uppercase">Current Form</p>
                 <p className={`text-2xl font-black ${getFormColor(latestBiometric.overallForm)}`}>
                   {latestBiometric.overallForm}
                 </p>
-                <p className="text-[10px] text-gray-600">out of 100</p>
+                <p className="text-[10px] text-gray-900">out of 100</p>
               </div>
               <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
-                <p className="text-[10px] text-gray-500 uppercase">Total Sessions</p>
-                <p className="text-2xl font-black" style={{ color: "#f0b429" }}>{sessions.length}</p>
-                <p className="text-[10px] text-gray-600">training sessions logged</p>
+                <p className="text-[10px] text-gray-900 uppercase">Total Sessions</p>
+                <p className="text-2xl font-black" style={{ color: "#111827" }}>{sessions.length}</p>
+                <p className="text-[10px] text-gray-900">training sessions logged</p>
               </div>
               <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
-                <p className="text-[10px] text-gray-500 uppercase">Improvement</p>
-                <p className={`text-2xl font-black ${improvement >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+                <p className="text-[10px] text-gray-900 uppercase">Improvement</p>
+                <p className={`text-2xl font-black ${improvement >= 0 ? 'text-emerald-950' : 'text-red-950'}`}>
                   {improvement >= 0 ? '+' : ''}{improvement}%
                 </p>
-                <p className="text-[10px] text-gray-600">since first session</p>
+                <p className="text-[10px] text-gray-900">since first session</p>
               </div>
             </div>
           )}
@@ -116,8 +116,8 @@ export default function PlayerProgressPage() {
           {sessions.length >= 2 ? (
             <div className="mb-6 rounded-2xl border border-gray-800 bg-gray-900/30 p-5">
               <div className="flex items-center gap-2 mb-4">
-                <LineChart className="h-4 w-4 text-emerald-500" />
-                <h2 className="text-sm font-bold" style={{ color: "#f0b429" }}>Form Score Trend</h2>
+                <LineChart className="h-4 w-4 text-emerald-950" />
+                <h2 className="text-sm font-bold" style={{ color: "#111827" }}>Form Score Trend</h2>
               </div>
 
               <ResponsiveContainer width="100%" height={220}>
@@ -130,14 +130,14 @@ export default function PlayerProgressPage() {
                   margin={{ top: 4, right: 8, left: -20, bottom: 0 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                  <XAxis dataKey="session" tick={{ fill: "#6b7280", fontSize: 10 }} />
-                  <YAxis domain={[0, 100]} tick={{ fill: "#6b7280", fontSize: 10 }} />
+                  <XAxis dataKey="session" tick={{ fill: "#111827", fontSize: 10 }} />
+                  <YAxis domain={[0, 100]} tick={{ fill: "#111827", fontSize: 10 }} />
                   <Tooltip
                     contentStyle={{ background: "#111827", border: "1px solid #374151", borderRadius: 8 }}
                     labelStyle={{ color: "#f0b429", fontWeight: 700 }}
                     itemStyle={{ color: "#d1fae5" }}
                   />
-                  <Legend wrapperStyle={{ fontSize: 11, color: "#9ca3af" }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} formatter={(name) => <span style={{ color: "#111827" }}>{name}</span>} />
                   <Line
                     type="monotone" dataKey="form" name="Form score"
                     stroke="#10b981" strokeWidth={2} dot={{ r: 3, fill: "#10b981" }}
@@ -151,18 +151,18 @@ export default function PlayerProgressPage() {
                 </ReLineChart>
               </ResponsiveContainer>
 
-              <p className="mt-3 text-center text-[9px] text-gray-500">
+              <p className="mt-3 text-center text-[9px] text-gray-900">
                 Oldest → newest · Green = form score · Gold dashed = explosive power
               </p>
             </div>
           ) : (
             <div className="mb-6 rounded-2xl border border-gray-800 bg-gray-900/30 p-8 text-center">
-              <Activity className="mx-auto mb-3 h-8 w-8 text-gray-600" />
-              <p className="text-sm text-gray-500">Not enough data yet</p>
-              <p className="text-xs text-gray-600 mt-1">
+              <Activity className="mx-auto mb-3 h-8 w-8 text-gray-900" />
+              <p className="text-sm text-gray-900">Not enough data yet</p>
+              <p className="text-xs text-gray-900 mt-1">
                 Complete 2+ training sessions to see your progress graph
               </p>
-              <Link href="/player/train" className="mt-4 inline-block rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-[#f0b429]">
+              <Link href="/player/train" className="mt-4 inline-block rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white">
                 Start Training →
               </Link>
             </div>
@@ -173,35 +173,35 @@ export default function PlayerProgressPage() {
             <div className="rounded-2xl border border-gray-800 bg-gray-900/30 overflow-hidden">
               <div className="border-b border-gray-800 px-5 py-3">
                 <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-emerald-500" />
-                  <h2 className="text-sm font-bold" style={{ color: "#f0b429" }}>Session History</h2>
+                  <Calendar className="h-4 w-4 text-emerald-950" />
+                  <h2 className="text-sm font-bold" style={{ color: "#111827" }}>Session History</h2>
                 </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead className="border-b border-gray-800 bg-gray-900/50">
                     <tr>
-                      <th className="px-4 py-3 text-[10px] text-gray-500 uppercase">Date</th>
-                      <th className="px-4 py-3 text-[10px] text-gray-500 uppercase">Form</th>
-                      <th className="px-4 py-3 text-[10px] text-gray-500 uppercase">Power</th>
-                      <th className="px-4 py-3 text-[10px] text-gray-500 uppercase">Knee</th>
-                      <th className="px-4 py-3 text-[10px] text-gray-500 uppercase">Symmetry</th>
+                      <th className="px-4 py-3 text-[10px] text-white uppercase">Date</th>
+                      <th className="px-4 py-3 text-[10px] text-white uppercase">Form</th>
+                      <th className="px-4 py-3 text-[10px] text-white uppercase">Power</th>
+                      <th className="px-4 py-3 text-[10px] text-white uppercase">Knee</th>
+                      <th className="px-4 py-3 text-[10px] text-white uppercase">Symmetry</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-800">
                     {sessions.slice(0, 20).map((session, idx) => (
                       <tr key={idx} className="hover:bg-gray-800/30">
-                        <td className="px-4 py-3 text-xs text-gray-400">
+                        <td className="px-4 py-3 text-xs text-gray-900">
                           {new Date(session.timestamp).toLocaleDateString()}
                         </td>
                         <td className={`px-4 py-3 text-xs font-bold ${getFormColor(session.overallForm)}`}>
                           {session.overallForm}
                         </td>
-                        <td className="px-4 py-3 text-xs text-gray-300">{session.explosivePower}%</td>
+                        <td className="px-4 py-3 text-xs text-gray-900">{session.explosivePower}%</td>
                         <td className={`px-4 py-3 text-xs font-bold ${getRatingColor(session.kneeRating)}`}>
                           {session.kneeAngle}°
                         </td>
-                        <td className="px-4 py-3 text-xs text-gray-300">{session.symmetryScore}%</td>
+                        <td className="px-4 py-3 text-xs text-gray-900">{session.symmetryScore}%</td>
                       </tr>
                     ))}
                   </tbody>
@@ -213,12 +213,12 @@ export default function PlayerProgressPage() {
           {/* Call to Action */}
           {sessions.length === 0 && (
             <div className="mt-6 rounded-xl border border-emerald-800/30 bg-emerald-600/10 p-5 text-center">
-              <Award className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
-              <p className="text-sm font-bold" style={{ color: "#f0b429" }}>Get Your Biometric Profile</p>
-              <p className="text-xs text-gray-400 mt-1">
+              <Award className="mx-auto mb-2 h-8 w-8 text-emerald-950" />
+              <p className="text-sm font-bold" style={{ color: "#111827" }}>Get Your Biometric Profile</p>
+              <p className="text-xs text-gray-900 mt-1">
                 Complete a 30-second assessment to generate your athlete profile
               </p>
-              <Link href="/player/train" className="mt-4 inline-block rounded-lg bg-emerald-600 px-6 py-2 text-sm font-bold text-[#f0b429]">
+              <Link href="/player/train" className="mt-4 inline-block rounded-lg bg-emerald-600 px-6 py-2 text-sm font-bold text-white">
                 Start Now →
               </Link>
             </div>

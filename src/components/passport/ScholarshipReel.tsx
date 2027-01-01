@@ -46,7 +46,7 @@ export const REEL_STORAGE_KEY = "gs_scholarship_reel";
 // ── Slot metadata ─────────────────────────────────────────────────────────────
 
 const SLOT_META: Record<ReelSlot, { label: string; sub: string; color: string; bg: string }> = {
-  movement:  { label: "Movement",  sub: "Speed, agility, athletic mobility",   color: "#c8962a", bg: "#fffbeb" },
+  movement:  { label: "Movement",  sub: "Speed, agility, athletic mobility",   color: "#8a6414", bg: "#fffbeb" },
   technical: { label: "Technical", sub: "Sport-specific skill execution",       color: "#1a5c2a", bg: "#f0fdf4" },
   decision:  { label: "Decision",  sub: "Cognitive speed & game intelligence",  color: "#6d28d9", bg: "#f5f3ff" },
   physical:  { label: "Physical",  sub: "Power, endurance, functional fitness", color: "#0369a1", bg: "#eff6ff" },
@@ -57,8 +57,8 @@ const SLOT_ORDER: ReelSlot[] = ["movement", "technical", "decision", "physical"]
 // ── Score helpers ─────────────────────────────────────────────────────────────
 
 function scoreColor(s: number): string {
-  if (s >= 8) return "#16a34a";
-  if (s >= 6) return "#ca8a04";
+  if (s >= 8) return "#15803d";
+  if (s >= 6) return "#a16207";
   return "#dc2626";
 }
 
@@ -141,12 +141,12 @@ export default function ScholarshipReel({
     <div style={{ fontFamily: "sans-serif" }}>
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-        <Video size={18} color="#1a5c2a" />
+        <Video size={18} color="#4ade80" />
         <div>
-          <p style={{ fontSize: 13, fontWeight: 800, color: "#111", textTransform: "uppercase", letterSpacing: "0.05em", margin: 0 }}>
+          <p style={{ fontSize: 13, fontWeight: 800, color: "#fff", textTransform: "uppercase", letterSpacing: "0.05em", margin: 0 }}>
             Scholarship Reel
           </p>
-          <p style={{ fontSize: 11, color: "#6b7280", margin: 0 }}>
+          <p style={{ fontSize: 11, color: "#a1a1aa", margin: 0 }}>
             {editable
               ? `${filledCount}/4 slots filled — picked from your THUTO drill results`
               : "AI-scored performance clips across 4 recruiter evaluation categories"}
@@ -180,13 +180,13 @@ export default function ScholarshipReel({
                   <p style={{ fontSize: 11, fontWeight: 800, color: meta.color, textTransform: "uppercase", letterSpacing: "0.07em", margin: 0 }}>
                     {meta.label}
                   </p>
-                  <p style={{ fontSize: 10, color: "#9ca3af", margin: "2px 0 0" }}>{meta.sub}</p>
+                  <p style={{ fontSize: 10, color: "#6b7280", margin: "2px 0 0" }}>{meta.sub}</p>
                 </div>
 
                 {clip && editable && (
                   <button
                     onClick={() => removeClip(slot)}
-                    style={{ background: "none", border: "none", cursor: "pointer", padding: 2, color: "#9ca3af" }}
+                    style={{ background: "none", border: "none", cursor: "pointer", padding: 2, color: "#6b7280" }}
                     title="Remove clip"
                   >
                     <X size={14} />
@@ -235,7 +235,7 @@ export default function ScholarshipReel({
                       onClick={() => setOpenPicker(picking ? null : slot)}
                       style={{
                         marginTop: 8, background: "none", border: "none",
-                        fontSize: 10, color: "#9ca3af", cursor: "pointer", padding: 0,
+                        fontSize: 10, color: "#6b7280", cursor: "pointer", padding: 0,
                       }}
                     >
                       Change clip
@@ -260,7 +260,7 @@ export default function ScholarshipReel({
                       Add {meta.label} clip
                     </button>
                   ) : (
-                    <p style={{ fontSize: 11, color: "#9ca3af", textAlign: "center", padding: "8px 0", margin: 0 }}>
+                    <p style={{ fontSize: 11, color: "#6b7280", textAlign: "center", padding: "8px 0", margin: 0 }}>
                       No clip added
                     </p>
                   )}
@@ -281,10 +281,10 @@ export default function ScholarshipReel({
                 >
                   {available.length === 0 ? (
                     <div style={{ padding: 12, textAlign: "center" }}>
-                      <p style={{ fontSize: 11, color: "#9ca3af", margin: 0 }}>
+                      <p style={{ fontSize: 11, color: "#6b7280", margin: 0 }}>
                         No analysed {meta.label.toLowerCase()} drills yet.
                       </p>
-                      <p style={{ fontSize: 10, color: "#d1d5db", marginTop: 4 }}>
+                      <p style={{ fontSize: 10, color: "#6b7280", marginTop: 4 }}>
                         Complete a THUTO drill in this category first.
                       </p>
                     </div>
@@ -302,7 +302,7 @@ export default function ScholarshipReel({
                       >
                         <div>
                           <p style={{ fontSize: 12, fontWeight: 700, color: "#111", margin: 0 }}>{r.passportLabel}</p>
-                          <p style={{ fontSize: 10, color: "#9ca3af", margin: "2px 0 0" }}>
+                          <p style={{ fontSize: 10, color: "#6b7280", margin: "2px 0 0" }}>
                             {new Date(r.analysedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                           </p>
                         </div>
