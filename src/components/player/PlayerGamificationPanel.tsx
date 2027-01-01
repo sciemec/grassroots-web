@@ -129,6 +129,8 @@ export function PlayerGamificationPanel() {
   const [mission,  setMission]  = useState<GoalMission | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [missionResult, setMissionResult] = useState<"done" | "skip" | null>(null);
+  const [savingMission, setSavingMission] = useState<"done" | "skip" | null>(null);
+  const [missionError,  setMissionError]  = useState(false);
   const [loading,  setLoading]  = useState(true);
 
   useEffect(() => {
@@ -154,12 +156,16 @@ export function PlayerGamificationPanel() {
   }, [token]);
 
   const handleMission = async (status: "done" | "skip") => {
-    if (!mission) return;
-    setMissionResult(status);
+    if (!mission || savingMission) return;
+    setSavingMission(status);
+    setMissionError(false);
     try {
       await api.post("/player/goal/mission", { date: mission.date, status });
+      setMissionResult(status);
     } catch {
-      // silent — mission logged offline
+      setMissionError(true);
+    } finally {
+      setSavingMission(null);
     }
   };
 
@@ -343,20 +349,27 @@ export function PlayerGamificationPanel() {
             ) : (
               <>
                 <p className="text-sm text-white/70 leading-snug mb-3 line-clamp-3">{mission.text}</p>
+                {missionError && (
+                  <p role="alert" className="mb-2 text-xs text-red-300">
+                    Couldn&apos;t save your mission. Check your connection and try again.
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleMission("done")}
-                    className="flex-1 text-xs font-bold py-2 rounded-lg text-center min-h-[36px]"
+                    disabled={savingMission !== null}
+                    className="flex-1 disabled:opacity-50 text-xs font-bold py-2 rounded-lg text-center min-h-[36px]"
                     style={{ background: "#16a34a22", color: "#4ade80", border: "1px solid #16a34a44" }}
                   >
-                    Done ✓
+                    {savingMission === "done" ? "Saving…" : "Done ✓"}
                   </button>
                   <button
                     onClick={() => handleMission("skip")}
-                    className="flex-1 text-xs font-bold py-2 rounded-lg text-center min-h-[36px]"
+                    disabled={savingMission !== null}
+                    className="flex-1 disabled:opacity-50 text-xs font-bold py-2 rounded-lg text-center min-h-[36px]"
                     style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.08)" }}
                   >
-                    Skip
+                    {savingMission === "skip" ? "Saving…" : "Skip"}
                   </button>
                 </div>
               </>
