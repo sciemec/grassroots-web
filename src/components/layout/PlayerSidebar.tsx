@@ -48,7 +48,8 @@ const NAV_ITEMS = [
   { href: '/player/coaching',          label: 'Find a Coach',       icon: <GraduationCap size={18} /> },
   { href: '/player/stats',             label: 'My Stats',           icon: <BarChart3 size={18} /> },
   { href: '/player/progress',          label: 'Progress',           icon: <TrendingUp size={18} /> },
-  { href: '/player/milestones',        label: 'Milestones',         icon: <Trophy size={18} /> },
+  // Hidden: nothing in the app adds milestones yet, so the page is always empty
+  // { href: '/player/milestones',        label: 'Milestones',         icon: <Trophy size={18} /> },
   { href: '/player/development',       label: 'Development',        icon: <TrendingUp size={18} /> },
   { href: '/player/potential',         label: 'Potential',          icon: <Star size={18} /> },
   { href: '/player/valuation',         label: 'My Valuation',       icon: <BarChart2 size={18} /> },
