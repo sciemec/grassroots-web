@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -30,7 +30,6 @@ interface CoachingReport {
 
 interface SessionDetail {
   id: string;
-  user: { name?: string; email: string };
   session_type: string;
   focus_area: string;
   overall_score: number | null;
@@ -42,16 +41,64 @@ interface SessionDetail {
   coaching_report: CoachingReport | null;
 }
 
+// The shape GET /sessions/{id} sends, as { session: ... }
+interface ApiSession {
+  id: string;
+  session_type: string;
+  focus_area: string | null;
+  overall_score: number | string | null;
+  status: string;
+  created_offline: boolean;
+  created_at: string;
+  started_at: string | null;
+  ended_at: string | null;
+  drill_sets?: {
+    id: string;
+    drill: DrillSet["drill"];
+    rep_count: number | null;
+    duration_secs: number | null;
+    form_score: number | string | null;
+    created_at: string;
+    coaching_report?: CoachingReport[];
+  }[];
+}
+
+// Scores arrive as text ("72.50")
+const toScore = (v: number | string | null) => (v == null ? null : Math.round(Number(v)));
+
+function toSessionDetail(s: ApiSession): SessionDetail {
+  const sets = s.drill_sets ?? [];
+  return {
+    id: s.id,
+    session_type: s.session_type.replace("_", " "),
+    focus_area: s.focus_area?.replace(/-/g, " ") || "Training",
+    overall_score: toScore(s.overall_score),
+    status: s.status,
+    created_offline: s.created_offline,
+    created_at: s.started_at ?? s.created_at,
+    completed_at: s.ended_at,
+    drill_sets: sets.map((d) => ({
+      id: d.id,
+      drill: d.drill,
+      reps: d.rep_count,
+      duration_seconds: d.duration_secs,
+      score: toScore(d.form_score),
+      created_at: d.created_at,
+    })),
+    coaching_report: sets.flatMap((d) => d.coaching_report ?? [])[0] ?? null,
+  };
+}
+
 const STATUS_STYLES: Record<string, string> = {
-  completed: "bg-green-500/15 text-green-700",
-  active:    "bg-blue-500/15 text-blue-700",
+  completed: "bg-green-500/15 text-green-300",
+  active:    "bg-blue-500/15 text-blue-300",
   aborted:   "bg-muted text-muted-foreground",
 };
 
 const diffColor: Record<string, string> = {
-  beginner:     "bg-green-500/20 text-green-700",
-  intermediate: "bg-yellow-500/20 text-yellow-700",
-  advanced:     "bg-red-500/20 text-red-700",
+  beginner:     "bg-green-500/20 text-green-300",
+  intermediate: "bg-yellow-500/20 text-yellow-300",
+  advanced:     "bg-red-500/20 text-red-300",
 };
 
 function ScoreGauge({ score }: { score: number }) {
@@ -63,7 +110,7 @@ function ScoreGauge({ score }: { score: number }) {
   return (
     <div className="flex flex-col items-center">
       <svg width="110" height="110" viewBox="0 0 110 110">
-        <circle cx="55" cy="55" r={r} fill="none" stroke="hsl(var(--muted))" strokeWidth="10" />
+        <circle cx="55" cy="55" r={r} fill="none" stroke="var(--muted)" strokeWidth="10" />
         <circle
           cx="55" cy="55" r={r} fill="none"
           stroke={color} strokeWidth="10"
@@ -75,7 +122,7 @@ function ScoreGauge({ score }: { score: number }) {
         <text x="55" y="52" textAnchor="middle" dominantBaseline="middle" fontSize="20" fontWeight="bold" fill="currentColor">
           {score}
         </text>
-        <text x="55" y="67" textAnchor="middle" fontSize="9" fill="hsl(var(--muted-foreground))">
+        <text x="55" y="67" textAnchor="middle" fontSize="9" fill="var(--muted-foreground)">
           / 100
         </text>
       </svg>
@@ -86,7 +133,7 @@ function ScoreGauge({ score }: { score: number }) {
 
 function DrillSetCard({ ds, index }: { ds: DrillSet; index: number }) {
   const score = ds.score ?? 0;
-  const scoreColor = score >= 75 ? "text-green-500" : score >= 50 ? "text-yellow-500" : "text-red-500";
+  const scoreColor = score >= 75 ? "text-green-500" : score >= 50 ? "text-yellow-500" : "text-red-300";
   const barColor   = score >= 75 ? "bg-green-500" : score >= 50 ? "bg-yellow-500" : "bg-red-500";
 
   return (
@@ -144,16 +191,22 @@ export default function SessionDetailPage() {
   const { user } = useAuthStore();
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [aiReport, setAiReport] = useState("");
   const [loadingAi, setLoadingAi] = useState(false);
 
+  const loadSession = useCallback(() => {
+    return api.get<{ session: ApiSession }>(`/sessions/${id}`)
+      .then((res) => { setSession(toSessionDetail(res.data.session)); setLoadFailed(false); })
+      // 404 = no such session for this account; anything else is worth another try
+      .catch((e: { response?: { status?: number } }) => setLoadFailed(e.response?.status !== 404))
+      .finally(() => setLoading(false));
+  }, [id]);
+
   useEffect(() => {
     if (!user) { router.push("/login"); return; }
-    api.get(`/sessions/${id}`)
-      .then((res) => setSession(res.data))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [user, router, id]);
+    void loadSession();
+  }, [user, router, loadSession]);
 
   const generateAiReport = async () => {
     if (!session) return;
@@ -170,7 +223,7 @@ export default function SessionDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background">
+      <div className="flex h-screen bg-background text-foreground">
         <Sidebar />
         <main className="flex-1 overflow-auto p-6">
           <div className="space-y-4">
@@ -190,12 +243,22 @@ export default function SessionDetailPage() {
 
   if (!session) {
     return (
-      <div className="flex h-screen bg-background">
+      <div className="flex h-screen bg-background text-foreground">
         <Sidebar />
         <main className="flex-1 overflow-auto p-6">
           <div className="rounded-xl border border-dashed p-12 text-center">
             <Dumbbell className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-            <p className="font-medium">Session not found</p>
+            <p className="font-medium">
+              {loadFailed ? "Couldn't load this session. Check your connection and try again." : "Session not found"}
+            </p>
+            {loadFailed && (
+              <button
+                onClick={() => { setLoading(true); void loadSession(); }}
+                className="mr-2 mt-4 rounded-xl border px-4 py-2.5 text-sm font-semibold hover:bg-muted transition-colors"
+              >
+                Try again
+              </button>
+            )}
             <Link href="/player/sessions" className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors">
               Back to sessions
             </Link>
@@ -211,7 +274,7 @@ export default function SessionDetailPage() {
     : null;
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
 
@@ -257,7 +320,7 @@ export default function SessionDetailPage() {
               <dl className="space-y-2 text-sm">
                 {[
                   ["Type", session.session_type],
-                  ["Focus", session.focus_area?.replace(/-/g, " ")],
+                  ["Focus", session.focus_area],
                   ["Drills", `${session.drill_sets.length}`],
                   ...(duration !== null ? [["Duration", `${duration} min`]] : []),
                   ...(session.created_offline ? [["Source", "Offline sync"]] : []),
@@ -275,7 +338,7 @@ export default function SessionDetailPage() {
               <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-5">
                 <div className="mb-2 flex items-center gap-2">
                   <Brain className="h-4 w-4 text-purple-500" />
-                  <h3 className="font-semibold text-purple-700">AI Coach Report</h3>
+                  <h3 className="font-semibold text-purple-300">AI Coach Report</h3>
                 </div>
 
                 {session.coaching_report && (
@@ -283,7 +346,7 @@ export default function SessionDetailPage() {
                     <p className="mb-3 text-sm leading-relaxed">{session.coaching_report.summary}</p>
                     {session.coaching_report.strengths?.length > 0 && (
                       <div className="mb-2">
-                        <p className="mb-1 text-xs font-semibold text-green-700">Strengths</p>
+                        <p className="mb-1 text-xs font-semibold text-green-300">Strengths</p>
                         {session.coaching_report.strengths.map((s, i) => (
                           <p key={i} className="flex items-start gap-1.5 text-xs text-muted-foreground">
                             <CheckCircle2 className="mt-0.5 h-3 w-3 flex-shrink-0 text-green-500" /> {s}
@@ -293,7 +356,7 @@ export default function SessionDetailPage() {
                     )}
                     {session.coaching_report.improvements?.length > 0 && (
                       <div>
-                        <p className="mb-1 text-xs font-semibold text-amber-700">To improve</p>
+                        <p className="mb-1 text-xs font-semibold text-amber-300">To improve</p>
                         {session.coaching_report.improvements.map((s, i) => (
                           <p key={i} className="flex items-start gap-1.5 text-xs text-muted-foreground">
                             <AlertTriangle className="mt-0.5 h-3 w-3 flex-shrink-0 text-amber-500" /> {s}
@@ -312,7 +375,7 @@ export default function SessionDetailPage() {
               <button
                 onClick={generateAiReport}
                 disabled={loadingAi}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-purple-500/30 bg-purple-500/10 px-4 py-3 text-sm font-medium text-purple-700 hover:bg-purple-500/20 disabled:opacity-50 transition-colors"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-purple-500/30 bg-purple-500/10 px-4 py-3 text-sm font-medium text-purple-300 hover:bg-purple-500/20 disabled:opacity-50 transition-colors"
               >
                 {loadingAi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Brain className="h-4 w-4" />}
                 {loadingAi ? "Analysing…" : "Get AI analysis"}
