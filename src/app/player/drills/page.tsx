@@ -297,8 +297,8 @@ export default function FootballDrillsLabPage() {
     else if (pos.includes("keep") || pos.includes("goal"))setActivePosition("goalkeeper");
   };
 
-  // Save one completed drill to the player's account. Resolves false if it didn't save.
-  const saveCompletion = async (drillId: string, drillName: string): Promise<boolean> => {
+  // Mark or un-mark one drill on the player's account. Resolves false if it didn't save.
+  const saveCompletion = async (drillId: string, drillName: string, done: boolean): Promise<boolean> => {
     const apiToken = useAuthStore.getState().token;
     if (!apiToken || apiToken === "dev-token") return true;
     const controller = new AbortController();
@@ -307,17 +307,19 @@ export default function FootballDrillsLabPage() {
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/player/drill-completions/${drillId}`,
         {
-          method: "POST",
+          method: done ? "POST" : "DELETE",
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
             Authorization: `Bearer ${apiToken}`,
           },
-          body: JSON.stringify({
-            drill_name: drillName,
-            position: activePosition,
-            tier: tierProgress?.currentTier ?? 1,
-          }),
+          body: done
+            ? JSON.stringify({
+                drill_name: drillName,
+                position: activePosition,
+                tier: tierProgress?.currentTier ?? 1,
+              })
+            : undefined,
           keepalive: true, // still sent if the player closes the page straight away
           signal: controller.signal,
         }
@@ -348,7 +350,7 @@ export default function FootballDrillsLabPage() {
 
       savingIds.current.add(drillId);
       setIsSaving(true);
-      const saved = await saveCompletion(drillId, drill?.name ?? drillId);
+      const saved = await saveCompletion(drillId, drill?.name ?? drillId, true);
       savingIds.current.delete(drillId);
       setIsSaving(savingIds.current.size > 0);
       if (!saved) {
@@ -396,6 +398,23 @@ export default function FootballDrillsLabPage() {
         setEarnedBadge(newBadge);
         setTimeout(() => setEarnedBadge(null), 4000);
       }
+    } else {
+      savingIds.current.add(drillId);
+      setIsSaving(true);
+      const removed = await saveCompletion(drillId, drillId, false);
+      savingIds.current.delete(drillId);
+      setIsSaving(savingIds.current.size > 0);
+      if (!removed) {
+        setCompletedDrills(prev => Array.from(new Set([...prev, drillId])));
+        setSaveError(true);
+        return;
+      }
+      // The count starts again if they do this drill later
+      setMasteryMap(prev => {
+        const next = { ...prev };
+        delete next[drillId];
+        return next;
+      });
     }
   };
 
