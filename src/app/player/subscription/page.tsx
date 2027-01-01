@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, CreditCard, Loader2, ChevronRight, Smartphone } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CreditCard, Loader2, Smartphone } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { Sidebar } from "@/components/layout/sidebar";
 import { useGuestGate } from "@/components/ui/register-modal";
@@ -362,17 +362,6 @@ function SubscriptionContent() {
             <><CreditCard className="h-4 w-4" /> Subscribe with {payMethod}</>
           )}
         </button>
-
-        {/* Transaction history */}
-        <div className="mt-8">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-semibold">Transaction History</h3>
-            <Link href="/player/subscription/transactions" className="flex items-center gap-1 text-xs text-green-300 hover:underline">
-              View all <ChevronRight className="h-3 w-3" />
-            </Link>
-          </div>
-          <p className="text-sm text-muted-foreground">Your payment history will appear here</p>
-        </div>
       </main>
     </div>
   );
