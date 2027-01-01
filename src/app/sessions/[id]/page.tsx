@@ -37,6 +37,7 @@ interface SessionDetail {
   created_offline: boolean;
   created_at: string;
   completed_at: string | null;
+  notes: string | null;
   drill_sets: DrillSet[];
   coaching_report: CoachingReport | null;
 }
@@ -52,6 +53,7 @@ interface ApiSession {
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
+  notes?: string | null;
   drill_sets?: {
     id: string;
     drill: DrillSet["drill"];
@@ -77,6 +79,7 @@ function toSessionDetail(s: ApiSession): SessionDetail {
     created_offline: s.created_offline,
     created_at: s.started_at ?? s.created_at,
     completed_at: s.ended_at,
+    notes: s.notes?.trim() || null,
     drill_sets: sets.map((d) => ({
       id: d.id,
       drill: d.drill,
@@ -332,6 +335,15 @@ export default function SessionDetailPage() {
                 ))}
               </dl>
             </div>
+
+            {/* The server only sends notes to the player who wrote them */}
+            {session.notes && (
+              <div className="rounded-xl border bg-card p-5">
+                <h2 className="font-semibold">My notes</h2>
+                <p className="mb-3 text-xs text-muted-foreground">Only you can see this</p>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{session.notes}</p>
+              </div>
+            )}
 
             {/* AI report */}
             {(session.coaching_report || aiReport) ? (
