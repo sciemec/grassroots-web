@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
 import api from "@/lib/api";
@@ -158,6 +158,8 @@ export default function DnaPage() {
 
   const [step,    setStep]    = useState(0); // 0 = intro
   const [saving,  setSaving]  = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [done,    setDone]    = useState(false);
   const [completeness, setCompleteness] = useState(0);
 
@@ -173,11 +175,10 @@ export default function DnaPage() {
     identity:    { province: "", community_role: "", playing_style_admired: "", cultural_notes: "" },
   });
 
-  useEffect(() => {
-    if (!hasHydrated) return;
-    if (!user) { router.replace("/login"); return; }
-    // Load existing DNA if any
-    api.get("/player/dna").then((res) => {
+  // Load existing DNA if any. The form only opens once this has worked: saving a
+  // blank form over answers that failed to load would wipe them.
+  const loadDna = useCallback(() => {
+    return api.get("/player/dna").then((res) => {
       if (res.data.exists && res.data.data) {
         const saved = res.data.data;
         setDna((prev) => {
@@ -190,8 +191,15 @@ export default function DnaPage() {
         setCompleteness(saved.profile_completeness ?? 0);
         if (saved.profile_completeness >= 100) setDone(true);
       }
-    }).catch(() => {/* no DNA yet — start fresh */});
-  }, [hasHydrated, user, router]);
+      setLoadState("ready");
+    }).catch(() => setLoadState("error"));
+  }, []);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+    if (!user) { router.replace("/login"); return; }
+    void loadDna();
+  }, [hasHydrated, user, router, loadDna]);
 
   const setField = (section: keyof DnaData, field: string, value: string | number | boolean) => {
     setDna((prev) => ({
@@ -200,13 +208,20 @@ export default function DnaPage() {
     }));
   };
 
-  const saveSection = async (section: keyof DnaData) => {
+  const saveSection = async (section: keyof DnaData): Promise<boolean> => {
     setSaving(true);
+    setSaveError("");
     try {
       const res = await api.post("/player/dna", { [section]: dna[section] });
       setCompleteness(res.data.data?.profile_completeness ?? completeness);
-    } catch {
-      // silent — will retry on next save
+      return true;
+    } catch (e) {
+      setSaveError(
+        (e as { response?: { status?: number } }).response?.status === 422
+          ? "One of these answers is too long. Please shorten it and try again."
+          : "Couldn't save this step. Check your connection and try again."
+      );
+      return false;
     } finally {
       setSaving(false);
     }
@@ -215,7 +230,7 @@ export default function DnaPage() {
   const handleNext = async () => {
     if (step >= 1 && step <= 9) {
       const section = SECTION_KEYS[step - 1];
-      await saveSection(section);
+      if (!(await saveSection(section))) return;
     }
     if (step < 9) {
       setStep((s) => s + 1);
@@ -224,7 +239,10 @@ export default function DnaPage() {
     }
   };
 
-  const handleBack = () => setStep((s) => Math.max(0, s - 1));
+  const handleBack = () => {
+    setSaveError("");
+    setStep((s) => Math.max(0, s - 1));
+  };
 
   if (!hasHydrated || !user) return null;
 
@@ -273,11 +291,21 @@ export default function DnaPage() {
             </div>
           ))}
         </div>
+        {loadState === "error" && (
+          <p role="alert" className="mb-3 max-w-sm text-sm text-red-300">
+            Couldn&apos;t load your Player DNA. Check your connection and try again.
+          </p>
+        )}
         <button
-          onClick={() => setStep(1)}
-          className="bg-[#f0b429] text-[#1a3d26] font-bold px-8 py-3 rounded-full text-base"
+          onClick={() => {
+            if (loadState === "ready") { setStep(1); return; }
+            setLoadState("loading");
+            void loadDna();
+          }}
+          disabled={loadState === "loading"}
+          className="bg-[#f0b429] text-[#1a3d26] font-bold px-8 py-3 rounded-full text-base disabled:opacity-50"
         >
-          Build My DNA →
+          {loadState === "loading" ? "Loading…" : loadState === "error" ? "Try again" : "Build My DNA →"}
         </button>
         <button onClick={() => router.push("/player")} className="mt-3 text-white/40 text-sm underline">
           Skip for now
@@ -661,6 +689,9 @@ export default function DnaPage() {
 
       {/* Footer */}
       <div className="px-4 pb-8 pt-4 border-t border-[#f0b429]/10">
+        {saveError && (
+          <p role="alert" className="mb-3 text-center text-sm text-red-300">{saveError}</p>
+        )}
         <button
           onClick={handleNext}
           disabled={saving}
