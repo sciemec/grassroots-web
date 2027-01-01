@@ -195,6 +195,8 @@ export default function SessionDetailPage() {
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [finishFailed, setFinishFailed] = useState(false);
   const [aiReport, setAiReport] = useState("");
   const [loadingAi, setLoadingAi] = useState(false);
 
@@ -210,6 +212,21 @@ export default function SessionDetailPage() {
     if (!user) { router.push("/login"); return; }
     void loadSession();
   }, [user, router, loadSession]);
+
+  const markFinished = async () => {
+    setFinishing(true);
+    setFinishFailed(false);
+    try {
+      await api.post(`/sessions/${id}/complete`);
+      setSession((s) => s && { ...s, status: "completed", completed_at: new Date().toISOString() });
+    } catch (e) {
+      // 404 = already finished, e.g. in another tab: show what the server has
+      if ((e as { response?: { status?: number } }).response?.status === 404) await loadSession();
+      else setFinishFailed(true);
+    } finally {
+      setFinishing(false);
+    }
+  };
 
   const generateAiReport = async () => {
     if (!session) return;
@@ -272,9 +289,11 @@ export default function SessionDetailPage() {
   }
 
   const drillsWithScore = session.drill_sets.filter((ds) => ds.score !== null);
-  const duration = session.completed_at && session.created_at
+  const minutes = session.completed_at && session.created_at
     ? Math.round((new Date(session.completed_at).getTime() - new Date(session.created_at).getTime()) / 60000)
-    : null;
+    : 0;
+  // Finished straight away or hours later: the gap isn't how long they trained
+  const duration = minutes >= 1 && minutes <= 360 ? minutes : null;
 
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -336,6 +355,24 @@ export default function SessionDetailPage() {
               </dl>
             </div>
 
+            {session.status === "active" && (
+              <div>
+                <button
+                  onClick={markFinished}
+                  disabled={finishing}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+                >
+                  {finishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                  {finishing ? "Saving…" : "Mark as finished"}
+                </button>
+                {finishFailed && (
+                  <p role="alert" className="mt-2 text-center text-sm text-red-300">
+                    Couldn&apos;t save that. Check your connection and try again.
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* The server only sends notes to the player who wrote them */}
             {session.notes && (
               <div className="rounded-xl border bg-card p-5">
@@ -383,7 +420,7 @@ export default function SessionDetailPage() {
                   <p className="whitespace-pre-wrap text-sm leading-relaxed">{aiReport}</p>
                 )}
               </div>
-            ) : session.status === "completed" && (
+            ) : session.status === "completed" && (session.overall_score !== null || session.drill_sets.length > 0) && (
               <button
                 onClick={generateAiReport}
                 disabled={loadingAi}
