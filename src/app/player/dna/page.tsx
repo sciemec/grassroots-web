@@ -699,8 +699,9 @@ export default function DnaPage() {
         >
           {saving ? "Saving…" : step === 9 ? "Complete My DNA ✓" : "Save & Continue →"}
         </button>
-        <p className="text-center text-white/30 text-xs mt-3">
-          Your answers are private — only THUTO uses them to personalise your coaching.
+        <p className="text-center text-white/70 text-xs mt-3">
+          Coaches and scouts can&apos;t see your answers. THUTO uses them to coach you. Your equipment answers also
+          help plan your training and, if you join Ubuntu Training, match you with partners.
         </p>
       </div>
     </div>
