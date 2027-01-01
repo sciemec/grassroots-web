@@ -122,6 +122,8 @@ export default function PassportPage() {
   const [exporting, setExporting]   = useState(false);
   const [copied, setCopied]         = useState(false);
   const [saved, setSaved]           = useState(false);
+  const [saving, setSaving]         = useState(false);
+  const [saveError, setSaveError]   = useState("");
 
   const [academic, setAcademic] = useState<Academic>({
     schoolName: "", gradeLevel: "", average: "", year: new Date().getFullYear().toString(),
@@ -243,21 +245,34 @@ export default function PassportPage() {
   }, []);
 
   // ── Save academic + endorsements ───────────────────────────────────────────
-  const saveAll = () => {
+  const saveAll = async () => {
     localStorage.setItem(LS_ACADEMIC, JSON.stringify(academic));
     localStorage.setItem(LS_ENDORSEMENTS, JSON.stringify(endorsements));
     localStorage.setItem(REEL_STORAGE_KEY, JSON.stringify(reel));
+    // Term results stay on this phone: the server has nowhere to save them yet.
     localStorage.setItem(LS_TERM_HISTORY, JSON.stringify(termHistory));
-    api.patch("/profile", {
-      school_name:          academic.schoolName,
-      grade_level:          academic.gradeLevel,
-      academic_average:     academic.average,
-      academic_year:        academic.year,
-      coach_endorsements:   endorsements,
-    }).catch(() => {});
-    api.post("/player/academic-terms", termHistory).catch(() => {});
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setSaving(true);
+    setSaved(false);
+    setSaveError("");
+    try {
+      await api.patch("/profile", {
+        school_name:          academic.schoolName,
+        grade_level:          academic.gradeLevel,
+        academic_average:     academic.average,
+        academic_year:        academic.year,
+        coach_endorsements:   endorsements,
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (e) {
+      setSaveError(
+        (e as { response?: { status?: number } }).response?.status === 422
+          ? "One of your school details is too long. Please shorten it and try again."
+          : "Couldn't save your passport. Check your connection and try again."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   // ── Generate AI summary ────────────────────────────────────────────────────
@@ -804,6 +819,8 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                 </button>
               </div>
 
+              <p className="text-xs text-zinc-300">Term results are saved on this phone only.</p>
+
               {termHistory.length === 0 && (
                 <p className="text-xs text-zinc-400 italic">No terms added yet — click "Add Term" to record individual results.</p>
               )}
@@ -1202,17 +1219,21 @@ Output exactly 3 sentences. No bullet points. No headers.`,
           </div>
 
           {/* ── Save + Action bar ── */}
+          {saveError && (
+            <p role="alert" className="text-center text-sm text-red-300">{saveError}</p>
+          )}
           <div className="flex gap-3 pb-8">
             <button
-              onClick={saveAll}
-              className="flex-1 rounded-xl border py-3 text-sm font-bold transition-colors"
+              onClick={() => void saveAll()}
+              disabled={saving}
+              className="flex-1 rounded-xl border py-3 text-sm font-bold disabled:opacity-50 transition-colors"
               style={{
                 borderColor: "rgba(52,211,153,0.4)",
                 background: "rgba(6,78,59,0.3)",
                 color: "rgb(110,231,183)",
               }}
             >
-              {saved ? "✓ Saved!" : "Save Passport"}
+              {saving ? "Saving…" : saved ? "✓ Saved!" : "Save Passport"}
             </button>
             <button
               onClick={exportPDF}
