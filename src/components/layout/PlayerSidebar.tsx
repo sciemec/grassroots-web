@@ -59,7 +59,8 @@ const NAV_ITEMS = [
   { href: '/player/scholarship-reel',  label: 'Scholarship Reel',   icon: <Award size={18} /> },
   { href: '/player/analyse',           label: 'Video Analysis',     icon: <Video size={18} /> },
   { href: '/player/story',             label: 'My Story',           icon: <BookOpen size={18} /> },
-  { href: '/player/brand',             label: 'My Brand',           icon: <Briefcase size={18} /> },
+  // Hidden: the page hands back the same photo as "AI enhanced". Put back once it is real.
+  // { href: '/player/brand',             label: 'My Brand',           icon: <Briefcase size={18} /> },
   { href: '/player/nutrition',         label: 'Nutrition',          icon: <Utensils size={18} /> },
   { href: '/player/nutrition/plan',    label: 'Nutrition Plan',     icon: <Utensils size={18} /> },
   { href: '/player/nutrition/foods',   label: 'Food Library',       icon: <BookOpen size={18} /> },
