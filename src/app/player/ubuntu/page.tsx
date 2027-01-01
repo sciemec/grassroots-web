@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Users, ArrowLeft, Calendar, MapPin, Star,
   Plus, Trophy, ChevronDown, ChevronUp, Sparkles, Zap,
 } from "lucide-react";
 import api from "@/lib/api";
+import { useAuthStore } from "@/lib/auth-store";
 import UbuntuSuggestionCard from "@/components/ubuntu/UbuntuSuggestionCard";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -106,9 +107,11 @@ function LeadershipBadge({ score }: { score: number }) {
 
 export default function UbuntuPage() {
   const router = useRouter();
+  const userId = useAuthStore((s) => s.user?.id);
 
   const [partners,     setPartners]     = useState<Partner[]>([]);
   const [group,        setGroup]        = useState<GroupDetail | null>(null);
+  const [groupError,   setGroupError]   = useState(false);
   const [suggestions,  setSuggestions]  = useState<Suggestion[]>([]);
   const [myScore,      setMyScore]      = useState(0);
   const [loading,      setLoading]      = useState(true);
@@ -119,7 +122,9 @@ export default function UbuntuPage() {
   const [sessionFocus, setSessionFocus] = useState("");
   const [sessionNotes, setSessionNotes] = useState("");
   const [savingSession, setSavingSession] = useState(false);
-  const [sessionSaved,  setSessionSaved]  = useState(false);
+  const [sessionSaved,  setSessionSaved]  = useState<"" | "saved" | "led">("");
+  const [sessionLed,    setSessionLed]    = useState(false);
+  const [sessionError,  setSessionError]  = useState(false);
 
   // AI drill suggestion
   const [drillSuggestion, setDrillSuggestion] = useState<string | null>(null);
@@ -138,42 +143,54 @@ export default function UbuntuPage() {
       setPartners(fetchedPartners);
       setSuggestions(sugRes.data?.data ?? []);
       setMyScore(profRes.data?.profile?.leadership_score ?? 0);
-
-      // Load group detail from first partner's group_id
-      const groupId = fetchedPartners.find((p) => p.group_id)?.group_id;
-      if (groupId) {
-        api.get(`/ubuntu/groups/${groupId}`).then((r) => {
-          setGroup(r.data?.data ?? null);
-        }).catch(() => {});
-      }
     }).finally(() => setLoading(false));
   }, []);
 
+  const groupId = partners.find((p) => p.group_id)?.group_id ?? null;
+
+  const loadGroup = useCallback(async () => {
+    if (!groupId) return;
+    try {
+      const r = await api.get(`/ubuntu/groups/${groupId}`);
+      setGroup(r.data?.data ?? null);
+      setGroupError(false);
+    } catch {
+      setGroupError(true);
+    }
+  }, [groupId]);
+
+  useEffect(() => {
+    void loadGroup();
+  }, [loadGroup]);
+
   const logSession = async () => {
-    const groupId = partners.find((p) => p.group_id)?.group_id;
     if (!groupId || !sessionFocus.trim()) return;
     setSavingSession(true);
+    setSessionError(false);
+    const led = sessionLed && !!userId;
     try {
-      await api.post(`/ubuntu/groups/${groupId}/session`, {
+      await api.post(`/ubuntu/groups/${groupId}/sessions`, {
         session_date: sessionDate,
         focus: sessionFocus.trim(),
         notes: sessionNotes.trim() || undefined,
+        led_by: led ? userId : undefined,
       });
       setSessionOpen(false);
       setSessionFocus("");
       setSessionNotes("");
-      setSessionSaved(true);
-      setMyScore((s) => s + 5);
-      setTimeout(() => setSessionSaved(false), 3000);
+      setSessionLed(false);
+      setSessionSaved(led ? "led" : "saved");
+      if (led) setMyScore((s) => s + 5);
+      setTimeout(() => setSessionSaved(""), 3000);
+      void loadGroup();
     } catch {
-      // silently fail
+      setSessionError(true);
     } finally {
       setSavingSession(false);
     }
   };
 
   const fetchDrillSuggestion = async () => {
-    const groupId = partners.find((p) => p.group_id)?.group_id;
     if (!groupId || loadingDrills) return;
     setLoadingDrills(true);
     try {
@@ -215,8 +232,6 @@ export default function UbuntuPage() {
       </div>
     );
   }
-
-  const groupId = partners.find((p) => p.group_id)?.group_id ?? null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -366,6 +381,20 @@ export default function UbuntuPage() {
         </section>
 
         {/* ── MY GROUP ───────────────────────────────────────────────────────── */}
+        {groupError && !group && (
+          <section>
+            <SectionLabel>My Group</SectionLabel>
+            <div role="alert" className="rounded-2xl border border-[#f0b429]/10 bg-white/5 p-4 text-center">
+              <p className="text-sm text-red-300">Couldn&apos;t load your group. Check your connection and try again.</p>
+              <button
+                onClick={() => void loadGroup()}
+                className="mt-3 rounded-xl bg-teal-600 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-500"
+              >
+                Try again
+              </button>
+            </div>
+          </section>
+        )}
         {group && (
           <section>
             <SectionLabel>My Group</SectionLabel>
@@ -471,7 +500,7 @@ export default function UbuntuPage() {
             {sessionSaved && (
               <div className="mb-3 flex items-center gap-2 rounded-xl border border-teal-500/30 bg-teal-900/20 px-4 py-2.5">
                 <Star className="h-4 w-4 text-teal-400" />
-                <p className="text-sm text-teal-300">Session saved — +5 leadership points earned!</p>
+                <p className="text-sm text-teal-300">Session saved{sessionSaved === "led" ? " — +5 leadership points earned!" : "!"}</p>
               </div>
             )}
             {!sessionOpen ? (
@@ -506,13 +535,27 @@ export default function UbuntuPage() {
                   className="w-full resize-none rounded-xl border border-[#f0b429]/10 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 outline-none focus:border-teal-500/50"
                   maxLength={2000}
                 />
+                <label className="flex items-center gap-2.5 py-1 text-sm text-white/80">
+                  <input
+                    type="checkbox"
+                    checked={sessionLed}
+                    onChange={(e) => setSessionLed(e.target.checked)}
+                    className="h-5 w-5 flex-shrink-0 accent-teal-600"
+                  />
+                  I led this session (+5 leadership points)
+                </label>
+                {sessionError && (
+                  <p role="alert" className="text-sm text-red-300">
+                    Couldn&apos;t save this session. Check your connection and try again.
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <button
                     onClick={logSession}
                     disabled={savingSession || !sessionFocus.trim()}
                     className="flex-1 rounded-xl bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 disabled:opacity-40 transition-colors"
                   >
-                    {savingSession ? "Saving..." : "Save Session +5pts"}
+                    {savingSession ? "Saving..." : "Save Session"}
                   </button>
                   <button
                     onClick={() => setSessionOpen(false)}
