@@ -13,22 +13,11 @@ export default function PlayerStoryPage() {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem(`player_story_${user?.id}`);
-    if (saved) {
-      setStory(saved);
-      setSavedStory(saved);
-    } else {
-      const defaultStory = `Hi, I'm ${user?.name || "a footballer"}. I play as a Right Back, and my dream is to represent my country at the highest level. 
-
-I grew up playing on the streets of Harare, and Grassroots Sports has given me the platform to showcase my talent to the world. 
-
-My strengths are my pace, crossing ability, and tactical awareness. I'm working every day to improve my game and get discovered.
-
-Follow my journey as I chase my dreams! 🇿🇼⚽`;
-      setStory(defaultStory);
-      setSavedStory(defaultStory);
-    }
-  }, [user?.id, user?.name]);
+    // Stories are only kept in this browser; empty until the player writes one
+    const saved = localStorage.getItem(`player_story_${user?.id}`) ?? "";
+    setStory(saved);
+    setSavedStory(saved);
+  }, [user?.id]);
 
   const handleSave = () => {
     setIsSaving(true);
@@ -74,9 +63,9 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
           <div className="rounded-2xl border border-gray-800 bg-gray-900/30 p-6">
             <div className="mb-4 flex items-center gap-2">
               <Globe className="h-4 w-4 text-emerald-900" />
-              <h2 className="text-sm font-bold text-gray-900">Your Public Story</h2>
+              <h2 className="text-sm font-bold text-gray-900">Your Story</h2>
               <span className="rounded-full bg-emerald-600/20 px-2 py-0.5 text-[9px] text-emerald-950">
-                Visible on your Arena profile
+                Saved on this phone only
               </span>
             </div>
 
@@ -111,7 +100,7 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
             ) : (
               <div className="prose prose-invert max-w-none">
                 <p className="whitespace-pre-wrap text-gray-900 leading-relaxed">
-                  {savedStory}
+                  {savedStory || "You haven't written your story yet"}
                 </p>
                 <div className="mt-6 flex items-center gap-4 pt-4 border-t border-gray-800">
                   <div className="flex items-center gap-1 text-emerald-950">
