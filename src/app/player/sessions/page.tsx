@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Dumbbell, Plus, ChevronRight, ArrowLeft, Filter, TrendingUp, Target, Flame } from "lucide-react";
 import {
@@ -10,24 +9,70 @@ import {
 import { useAuthStore } from "@/lib/auth-store";
 import { Sidebar } from "@/components/layout/sidebar";
 import api from "@/lib/api";
+import { safeArray } from "@/lib/safe-array";
 
 interface Session {
   id: string;
-  focus_area: string;
-  session_type: string;
-  overall_score: number | null;
+  title: string;
+  detail: string;
+  score: number | null;
   status: string;
-  created_at: string;
-  completed_at: string | null;
-  notes?: string;
+  date: Date;
+  href: string | null;
 }
 
-interface PaginatedSessions {
-  data: Session[];
-  current_page: number;
-  last_page: number;
-  total: number;
+// Logged with "New session" — GET /sessions
+interface LoggedSession {
+  id: string;
+  focus_area: string | null;
+  session_type: string;
+  overall_score: number | string | null;
+  status: string;
+  created_at: string;
 }
+
+// Saved by Pitch Mode — GET /player/sessions
+interface PitchSession {
+  id: string;
+  type: string;
+  duration: number;
+  notes: string | null;
+  created_at: string;
+}
+
+const PER_PAGE = 15;
+
+// Both lists come in pages of 20, so read every page
+async function fetchAll<T>(url: string): Promise<T[]> {
+  const rows: T[] = [];
+  for (let page = 1, last = 1; page <= last; page++) {
+    const res = await api.get(url, { params: { page } });
+    rows.push(...safeArray<T>(res.data));
+    last = Number(res.data?.last_page) || 1;
+  }
+  return rows;
+}
+
+const fromLogged = (s: LoggedSession): Session => ({
+  id: s.id,
+  title: s.focus_area || "Training",
+  detail: s.session_type.replace("_", " "),
+  score: s.overall_score == null ? null : Math.round(Number(s.overall_score)),
+  status: s.status,
+  date: new Date(s.created_at),
+  href: `/sessions/${s.id}`,
+});
+
+const fromPitch = (s: PitchSession): Session => ({
+  id: s.id,
+  title: s.notes?.startsWith("Pitch Mode") ? "Pitch Mode" : s.type,
+  detail: `${s.duration} min`,
+  score: null,
+  status: "completed",
+  // Stored as UTC without a zone ("2026-12-01 10:00:00")
+  date: new Date(/Z|[+-]\d\d:?\d\d$/.test(s.created_at) ? s.created_at : `${s.created_at.replace(" ", "T")}Z`),
+  href: null,
+});
 
 const statusStyles: Record<string, string> = {
   completed: "bg-green-500/15 text-green-300",
@@ -42,64 +87,60 @@ function scoreColor(s: number) {
 }
 
 export default function SessionsPage() {
-  const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const [paged, setPaged] = useState<PaginatedSessions | null>(null);
-  const [allCompleted, setAllCompleted] = useState<Session[]>([]);
-  const [loading, setLoading] = useState(false);
+  const userId = user?.id;
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("all");
 
-  // Fetch all completed sessions for stats + sparkline (once)
-  useEffect(() => {
-    if (!user) return;
-    api.get("/player/sessions?per_page=100&status=completed")
-      .then((res) => { const _r = res.data?.data ?? res.data; setAllCompleted(Array.isArray(_r) ? _r : []); })
-      .catch(() => {});
-  }, [user]);
+  const loadSessions = useCallback(() => {
+    return Promise.all([
+      fetchAll<LoggedSession>("/sessions"),
+      fetchAll<PitchSession>("/player/sessions"),
+    ])
+      .then(([logged, pitch]) => {
+        setSessions(
+          [...logged.map(fromLogged), ...pitch.map(fromPitch)].sort((a, b) => b.date.getTime() - a.date.getTime())
+        );
+        setLoadState("ready");
+      })
+      .catch(() => setLoadState("error"));
+  }, []);
 
   useEffect(() => {
-    if (!user) return;
-    setLoading(true);
-    const params = new URLSearchParams({ page: String(page), per_page: "15" });
-    if (statusFilter !== "all") params.set("status", statusFilter);
-    api.get(`/player/sessions?${params}`)
-      .then((res) => {
-        if (res.data?.data) {
-          setPaged(res.data);
-        } else {
-          setPaged({ data: res.data, current_page: 1, last_page: 1, total: res.data.length });
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [user, page, statusFilter]);
+    if (userId) void loadSessions();
+  }, [userId, loadSessions]);
+
+  const filtered = statusFilter === "all" ? sessions : sessions.filter((s) => s.status === statusFilter);
+  const lastPage = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const visible = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   // ── Stats ──────────────────────────────────────────────────────────────────
-  const scored = allCompleted.filter((s) => s.overall_score !== null);
-  const avgScore = scored.length
-    ? Math.round(scored.reduce((a, b) => a + (b.overall_score ?? 0), 0) / scored.length)
+  const scores = sessions.flatMap((s) => (s.score === null ? [] : [{ score: s.score, date: s.date }]));
+  const avgScore = scores.length
+    ? Math.round(scores.reduce((a, b) => a + b.score, 0) / scores.length)
     : null;
-  const bestScore = scored.length ? Math.max(...scored.map((s) => s.overall_score ?? 0)) : null;
+  const bestScore = scores.length ? Math.max(...scores.map((s) => s.score)) : null;
 
   // Streak — consecutive days with at least one session
-  const completedDays = new Set(
-    allCompleted.map((s) => new Date(s.created_at).toDateString())
+  const trainedDays = new Set(
+    sessions.filter((s) => s.status !== "aborted").map((s) => s.date.toDateString())
   );
   let streak = 0;
   const today = new Date();
   for (let i = 0; i < 30; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    if (completedDays.has(d.toDateString())) streak++;
+    if (trainedDays.has(d.toDateString())) streak++;
     else break;
   }
 
-  // Trend data — last 20 scored sessions
-  const trendData = scored.slice(-20).map((s, i) => ({
+  // Trend data — last 20 scored sessions, oldest first
+  const trendData = scores.slice(0, 20).reverse().map((s, i) => ({
     i: i + 1,
-    score: s.overall_score,
-    label: new Date(s.created_at).toLocaleDateString("en-ZW", { day: "numeric", month: "short" }),
+    score: s.score,
+    label: s.date.toLocaleDateString("en-ZW", { day: "numeric", month: "short" }),
   }));
 
   return (
@@ -114,7 +155,7 @@ export default function SessionsPage() {
             </Link>
             <div>
               <h1 className="text-2xl font-bold">Training Sessions</h1>
-              {paged && <p className="text-sm text-muted-foreground">{paged.total} total sessions</p>}
+              {loadState === "ready" && <p className="text-sm text-muted-foreground">{sessions.length} total sessions</p>}
             </div>
           </div>
           <Link
@@ -127,7 +168,7 @@ export default function SessionsPage() {
         </div>
 
         {/* Stats + sparkline */}
-        {allCompleted.length > 0 && (
+        {sessions.length > 0 && (
           <div className="mb-6 rounded-2xl border border-[#f0b429]/15 bg-card/60 p-5">
             <div className="mb-4 grid grid-cols-3 gap-3">
               {[
@@ -189,13 +230,23 @@ export default function SessionsPage() {
         </div>
 
         {/* List */}
-        {loading ? (
+        {loadState === "loading" ? (
           <div className="space-y-2">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-[72px] animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
-        ) : !paged?.data.length ? (
+        ) : loadState === "error" ? (
+          <div role="alert" className="rounded-xl border border-dashed p-12 text-center">
+            <p className="text-sm">Couldn&apos;t load your sessions. Check your connection and try again.</p>
+            <button
+              onClick={() => { setLoadState("loading"); void loadSessions(); }}
+              className="mt-4 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              Try again
+            </button>
+          </div>
+        ) : !visible.length ? (
           <div className="rounded-xl border border-dashed p-12 text-center">
             <Dumbbell className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
             <p className="font-medium">No sessions yet</p>
@@ -210,44 +261,48 @@ export default function SessionsPage() {
         ) : (
           <>
             <div className="space-y-2">
-              {paged.data.map((session) => {
-                const score = session.overall_score;
-                return (
-                  <Link
-                    key={session.id}
-                    href={`/sessions/${session.id}`}
-                    className="flex items-center justify-between rounded-xl border bg-card px-5 py-4 hover:bg-muted/40 transition-colors"
-                  >
-                    <div className="flex items-center gap-4">
+              {visible.map((session) => {
+                const { score } = session;
+                const row = (
+                  <>
+                    <div className="flex min-w-0 items-center gap-4">
                       <div
-                        className="flex h-10 w-10 items-center justify-center rounded-lg"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
                         style={{ backgroundColor: score !== null ? `${scoreColor(score)}22` : undefined }}
                       >
                         <Dumbbell className="h-5 w-5" style={{ color: score !== null ? scoreColor(score) : undefined }} />
                       </div>
-                      <div>
-                        <p className="font-medium capitalize">{session.focus_area}</p>
-                        <p className="text-xs text-muted-foreground capitalize">
-                          {session.session_type} · {new Date(session.created_at).toLocaleDateString("en-ZW", { day: "numeric", month: "short", year: "numeric" })}
+                      <div className="min-w-0">
+                        <p className="font-medium capitalize">{session.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          <span className={session.href ? "capitalize" : undefined}>{session.detail}</span> · {session.date.toLocaleDateString("en-ZW", { day: "numeric", month: "short", year: "numeric" })}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-3">
                       {score !== null && (
                         <span className="text-sm font-black" style={{ color: scoreColor(score) }}>{score}%</span>
                       )}
                       <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusStyles[session.status] ?? "bg-muted text-muted-foreground"}`}>
                         {session.status}
                       </span>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                      {session.href && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
                     </div>
+                  </>
+                );
+                const rowClass = "flex items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4";
+                return session.href ? (
+                  <Link key={session.id} href={session.href} prefetch={false} className={`${rowClass} hover:bg-muted/40 transition-colors`}>
+                    {row}
                   </Link>
+                ) : (
+                  <div key={session.id} className={rowClass}>{row}</div>
                 );
               })}
             </div>
 
             {/* Pagination */}
-            {paged.last_page > 1 && (
+            {lastPage > 1 && (
               <div className="mt-6 flex items-center justify-center gap-2">
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -256,10 +311,10 @@ export default function SessionsPage() {
                 >
                   Previous
                 </button>
-                <span className="text-sm text-muted-foreground">Page {page} of {paged.last_page}</span>
+                <span className="text-sm text-muted-foreground">Page {page} of {lastPage}</span>
                 <button
-                  onClick={() => setPage((p) => Math.min(paged.last_page, p + 1))}
-                  disabled={page === paged.last_page}
+                  onClick={() => setPage((p) => Math.min(lastPage, p + 1))}
+                  disabled={page === lastPage}
                   className="rounded-lg border px-3 py-1.5 text-sm disabled:opacity-40 hover:bg-muted transition-colors"
                 >
                   Next
