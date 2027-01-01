@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -88,6 +88,8 @@ export default function FootballDrillsLabPage() {
   const [completedDrills, setCompletedDrills] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving,  setIsSaving]  = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const savingIds = useRef(new Set<string>());
   const [activeTab, setActiveTab] = useState<"drills" | "challenges" | "coach" | "fitness" | "saved">("drills");
   const [savedPlans,        setSavedPlans]        = useState<SavedDrillPlan[]>([]);
   const [savedPlansLoading, setSavedPlansLoading] = useState(false);
@@ -120,7 +122,7 @@ export default function FootballDrillsLabPage() {
       })
       .finally(() => setSavedPlansLoading(false));
   }, [activeTab]);
-  const [tierProgress, setTierProgress] = useState<TierProgress | null>(null);
+  const [tierProgress] = useState<TierProgress | null>(null);
   const [expandedDrill, setExpandedDrill] = useState<string | null>(null);
   const [highlightId,   setHighlightId]   = useState<string | null>(null);
   const [coachTip,   setCoachTip]   = useState<string>("");
@@ -160,21 +162,7 @@ export default function FootballDrillsLabPage() {
 
     const loadAll = async () => {
       try {
-        const progressRes = await fetch("/api/player/progress");
-        if (progressRes.ok) {
-          const data = await progressRes.json();
-          setCompletedDrills(Array.isArray(data.drills) ? data.drills : []);
-          if (data.position) setActivePosition(data.position as string);
-          else mapUserPosition();
-        } else {
-          mapUserPosition();
-        }
-
-        const playerId = user.id ?? "me";
-        const tierRes = await fetch(`/api/drills?playerId=${playerId}`, {
-          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
-        });
-        if (tierRes.ok) setTierProgress(await tierRes.json());
+        mapUserPosition();
 
         const raw = localStorage.getItem("gs_futurefit_assignments");
         if (raw) {
@@ -309,66 +297,68 @@ export default function FootballDrillsLabPage() {
     else if (pos.includes("keep") || pos.includes("goal"))setActivePosition("goalkeeper");
   };
 
-  const saveProgress = async (newCompleted: string[], position: string) => {
-    setIsSaving(true);
+  // Save one completed drill to the player's account. Resolves false if it didn't save.
+  const saveCompletion = async (drillId: string, drillName: string): Promise<boolean> => {
+    const apiToken = useAuthStore.getState().token;
+    if (!apiToken || apiToken === "dev-token") return true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
     try {
-      await fetch("/api/player/progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ drills: newCompleted, position }),
-      });
-      const playerId = user?.id ?? "me";
-      const justCompleted = newCompleted.find(id => !completedDrills.includes(id));
-      if (justCompleted) {
-        await fetch("/api/drills", {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/player/drill-completions/${drillId}`,
+        {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
-          body: JSON.stringify({ action: "complete", playerId, drillId: justCompleted }),
-        });
-        const tierRes = await fetch(`/api/drills?playerId=${playerId}`, {
-          headers: { Authorization: `Bearer ${useAuthStore.getState().token ?? ""}` },
-        });
-        if (tierRes.ok) setTierProgress(await tierRes.json());
-      }
-    } catch { /* silent */ }
-    setIsSaving(false);
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${apiToken}`,
+          },
+          body: JSON.stringify({
+            drill_name: drillName,
+            position: activePosition,
+            tier: tierProgress?.currentTier ?? 1,
+          }),
+          keepalive: true, // still sent if the player closes the page straight away
+          signal: controller.signal,
+        }
+      );
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   const toggleDrillCompletion = async (drillId: string) => {
+    if (savingIds.current.has(drillId)) return; // already saving this one
     const isMarkingDone = !completedDrills.includes(drillId);
     const newCompleted = isMarkingDone
       ? [...completedDrills, drillId]
       : completedDrills.filter(id => id !== drillId);
-    setCompletedDrills(newCompleted);
-    await saveProgress(newCompleted, activePosition);
+    setCompletedDrills(prev => isMarkingDone
+      ? Array.from(new Set([...prev, drillId]))
+      : prev.filter(id => id !== drillId));
+    setSaveError(false);
     if (isMarkingDone) {
       const currentSet: Record<string, PositionTrack> = playerSport === "football"
         ? FOOTBALL_POSITION_DRILLS
         : (getSportDrills(playerSport) ?? FOOTBALL_POSITION_DRILLS);
       const drill = (currentSet[activePosition]?.drills ?? []).find(d => d.id === drillId);
 
+      savingIds.current.add(drillId);
+      setIsSaving(true);
+      const saved = await saveCompletion(drillId, drill?.name ?? drillId);
+      savingIds.current.delete(drillId);
+      setIsSaving(savingIds.current.size > 0);
+      if (!saved) {
+        setCompletedDrills(prev => prev.filter(id => id !== drillId));
+        setSaveError(true);
+        return;
+      }
+
       // Increment mastery count locally
       setMasteryMap(prev => ({ ...prev, [drillId]: (prev[drillId] ?? 0) + 1 }));
-
-      // Persist mastery to backend (fire-and-forget)
-      const apiToken = useAuthStore.getState().token;
-      if (apiToken && apiToken !== "dev-token" && drill) {
-        fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/player/drill-completions/${drillId}`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${apiToken}`,
-            },
-            body: JSON.stringify({
-              drill_name: drill.name,
-              position: activePosition,
-              tier: tierProgress?.currentTier ?? 1,
-            }),
-          }
-        ).catch(() => {});
-      }
 
       if (drill) {
         postToArena(
@@ -537,6 +527,15 @@ export default function FootballDrillsLabPage() {
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-[#f0b429] text-[#1c3d22] px-5 py-2.5 rounded-full shadow-lg font-black text-sm animate-bounce">
           <Award size={16} />
           {earnedBadge.label}
+        </div>
+      )}
+
+      {saveError && (
+        <div role="alert" className="fixed top-4 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-50 flex items-center justify-between gap-3 rounded-xl bg-red-700 px-4 py-3 text-sm font-semibold text-white shadow-lg">
+          <span>Couldn&apos;t save. Check your connection and try again.</span>
+          <button onClick={() => setSaveError(false)} aria-label="Close message" className="flex-shrink-0">
+            <X size={16} />
+          </button>
         </div>
       )}
 
