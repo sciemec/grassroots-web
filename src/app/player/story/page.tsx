@@ -43,7 +43,7 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
           
           {/* Header */}
           <div className="mb-6 flex items-center justify-between">
-            <Link href="/player" className="flex items-center gap-2 text-gray-400 hover:text-white">
+            <Link href="/player" className="flex items-center gap-2 text-gray-600 hover:text-gray-900">
               <ArrowLeft className="h-4 w-4" />
               <span className="text-sm">Back to Hub</span>
             </Link>
@@ -63,8 +63,8 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
             <div className="mx-auto mb-4 h-20 w-20 rounded-full bg-gradient-to-br from-emerald-500 to-blue-500 flex items-center justify-center">
               <Mic className="h-10 w-10 text-white" />
             </div>
-            <h1 className="text-2xl font-black text-white">Your Story Matters</h1>
-            <p className="mt-2 text-sm text-gray-400 max-w-md mx-auto">
+            <h1 className="text-2xl font-black text-gray-900">Your Story Matters</h1>
+            <p className="mt-2 text-sm text-gray-900 max-w-md mx-auto">
               Scouts don't just look at stats. They want to know who you are, 
               where you come from, and what drives you.
             </p>
@@ -73,9 +73,9 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
           {/* Story Editor/Display */}
           <div className="rounded-2xl border border-gray-800 bg-gray-900/30 p-6">
             <div className="mb-4 flex items-center gap-2">
-              <Globe className="h-4 w-4 text-emerald-500" />
-              <h2 className="text-sm font-bold text-white">Your Public Story</h2>
-              <span className="rounded-full bg-emerald-600/20 px-2 py-0.5 text-[9px] text-emerald-400">
+              <Globe className="h-4 w-4 text-emerald-900" />
+              <h2 className="text-sm font-bold text-gray-900">Your Public Story</h2>
+              <span className="rounded-full bg-emerald-600/20 px-2 py-0.5 text-[9px] text-emerald-950">
                 Visible on your Arena profile
               </span>
             </div>
@@ -102,7 +102,7 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
                       setStory(savedStory);
                       setIsEditing(false);
                     }}
-                    className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-400 hover:bg-gray-800"
+                    className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-900 hover:bg-gray-800 hover:text-white"
                   >
                     Cancel
                   </button>
@@ -110,15 +110,15 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
               </div>
             ) : (
               <div className="prose prose-invert max-w-none">
-                <p className="whitespace-pre-wrap text-gray-300 leading-relaxed">
+                <p className="whitespace-pre-wrap text-gray-900 leading-relaxed">
                   {savedStory}
                 </p>
                 <div className="mt-6 flex items-center gap-4 pt-4 border-t border-gray-800">
-                  <div className="flex items-center gap-1 text-emerald-400">
-                    <Heart className="h-4 w-4 fill-emerald-400" />
+                  <div className="flex items-center gap-1 text-emerald-950">
+                    <Heart className="h-4 w-4 fill-emerald-950" />
                     <span className="text-xs font-medium">Share your journey</span>
                   </div>
-                  <div className="flex items-center gap-1 text-blue-400">
+                  <div className="flex items-center gap-1 text-blue-950">
                     <CheckCircle className="h-4 w-4" />
                     <span className="text-xs font-medium">Authentic stories get noticed</span>
                   </div>
@@ -129,8 +129,8 @@ Follow my journey as I chase my dreams! 🇿🇼⚽`;
 
           {/* Tips Card */}
           <div className="mt-6 rounded-xl border border-gray-800 bg-gray-900/20 p-4">
-            <h3 className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Tips for a great story</h3>
-            <div className="mt-3 grid gap-2 text-xs text-gray-400">
+            <h3 className="text-xs font-bold text-emerald-900 uppercase tracking-wider">Tips for a great story</h3>
+            <div className="mt-3 grid gap-2 text-xs text-gray-800">
               <p>✨ • Share your unique journey - what makes you different?</p>
               <p>✨ • Mention your biggest influences and role models</p>
               <p>✨ • Be honest about your strengths AND areas you're improving</p>

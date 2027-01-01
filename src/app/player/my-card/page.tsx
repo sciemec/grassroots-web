@@ -430,8 +430,8 @@ export default function MyCardPage() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-foreground mb-1">Your Player Card</h1>
-      <p className="text-sm text-muted-foreground mb-6">
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Your Player Card</h1>
+      <p className="text-sm text-gray-600 mb-6">
         Download and share your THUTO Score card on WhatsApp and Facebook
       </p>
 
@@ -448,8 +448,8 @@ export default function MyCardPage() {
             onClick={() => setSelectedStyle(key)}
             className={
               selectedStyle === key
-                ? 'px-4 py-2 rounded-lg border-2 border-amber-500 text-sm font-semibold text-amber-600'
-                : 'px-4 py-2 rounded-lg border border-border text-sm text-muted-foreground hover:border-amber-500 transition-colors'
+                ? 'px-4 py-2 rounded-lg border-2 border-amber-500 text-sm font-semibold text-amber-800'
+                : 'px-4 py-2 rounded-lg border border-border text-sm text-gray-600 hover:border-amber-500 transition-colors'
             }
           >
             {key === 'gold' ? 'Gold Elite' : key === 'green' ? 'Zim Green' : 'Dark Pro'}
@@ -469,7 +469,7 @@ export default function MyCardPage() {
       </div>
 
       {/* Share text — read-only */}
-      <div className="bg-muted rounded-xl p-4 text-sm text-muted-foreground whitespace-pre-wrap font-mono leading-relaxed">
+      <div className="bg-muted rounded-xl p-4 text-sm text-gray-600 whitespace-pre-wrap font-mono leading-relaxed">
         {shareText}
       </div>
       <button
@@ -481,8 +481,8 @@ export default function MyCardPage() {
 
       {/* Viral nudge */}
       <div className="border border-amber-500/30 bg-amber-500/5 rounded-xl p-4 text-center mt-4">
-        <p className="text-sm text-foreground font-semibold mb-1">Tag a teammate!</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-gray-900 font-semibold mb-1">Tag a teammate!</p>
+        <p className="text-xs text-gray-600">
           Challenge them to register and beat your score.
         </p>
       </div>

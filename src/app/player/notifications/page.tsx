@@ -22,9 +22,18 @@ interface Notification {
 const TYPE_BADGE: Record<string, string> = {
   info:        "bg-blue-500/15 text-blue-700",
   success:     "bg-green-500/15 text-green-700",
-  warning:     "bg-amber-500/15 text-amber-700",
+  warning:     "bg-amber-500/15 text-amber-800",
   alert:       "bg-red-500/15 text-red-700",
-  opportunity: "bg-[#f0b429]/15 text-[#a07000]",
+  opportunity: "bg-[#f0b429]/15 text-[#7a5500]",
+};
+
+// Read notifications sit on a dark card, so their badges need light text
+const TYPE_BADGE_READ: Record<string, string> = {
+  info:        "bg-blue-500/15 text-blue-300",
+  success:     "bg-green-500/15 text-green-300",
+  warning:     "bg-amber-500/15 text-amber-300",
+  alert:       "bg-red-500/15 text-red-300",
+  opportunity: "bg-[#f0b429]/15 text-[#f0b429]",
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -121,7 +130,7 @@ export default function PlayerNotificationsPage() {
                 <h1 className="text-2xl font-bold flex items-center gap-2">
                   <Bell className="h-6 w-6" /> Notifications
                 </h1>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-gray-600">
                   {unread > 0 ? `${unread} unread` : "All caught up"} · Updates on your training, achievements, and account
                 </p>
               </div>
@@ -159,11 +168,11 @@ export default function PlayerNotificationsPage() {
             </div>
           ) : visible.length === 0 ? (
             <div className="rounded-xl border border-dashed p-12 text-center">
-              <Bell className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
+              <Bell className="mx-auto mb-3 h-10 w-10 text-gray-600" />
               <h3 className="font-semibold mb-1">
                 {filter === "unread" ? "No unread notifications" : "No notifications yet"}
               </h3>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-gray-600">
                 {filter === "unread"
                   ? "You've read everything!"
                   : "Complete training sessions to earn updates and achievements."}
@@ -173,13 +182,14 @@ export default function PlayerNotificationsPage() {
             <div className="space-y-6">
               {groups.map(({ label, items }) => (
                 <div key={label}>
-                  <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-gray-600">
                     {label}
                   </p>
                   <div className="space-y-2">
                     {items.map((n) => {
                       const Icon = TYPE_ICON[n.type] ?? Bell;
                       const iconColor = TYPE_ICON_COLOR[n.type] ?? "text-muted-foreground";
+                      const mutedText = n.read ? "text-muted-foreground" : "text-gray-600";
                       const inner = (
                         <div
                           className={`flex items-start gap-4 rounded-xl border px-5 py-4 transition-colors ${
@@ -197,15 +207,15 @@ export default function PlayerNotificationsPage() {
                               <p className={`font-medium ${n.read ? "text-muted-foreground" : ""}`}>
                                 {n.title}
                               </p>
-                              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${TYPE_BADGE[n.type] ?? "bg-muted text-muted-foreground"}`}>
+                              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${(n.read ? TYPE_BADGE_READ : TYPE_BADGE)[n.type] ?? `bg-muted ${mutedText}`}`}>
                                 {TYPE_LABEL[n.type] ?? "Info"}
                               </span>
                               {!n.read && (
                                 <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" />
                               )}
                             </div>
-                            <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">
+                            <p className={`mt-0.5 text-sm ${mutedText}`}>{n.body}</p>
+                            <p className={`mt-1 text-xs ${mutedText}`}>
                               {new Date(n.created_at).toLocaleString("en-ZW", {
                                 hour: "2-digit", minute: "2-digit", hour12: true,
                               })}
@@ -225,7 +235,7 @@ export default function PlayerNotificationsPage() {
                             )}
                             <button
                               onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismiss(n.id); }}
-                              className="flex items-center gap-1 rounded-lg border border-transparent px-2.5 py-1.5 text-xs text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive transition-colors"
+                              className={`flex items-center gap-1 rounded-lg border border-transparent px-2.5 py-1.5 text-xs ${mutedText} hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive transition-colors`}
                               title="Dismiss"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
