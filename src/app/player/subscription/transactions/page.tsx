@@ -34,17 +34,17 @@ const METHOD_LABELS: Record<string, string> = {
 
 function StatusBadge({ status }: { status: string }) {
   if (status === "completed") return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-medium text-green-700">
+    <span className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-medium text-green-300">
       <CheckCircle2 className="h-3 w-3" /> Completed
     </span>
   );
   if (status === "failed" || status === "disputed") return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-medium text-destructive">
+    <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-medium text-red-300">
       <XCircle className="h-3 w-3" /> {status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
   );
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
       <Clock className="h-3 w-3" /> {status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
   );
@@ -74,7 +74,7 @@ export default function TransactionsPage() {
   }, [page, hasHydrated]);
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -88,7 +88,7 @@ export default function TransactionsPage() {
         </div>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-red-300">
             {error}
           </div>
         )}
@@ -102,7 +102,7 @@ export default function TransactionsPage() {
         ) : !data || data.data.length === 0 ? (
           <div className="rounded-xl border bg-card px-6 py-12 text-center">
             <p className="text-sm text-muted-foreground">No transactions yet.</p>
-            <Link href="/player/subscription" className="mt-3 inline-block text-sm font-medium text-primary hover:underline">
+            <Link href="/player/subscription" className="mt-3 inline-block text-sm font-medium text-green-300 hover:underline">
               View subscription plans
             </Link>
           </div>

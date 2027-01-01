@@ -61,7 +61,7 @@ export default function ShootingFormatPage() {
 
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -77,11 +77,11 @@ export default function ShootingFormatPage() {
         {/* Summary */}
         <div className="mb-6 grid grid-cols-3 gap-3">
           <div className="rounded-xl border bg-card p-4 text-center">
-            <p className="text-2xl font-bold text-red-500">{totalShots}</p>
+            <p className="text-2xl font-bold text-red-300">{totalShots}</p>
             <p className="text-xs text-muted-foreground">Total shots</p>
           </div>
           <div className="rounded-xl border bg-card p-4 text-center">
-            <p className="text-2xl font-bold text-green-500">{totalGoals}</p>
+            <p className="text-2xl font-bold text-green-300">{totalGoals}</p>
             <p className="text-xs text-muted-foreground">Goals</p>
           </div>
           <div className="rounded-xl border bg-card p-4 text-center">
@@ -119,7 +119,7 @@ export default function ShootingFormatPage() {
                         <button onClick={() => update(zone, "shots", 1)}
                           className="rounded-lg bg-muted px-2 py-1 text-xs hover:bg-muted/80">+Shot</button>
                         <button onClick={() => update(zone, "goals", 1)}
-                          className="rounded-lg bg-green-500/20 px-2 py-1 text-xs text-green-700 hover:bg-green-500/30">+Goal</button>
+                          className="rounded-lg bg-green-500/20 px-2 py-1 text-xs text-green-300 hover:bg-green-500/30">+Goal</button>
                       </div>
                     </div>
                   );
@@ -142,7 +142,7 @@ export default function ShootingFormatPage() {
                   <p className="text-2xl font-bold">{state.goals}</p>
                   <p className="text-xs text-muted-foreground">Goals</p>
                   <button onClick={() => setState((s) => ({ ...s, goals: Math.min(s.shots, s.goals + 1) }))}
-                    className="mt-1 rounded-lg bg-green-500/20 px-3 py-1 text-xs text-green-700">+Goal</button>
+                    className="mt-1 rounded-lg bg-green-500/20 px-3 py-1 text-xs text-green-300">+Goal</button>
                 </div>
                 <div className="text-2xl font-bold text-muted-foreground">/</div>
                 <div className="text-center">
@@ -177,8 +177,8 @@ export default function ShootingFormatPage() {
         {aiReport && (
           <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-5">
             <div className="mb-2 flex items-center gap-2">
-              <Brain className="h-4 w-4 text-purple-500" />
-              <h3 className="font-semibold text-purple-700">AI Shooting Analysis</h3>
+              <Brain className="h-4 w-4 text-purple-300" />
+              <h3 className="font-semibold text-purple-300">AI Shooting Analysis</h3>
             </div>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{aiReport}</p>
           </div>

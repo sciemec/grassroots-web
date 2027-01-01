@@ -183,7 +183,7 @@ function SubscriptionContent() {
 
   if (!subsEnabled) {
     return (
-      <div className="flex h-screen bg-background">
+      <div className="flex h-screen bg-background text-foreground">
         <Sidebar />
         <main className="flex-1 overflow-auto p-6">
           <div className="mx-auto max-w-xl pt-20 text-center">
@@ -204,7 +204,7 @@ function SubscriptionContent() {
   }
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -222,10 +222,10 @@ function SubscriptionContent() {
           <div className="mb-6 rounded-xl border border-green-500/30 bg-green-500/10 p-5">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <CheckCircle2 className="h-5 w-5 text-green-500" />
+                <CheckCircle2 className="h-5 w-5 text-green-300" />
                 <div>
-                  <p className="font-semibold text-green-700">Active — {sub.subscription?.plan_type?.replace("-", " ")} plan</p>
-                  <p className="text-xs text-green-600">
+                  <p className="font-semibold text-green-300">Active — {sub.subscription?.plan_type?.replace("-", " ")} plan</p>
+                  <p className="text-xs text-green-300">
                     Renews: {sub.subscription?.current_period_end ? new Date(sub.subscription.current_period_end).toLocaleDateString("en-ZW", { day: "numeric", month: "long", year: "numeric" }) : "—"}
                   </p>
                 </div>
@@ -242,7 +242,7 @@ function SubscriptionContent() {
         )}
 
         {/* Value anchor */}
-        <div className="mb-4 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-700 dark:text-amber-400">
+        <div className="mb-4 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-300">
           <strong>Wyscout (used by European clubs):</strong> $299/month. GrassRoots Sports: from $1.50/week. Same AI tools — built for Zimbabwe.
         </div>
 
@@ -254,7 +254,7 @@ function SubscriptionContent() {
                 selected === plan.id ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground"
               }`}>
               {plan.badge && (
-                <span className={`absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-xs font-bold text-white ${
+                <span className={`absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-xs font-bold text-primary-foreground ${
                   plan.badge === "SAVE 20%" ? "bg-amber-500" : "bg-primary"
                 }`}>
                   {plan.badge}
@@ -262,12 +262,12 @@ function SubscriptionContent() {
               )}
               <h3 className="font-bold">{plan.label}</h3>
               <p className="mt-1 text-2xl font-bold">{plan.price}</p>
-              <p className="text-sm font-semibold text-primary">{plan.dailyRate}</p>
+              <p className="text-sm font-semibold text-green-300">{plan.dailyRate}</p>
               <p className="text-xs text-muted-foreground mt-0.5">{plan.zim} · {plan.period}</p>
               <ul className="mt-4 space-y-1.5">
                 {plan.features.map((f) => (
                   <li key={f} className="flex items-center gap-2 text-xs">
-                    <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0 text-green-500" /> {f}
+                    <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0 text-green-300" /> {f}
                   </li>
                 ))}
               </ul>
@@ -334,22 +334,22 @@ function SubscriptionContent() {
         {/* Paynow paid */}
         {pollStatus === "paid" && (
           <div className="mb-4 rounded-xl border border-green-500/30 bg-green-500/10 px-5 py-4 flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 text-green-500 flex-shrink-0" />
+            <CheckCircle2 className="h-5 w-5 text-green-300 flex-shrink-0" />
             <div>
-              <p className="font-semibold text-sm text-green-700">Payment received!</p>
-              <p className="text-xs text-green-600">Your subscription is now active.</p>
+              <p className="font-semibold text-sm text-green-300">Payment received!</p>
+              <p className="text-xs text-green-300">Your subscription is now active.</p>
             </div>
           </div>
         )}
 
         {!paynowEnabled && (
-          <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-5 py-4 text-sm text-amber-700 dark:text-amber-400">
+          <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-5 py-4 text-sm text-amber-300">
             <strong>New subscriptions are temporarily paused.</strong> Existing subscriptions remain active until their expiry date.
           </div>
         )}
 
         {payError && (
-          <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{payError}</div>
+          <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-red-300">{payError}</div>
         )}
 
         <button onClick={subscribe} disabled={paying || sub?.is_premium || pollStatus === "waiting" || !paynowEnabled}
@@ -367,7 +367,7 @@ function SubscriptionContent() {
         <div className="mt-8">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="font-semibold">Transaction History</h3>
-            <Link href="/player/subscription/transactions" className="flex items-center gap-1 text-xs text-primary hover:underline">
+            <Link href="/player/subscription/transactions" className="flex items-center gap-1 text-xs text-green-300 hover:underline">
               View all <ChevronRight className="h-3 w-3" />
             </Link>
           </div>

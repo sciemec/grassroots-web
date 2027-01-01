@@ -48,7 +48,7 @@ export default function NutritionPage() {
   const [water, setWater] = useState(0); // glasses (250ml each)
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         {/* Header */}
@@ -65,10 +65,10 @@ export default function NutritionPage() {
         {/* Daily macro summary */}
         <div className="mb-6 grid grid-cols-4 gap-3">
           {[
-            { label: "Calories", value: DAILY_TOTALS.calories, unit: "kcal", color: "text-orange-500", icon: Flame },
-            { label: "Protein", value: DAILY_TOTALS.protein, unit: "g", color: "text-blue-500", icon: Apple },
-            { label: "Carbs", value: DAILY_TOTALS.carbs, unit: "g", color: "text-green-500", icon: Flame },
-            { label: "Fat", value: DAILY_TOTALS.fat, unit: "g", color: "text-yellow-500", icon: Apple },
+            { label: "Calories", value: DAILY_TOTALS.calories, unit: "kcal", color: "text-orange-300", icon: Flame },
+            { label: "Protein", value: DAILY_TOTALS.protein, unit: "g", color: "text-blue-300", icon: Apple },
+            { label: "Carbs", value: DAILY_TOTALS.carbs, unit: "g", color: "text-green-300", icon: Flame },
+            { label: "Fat", value: DAILY_TOTALS.fat, unit: "g", color: "text-yellow-300", icon: Apple },
           ].map(({ label, value, unit, color, icon: Icon }) => (
             <div key={label} className="rounded-xl border bg-card p-4">
               <Icon className={`h-4 w-4 ${color} mb-1`} />
@@ -81,7 +81,7 @@ export default function NutritionPage() {
         {/* Quick actions */}
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Link href="/player/nutrition/foods" className="flex items-center gap-3 rounded-xl border bg-card p-4 hover:bg-muted/40 transition-colors">
-            <Apple className="h-5 w-5 text-green-500" />
+            <Apple className="h-5 w-5 text-green-300" />
             <div>
               <p className="text-sm font-semibold">Food Browser</p>
               <p className="text-xs text-muted-foreground">Search Zimbabwe foods</p>
@@ -89,7 +89,7 @@ export default function NutritionPage() {
             <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
           </Link>
           <Link href="/player/nutrition/plan" className="flex items-center gap-3 rounded-xl border bg-card p-4 hover:bg-muted/40 transition-colors">
-            <Brain className="h-5 w-5 text-purple-500" />
+            <Brain className="h-5 w-5 text-purple-300" />
             <div>
               <p className="text-sm font-semibold">AI Meal Plan</p>
               <p className="text-xs text-muted-foreground">THUTO-generated weekly plan</p>
@@ -97,7 +97,7 @@ export default function NutritionPage() {
             <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
           </Link>
           <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
-            <Droplets className="h-5 w-5 text-blue-500" />
+            <Droplets className="h-5 w-5 text-blue-300" />
             <div>
               <p className="text-sm font-semibold">Hydration</p>
               <p className="text-xs text-muted-foreground">{water * 250}ml / 2000ml today</p>
@@ -109,9 +109,9 @@ export default function NutritionPage() {
         <div className="mb-6 rounded-xl border bg-card p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold flex items-center gap-2">
-              <Droplets className="h-4 w-4 text-blue-500" /> Hydration Tracker
+              <Droplets className="h-4 w-4 text-blue-300" /> Hydration Tracker
             </h2>
-            <span className="text-sm font-bold text-blue-500">{water}/8 glasses</span>
+            <span className="text-sm font-bold text-blue-300">{water}/8 glasses</span>
           </div>
           <div className="mb-3 flex gap-2">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -156,7 +156,7 @@ export default function NutritionPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold text-orange-500">{meal.calories} kcal</p>
+                    <p className="text-sm font-bold text-orange-300">{meal.calories} kcal</p>
                     <p className="text-xs text-muted-foreground">{meal.protein}g protein</p>
                   </div>
                 </div>
@@ -173,19 +173,19 @@ export default function NutritionPage() {
         {/* Hydration guide */}
         <div className="rounded-xl border bg-card p-5">
           <h2 className="mb-4 font-semibold flex items-center gap-2">
-            <Droplets className="h-4 w-4 text-blue-500" /> Hydration Guide for Athletes
+            <Droplets className="h-4 w-4 text-blue-300" /> Hydration Guide for Athletes
           </h2>
           <div className="space-y-2">
             {HYDRATION_GUIDE.map(({ when, amount, tip }) => (
               <div key={when} className="flex items-center gap-3 rounded-lg bg-muted/40 px-3 py-2">
                 <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-blue-500/20">
-                  <Droplets className="h-3.5 w-3.5 text-blue-500" />
+                  <Droplets className="h-3.5 w-3.5 text-blue-300" />
                 </div>
                 <div className="flex-1">
                   <p className="text-sm font-medium">{when}</p>
                   <p className="text-xs text-muted-foreground">{tip}</p>
                 </div>
-                <span className="text-sm font-bold text-blue-600">{amount}</span>
+                <span className="text-sm font-bold text-blue-300">{amount}</span>
               </div>
             ))}
           </div>

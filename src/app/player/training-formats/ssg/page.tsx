@@ -46,7 +46,7 @@ export default function SSGPage() {
 
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -75,7 +75,7 @@ export default function SSGPage() {
           <div className="flex items-center justify-around">
             {[1, 2].map((t) => (
               <div key={t} className="flex flex-col items-center gap-3">
-                <div className={`flex h-14 w-14 items-center justify-center rounded-full text-xl font-black ${t === 1 ? "bg-blue-500/20 text-blue-600" : "bg-red-500/20 text-red-600"}`}>
+                <div className={`flex h-14 w-14 items-center justify-center rounded-full text-xl font-black ${t === 1 ? "bg-blue-500/20 text-blue-300" : "bg-red-500/20 text-red-300"}`}>
                   {score[`team${t}` as "team1" | "team2"]}
                 </div>
                 <p className="text-sm font-medium">Team {t}</p>
@@ -99,11 +99,11 @@ export default function SSGPage() {
         <div className="mb-6 rounded-xl border bg-card p-5">
           <h3 className="mb-3 font-semibold">Possession</h3>
           <div className="flex items-center gap-3">
-            <span className="w-12 text-right text-sm font-bold text-blue-500">{stats.team1Possession}%</span>
+            <span className="w-12 text-right text-sm font-bold text-blue-300">{stats.team1Possession}%</span>
             <input type="range" min={10} max={90} value={stats.team1Possession}
               onChange={(e) => adjustPossession(parseInt(e.target.value))}
               className="flex-1 accent-primary" />
-            <span className="w-12 text-sm font-bold text-red-500">{stats.team2Possession}%</span>
+            <span className="w-12 text-sm font-bold text-red-300">{stats.team2Possession}%</span>
           </div>
           <div className="mt-2 flex overflow-hidden rounded-full">
             <div className="h-3 bg-blue-500 transition-all" style={{ width: `${stats.team1Possession}%` }} />
@@ -114,8 +114,8 @@ export default function SSGPage() {
         {/* Fouls, corners, offsides */}
         <div className="mb-6 grid grid-cols-2 gap-3">
           {[
-            { label: "Team 1 Fouls", k: "team1Fouls" as const, color: "text-blue-500" },
-            { label: "Team 2 Fouls", k: "team2Fouls" as const, color: "text-red-500" },
+            { label: "Team 1 Fouls", k: "team1Fouls" as const, color: "text-blue-300" },
+            { label: "Team 2 Fouls", k: "team2Fouls" as const, color: "text-red-300" },
           ].map(({ label, k, color }) => (
             <div key={k} className="rounded-xl border bg-card p-4">
               <p className="mb-2 text-sm text-muted-foreground">{label}</p>
@@ -144,8 +144,8 @@ export default function SSGPage() {
         {aiReport && (
           <div className="mt-5 rounded-xl border border-purple-500/30 bg-purple-500/10 p-5">
             <div className="mb-2 flex items-center gap-2">
-              <Brain className="h-4 w-4 text-purple-500" />
-              <h3 className="font-semibold text-purple-700">AI Tactical Analysis</h3>
+              <Brain className="h-4 w-4 text-purple-300" />
+              <h3 className="font-semibold text-purple-300">AI Tactical Analysis</h3>
             </div>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{aiReport}</p>
           </div>

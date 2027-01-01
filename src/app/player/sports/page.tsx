@@ -96,7 +96,7 @@ export default function MySportsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background">
+      <div className="flex h-screen bg-background text-foreground">
         <Sidebar />
         <main className="flex-1 overflow-auto p-6">
           <div className="mx-auto max-w-xl space-y-4">
@@ -110,7 +110,7 @@ export default function MySportsPage() {
   }
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6 pt-16 lg:pt-6">
         <div className="mx-auto max-w-xl">
@@ -143,7 +143,7 @@ export default function MySportsPage() {
                     <div className="flex items-center gap-2">
                       <p className="font-semibold">{cfg.label}</p>
                       {entry.primary && (
-                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-green-300">
                           Primary
                         </span>
                       )}
@@ -164,7 +164,7 @@ export default function MySportsPage() {
                     )}
                     <Link
                       href={`/player/sports/${entry.sport}`}
-                      className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                      className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-green-300 hover:bg-primary/10 transition-colors"
                     >
                       Stats <ChevronRight className="h-3 w-3" />
                     </Link>

@@ -214,7 +214,7 @@ export default function LogStatsPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mx-auto max-w-xl">
@@ -236,7 +236,7 @@ export default function LogStatsPage() {
               <div key={s} className="flex items-center gap-2">
                 <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-colors ${
                   step === s ? "bg-primary text-primary-foreground" :
-                  (["sport", "details", "stats"].indexOf(step) > i) ? "bg-green-500 text-white" : "bg-muted text-muted-foreground"
+                  (["sport", "details", "stats"].indexOf(step) > i) ? "bg-green-500 text-primary-foreground" : "bg-muted text-muted-foreground"
                 }`}>
                   {(["sport", "details", "stats"].indexOf(step) > i) ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
                 </div>
@@ -342,9 +342,9 @@ export default function LogStatsPage() {
                         onClick={() => setResult(r)}
                         className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-all ${
                           result === r
-                            ? r === "Win" ? "border-green-500 bg-green-500/10 text-green-700"
-                            : r === "Loss" ? "border-red-500 bg-red-500/10 text-red-700"
-                            : "border-primary bg-primary/5 text-primary"
+                            ? r === "Win" ? "border-green-500 bg-green-500/10 text-green-300"
+                            : r === "Loss" ? "border-red-500 bg-red-500/10 text-red-300"
+                            : "border-primary bg-primary/5 text-green-300"
                             : "bg-card hover:bg-muted text-muted-foreground"
                         }`}
                       >
@@ -422,7 +422,7 @@ export default function LogStatsPage() {
                 <span className="text-lg">{sportConfig?.emoji}</span>
                 <span className="text-sm font-medium capitalize">{sport} · {role}</span>
                 <span className="mx-1 text-muted-foreground">·</span>
-                <span className={`text-xs font-bold ${result === "Win" ? "text-green-600" : result === "Loss" ? "text-red-600" : "text-muted-foreground"}`}>
+                <span className={`text-xs font-bold ${result === "Win" ? "text-green-300" : result === "Loss" ? "text-red-300" : "text-muted-foreground"}`}>
                   {result} {score}
                 </span>
                 {opponent && <span className="text-xs text-muted-foreground">vs {opponent}</span>}
@@ -469,13 +469,13 @@ export default function LogStatsPage() {
               </div>
 
               {saveError && (
-                <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-red-300">
                   {saveError}
                 </div>
               )}
 
               {saved && (
-                <div className="flex items-center gap-2 rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-700">
+                <div className="flex items-center gap-2 rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-300">
                   <CheckCircle2 className="h-4 w-4" /> Stats saved! They now appear on your profile.
                 </div>
               )}
@@ -503,8 +503,8 @@ export default function LogStatsPage() {
                 <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-5">
                   <div className="mb-3 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Brain className="h-5 w-5 text-purple-500" />
-                      <h3 className="font-semibold text-purple-700">AI Performance Feedback</h3>
+                      <Brain className="h-5 w-5 text-purple-300" />
+                      <h3 className="font-semibold text-purple-300">AI Performance Feedback</h3>
                     </div>
                     {!aiReport && (
                       <button

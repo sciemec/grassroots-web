@@ -12,7 +12,7 @@ const FORMATS = [
     id: "rondo",
     label: "Rondo / Possession",
     icon: Users,
-    color: "text-blue-500",
+    color: "text-blue-300",
     bg: "bg-blue-500/10",
     border: "border-blue-500/30",
     desc: "Possession circles — track touches, passes, and pressure wins. 4v1, 5v2, 6v2 shapes.",
@@ -23,7 +23,7 @@ const FORMATS = [
     id: "ssg",
     label: "Small-Sided Game",
     icon: Swords,
-    color: "text-green-500",
+    color: "text-green-300",
     bg: "bg-green-500/10",
     border: "border-green-500/30",
     desc: "Competitive games on reduced pitch. Track goals, possession %, fouls, and team shape.",
@@ -34,7 +34,7 @@ const FORMATS = [
     id: "drills",
     label: "Cone Drills",
     icon: Target,
-    color: "text-yellow-500",
+    color: "text-yellow-300",
     bg: "bg-yellow-500/10",
     border: "border-yellow-500/30",
     desc: "Individual technical drills with cones. Sprint times, dribble accuracy, and juggling count.",
@@ -45,7 +45,7 @@ const FORMATS = [
     id: "shooting",
     label: "Shooting Session",
     icon: CircleDot,
-    color: "text-red-500",
+    color: "text-red-300",
     bg: "bg-red-500/10",
     border: "border-red-500/30",
     desc: "Track shots per goal zone (3×3 grid). Record weak foot, volleys, and first-time finishes.",
@@ -64,7 +64,7 @@ export default function TrainingFormatsPage() {
 
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">

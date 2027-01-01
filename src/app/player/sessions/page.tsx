@@ -30,15 +30,15 @@ interface PaginatedSessions {
 }
 
 const statusStyles: Record<string, string> = {
-  completed: "bg-green-500/15 text-green-600",
-  active:    "bg-blue-500/15 text-blue-600",
+  completed: "bg-green-500/15 text-green-300",
+  active:    "bg-blue-500/15 text-blue-300",
   aborted:   "bg-muted text-muted-foreground",
 };
 
 function scoreColor(s: number) {
-  if (s >= 75) return "#22c55e";
-  if (s >= 50) return "#f59e0b";
-  return "#ef4444";
+  if (s >= 75) return "#4ade80";
+  if (s >= 50) return "#fbbf24";
+  return "#fca5a5";
 }
 
 export default function SessionsPage() {
@@ -103,7 +103,7 @@ export default function SessionsPage() {
   }));
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         {/* Header */}
@@ -131,7 +131,7 @@ export default function SessionsPage() {
           <div className="mb-6 rounded-2xl border border-[#f0b429]/15 bg-card/60 p-5">
             <div className="mb-4 grid grid-cols-3 gap-3">
               {[
-                { icon: Target,   label: "Avg score",  value: avgScore  !== null ? `${avgScore}%`  : "—", color: "text-primary" },
+                { icon: Target,   label: "Avg score",  value: avgScore  !== null ? `${avgScore}%`  : "—", color: "text-green-300" },
                 { icon: TrendingUp, label: "Best score", value: bestScore !== null ? `${bestScore}%` : "—", color: "text-green-400" },
                 { icon: Flame,    label: "Day streak", value: streak > 0 ? `${streak}d`   : "—", color: "text-orange-400" },
               ].map(({ icon: Icon, label, value, color }) => (

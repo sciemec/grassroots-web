@@ -49,7 +49,7 @@ Return ONLY the JSON array, no markdown.`, "player");
   };
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -65,7 +65,7 @@ Return ONLY the JSON array, no markdown.`, "player");
         {!plan ? (
           <div className="mx-auto max-w-md">
             <div className="rounded-2xl border bg-card p-8 text-center">
-              <Brain className="mx-auto mb-4 h-12 w-12 text-purple-500" />
+              <Brain className="mx-auto mb-4 h-12 w-12 text-purple-300" />
               <h2 className="mb-2 text-xl font-bold">Generate your meal plan</h2>
               <p className="mb-6 text-sm text-muted-foreground">
                 THUTO will create a 7-day plan using Zimbabwe foods based on your training goals
@@ -88,7 +88,7 @@ Return ONLY the JSON array, no markdown.`, "player");
                   ))}
                 </div>
               </div>
-              {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
+              {error && <p className="mb-4 text-sm text-red-300">{error}</p>}
               <button onClick={generatePlan} disabled={loading}
                 className="w-full rounded-xl bg-purple-600 px-4 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-50 transition-colors">
                 {loading ? (
@@ -114,7 +114,7 @@ Return ONLY the JSON array, no markdown.`, "player");
                   <div className="mb-3 flex items-center justify-between">
                     <h3 className="font-bold">{day.day || DAYS[i]}</h3>
                     {day.training_note && (
-                      <span className="rounded-full bg-green-500/15 px-2.5 py-1 text-xs font-medium text-green-700">
+                      <span className="rounded-full bg-green-500/15 px-2.5 py-1 text-xs font-medium text-green-300">
                         {day.training_note}
                       </span>
                     )}

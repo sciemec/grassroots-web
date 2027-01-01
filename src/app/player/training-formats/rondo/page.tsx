@@ -54,7 +54,7 @@ export default function RondoPage() {
   const retention = total > 0 ? Math.round((metrics.passes / total) * 100) : 0;
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -80,7 +80,7 @@ export default function RondoPage() {
         {/* Live counter */}
         <div className="mb-6 rounded-2xl border-2 border-blue-500/40 bg-blue-500/5 p-6 text-center">
           <p className="mb-1 text-sm text-muted-foreground">Current sequence</p>
-          <p className="text-7xl font-black text-blue-500">{current}</p>
+          <p className="text-7xl font-black text-blue-300">{current}</p>
           <p className="text-sm text-muted-foreground">passes · max: {maxSequence}</p>
           <div className="mt-5 flex justify-center gap-4">
             <button onClick={addPass}
@@ -88,7 +88,7 @@ export default function RondoPage() {
               ✓ Pass
             </button>
             <button onClick={turnover}
-              className="rounded-2xl bg-red-500/20 border-2 border-red-500/40 px-8 py-4 text-lg font-bold text-red-600 hover:bg-red-500/30 transition-colors">
+              className="rounded-2xl bg-red-500/20 border-2 border-red-500/40 px-8 py-4 text-lg font-bold text-red-300 hover:bg-red-500/30 transition-colors">
               ✗ Turnover
             </button>
           </div>
@@ -97,10 +97,10 @@ export default function RondoPage() {
         {/* Stats */}
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { label: "Total passes", value: metrics.passes, color: "text-blue-500" },
-            { label: "Turnovers", value: metrics.turnovers, color: "text-red-500" },
-            { label: "Retention", value: `${retention}%`, color: "text-green-500" },
-            { label: "Max sequence", value: maxSequence, color: "text-yellow-500" },
+            { label: "Total passes", value: metrics.passes, color: "text-blue-300" },
+            { label: "Turnovers", value: metrics.turnovers, color: "text-red-300" },
+            { label: "Retention", value: `${retention}%`, color: "text-green-300" },
+            { label: "Max sequence", value: maxSequence, color: "text-yellow-300" },
           ].map(({ label, value, color }) => (
             <div key={label} className="rounded-xl border bg-card p-4 text-center">
               <p className={`text-2xl font-bold ${color}`}>{value}</p>
@@ -112,8 +112,8 @@ export default function RondoPage() {
         {/* Manual counters */}
         <div className="mb-6 grid grid-cols-2 gap-4">
           {[
-            { k: "pressureWins" as const, label: "Pressure wins (defender)", color: "text-orange-500" },
-            { k: "successfulSequences" as const, label: "5+ pass sequences", color: "text-purple-500" },
+            { k: "pressureWins" as const, label: "Pressure wins (defender)", color: "text-orange-300" },
+            { k: "successfulSequences" as const, label: "5+ pass sequences", color: "text-purple-300" },
           ].map(({ k, label, color }) => (
             <div key={k} className="rounded-xl border bg-card p-4">
               <p className="mb-2 text-sm text-muted-foreground">{label}</p>
@@ -142,8 +142,8 @@ export default function RondoPage() {
         {aiReport && (
           <div className="mt-5 rounded-xl border border-purple-500/30 bg-purple-500/10 p-5">
             <div className="mb-2 flex items-center gap-2">
-              <Brain className="h-4 w-4 text-purple-500" />
-              <h3 className="font-semibold text-purple-700">AI Rondo Analysis</h3>
+              <Brain className="h-4 w-4 text-purple-300" />
+              <h3 className="font-semibold text-purple-300">AI Rondo Analysis</h3>
             </div>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{aiReport}</p>
           </div>

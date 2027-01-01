@@ -57,7 +57,7 @@ export default function MilestonesPage() {
 
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         {/* Header */}
@@ -74,17 +74,17 @@ export default function MilestonesPage() {
         {/* XP + stats */}
         <div className="mb-6 grid grid-cols-3 gap-4">
           <div className="rounded-xl border bg-card p-5 text-center">
-            <Star className="mx-auto mb-1 h-5 w-5 text-yellow-500" />
+            <Star className="mx-auto mb-1 h-5 w-5 text-yellow-300" />
             <p className="text-2xl font-bold">{totalXP}</p>
             <p className="text-xs text-muted-foreground">Total XP</p>
           </div>
           <div className="rounded-xl border bg-card p-5 text-center">
-            <CheckCircle2 className="mx-auto mb-1 h-5 w-5 text-green-500" />
+            <CheckCircle2 className="mx-auto mb-1 h-5 w-5 text-green-300" />
             <p className="text-2xl font-bold">{achieved.length}</p>
             <p className="text-xs text-muted-foreground">Achieved</p>
           </div>
           <div className="rounded-xl border bg-card p-5 text-center">
-            <Trophy className="mx-auto mb-1 h-5 w-5 text-blue-500" />
+            <Trophy className="mx-auto mb-1 h-5 w-5 text-blue-300" />
             <p className="text-2xl font-bold">{milestones.length}</p>
             <p className="text-xs text-muted-foreground">Total</p>
           </div>
@@ -95,10 +95,10 @@ export default function MilestonesPage() {
           <div className="mb-6 rounded-xl border bg-card p-5">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <TrendingUp className="h-5 w-5 text-primary" />
+                <TrendingUp className="h-5 w-5 text-green-300" />
                 <h2 className="font-semibold">Development Programme</h2>
               </div>
-              <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium capitalize text-primary">
+              <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium capitalize text-green-300">
                 {programme.phase_label ?? programme.current_phase}
               </span>
             </div>
@@ -159,14 +159,14 @@ export default function MilestonesPage() {
                 >
                   <div className="flex items-start gap-3">
                     {m.achieved_at ? (
-                      <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-green-500" />
+                      <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-green-300" />
                     ) : (
                       <Circle className="mt-0.5 h-5 w-5 flex-shrink-0 text-muted-foreground" />
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <p className={`font-medium ${m.achieved_at ? "text-green-700" : ""}`}>{m.title}</p>
-                        <span className="flex-shrink-0 rounded-full bg-yellow-500/20 px-2 py-0.5 text-xs font-bold text-yellow-700">
+                        <p className={`font-medium ${m.achieved_at ? "text-green-300" : ""}`}>{m.title}</p>
+                        <span className="flex-shrink-0 rounded-full bg-yellow-500/20 px-2 py-0.5 text-xs font-bold text-yellow-300">
                           +{m.xp_reward} XP
                         </span>
                       </div>
@@ -185,7 +185,7 @@ export default function MilestonesPage() {
                         </div>
                       )}
                       {m.achieved_at && (
-                        <p className="mt-1 text-xs text-green-600">
+                        <p className="mt-1 text-xs text-green-300">
                           Achieved {new Date(m.achieved_at).toLocaleDateString("en-ZW", { day: "numeric", month: "short", year: "numeric" })}
                         </p>
                       )}

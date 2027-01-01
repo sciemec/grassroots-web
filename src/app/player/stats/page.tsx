@@ -14,9 +14,9 @@ const SPORT_EMOJIS: Record<string, string> = Object.fromEntries(
 );
 
 const RESULT_STYLE: Record<string, string> = {
-  Win:  "bg-green-500/15 text-green-700",
-  Loss: "bg-red-500/15 text-red-700",
-  Draw: "bg-amber-500/15 text-amber-700",
+  Win:  "bg-green-500/15 text-green-300",
+  Loss: "bg-red-500/15 text-red-300",
+  Draw: "bg-amber-500/15 text-amber-300",
   "N/A": "bg-muted text-muted-foreground",
 };
 
@@ -61,7 +61,7 @@ export default function PlayerStatsPage() {
   const uniqueSports   = Array.from(new Set(entries.map((e) => e.sport))).length;
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mx-auto max-w-2xl">
@@ -89,9 +89,9 @@ export default function PlayerStatsPage() {
           {entries.length > 0 && (
             <div className="mb-6 grid grid-cols-3 gap-3">
               {[
-                { icon: BarChart2, label: "Total Logged",   value: entries.length, color: "text-primary" },
-                { icon: Trophy,    label: "Matches",        value: totalMatches,   color: "text-amber-500" },
-                { icon: TrendingUp, label: "Wins",          value: wins,           color: "text-green-500" },
+                { icon: BarChart2, label: "Total Logged",   value: entries.length, color: "text-green-300" },
+                { icon: Trophy,    label: "Matches",        value: totalMatches,   color: "text-amber-300" },
+                { icon: TrendingUp, label: "Wins",          value: wins,           color: "text-green-300" },
               ].map(({ icon: Icon, label, value, color }) => (
                 <div key={label} className="rounded-xl border bg-card p-4 text-center">
                   <Icon className={`mx-auto mb-1.5 h-5 w-5 ${color}`} />

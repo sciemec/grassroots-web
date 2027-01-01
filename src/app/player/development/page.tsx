@@ -13,7 +13,7 @@ const PHASES = [
     label: "Foundation Phase",
     age: "U6–U9",
     emoji: "🌱",
-    color: "text-green-500",
+    color: "text-green-300",
     border: "border-green-500",
     bg: "bg-green-500/10",
     description: "Building fundamental movement skills — agility, balance, coordination. Fun and exploration first.",
@@ -32,7 +32,7 @@ const PHASES = [
     label: "Development Phase",
     age: "U10–U13",
     emoji: "🌿",
-    color: "text-blue-500",
+    color: "text-blue-300",
     border: "border-blue-500",
     bg: "bg-blue-500/10",
     description: "Developing technical skills. Introducing positional concepts. Beginning competitive play.",
@@ -51,7 +51,7 @@ const PHASES = [
     label: "Performance Phase",
     age: "U14–U17",
     emoji: "🌳",
-    color: "text-yellow-500",
+    color: "text-yellow-300",
     border: "border-yellow-500",
     bg: "bg-yellow-500/10",
     description: "Physical development, tactical sophistication, position specialisation.",
@@ -70,7 +70,7 @@ const PHASES = [
     label: "Professional Phase",
     age: "U18–Senior",
     emoji: "🏆",
-    color: "text-orange-500",
+    color: "text-orange-300",
     border: "border-orange-500",
     bg: "bg-orange-500/10",
     description: "Elite preparation. Scout visibility. Professional trial readiness.",
@@ -97,7 +97,7 @@ export default function DevelopmentPage() {
 
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">

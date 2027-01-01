@@ -47,7 +47,7 @@ export default function FoodBrowserPage() {
   });
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -115,7 +115,7 @@ export default function FoodBrowserPage() {
                             <p className="text-xs text-muted-foreground italic">{food.name_shona}</p>
                           )}
                         </div>
-                        <span className="flex-shrink-0 rounded-full bg-orange-500/15 px-2 py-0.5 text-xs font-bold text-orange-500">
+                        <span className="flex-shrink-0 rounded-full bg-orange-500/15 px-2 py-0.5 text-xs font-bold text-orange-300">
                           {food.calories_per_100g} kcal
                         </span>
                       </div>

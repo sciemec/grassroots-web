@@ -69,7 +69,7 @@ export default function DrillsFormatPage() {
 
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background text-foreground">
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center gap-3">
@@ -96,11 +96,11 @@ export default function DrillsFormatPage() {
         <div className="mb-6 rounded-2xl border-2 border-yellow-500/40 bg-yellow-500/5 p-6 text-center">
           <h2 className="mb-1 text-xl font-bold">{currentDrill.name}</h2>
           <p className="mb-1 text-sm text-muted-foreground">{currentDrill.desc}</p>
-          <p className="mb-6 text-xs text-yellow-600">Benchmark: {currentDrill.benchmark} {currentDrill.unit}</p>
+          <p className="mb-6 text-xs text-yellow-300">Benchmark: {currentDrill.benchmark} {currentDrill.unit}</p>
 
           {/* Timer */}
           <div className="mb-6">
-            <p className="font-mono text-6xl font-black text-primary">
+            <p className="font-mono text-6xl font-black text-green-300">
               {currentDrill.unit === "s" ? (timerMs / 1000).toFixed(2) : timerMs}
             </p>
             <p className="text-xs text-muted-foreground">{currentDrill.unit === "s" ? "seconds" : "touches"}</p>
@@ -109,7 +109,7 @@ export default function DrillsFormatPage() {
           <div className="flex justify-center gap-4">
             {!running ? (
               <button onClick={startTimer}
-                className="flex items-center gap-2 rounded-2xl bg-green-500 px-8 py-3.5 text-sm font-bold text-white hover:bg-green-400 transition-colors">
+                className="flex items-center gap-2 rounded-2xl bg-green-500 px-8 py-3.5 text-sm font-bold text-primary-foreground hover:bg-green-400 transition-colors">
                 <Play className="h-5 w-5" /> Start
               </button>
             ) : (
@@ -138,7 +138,7 @@ export default function DrillsFormatPage() {
               <div key={d.id} className={`rounded-xl border p-4 ${passed ? "border-green-500/30 bg-green-500/5" : "border-red-400/20 bg-red-500/5"}`}>
                 <div className="flex items-center justify-between">
                   <p className="font-medium">{d.name}</p>
-                  <span className={`text-xs font-bold ${passed ? "text-green-600" : "text-red-500"}`}>
+                  <span className={`text-xs font-bold ${passed ? "text-green-300" : "text-red-300"}`}>
                     {passed ? "✓ Benchmark met" : "Below benchmark"}
                   </span>
                 </div>
@@ -169,8 +169,8 @@ export default function DrillsFormatPage() {
         {aiReport && (
           <div className="mt-5 rounded-xl border border-purple-500/30 bg-purple-500/10 p-5">
             <div className="mb-2 flex items-center gap-2">
-              <Brain className="h-4 w-4 text-purple-500" />
-              <h3 className="font-semibold text-purple-700">AI Drill Analysis</h3>
+              <Brain className="h-4 w-4 text-purple-300" />
+              <h3 className="font-semibold text-purple-300">AI Drill Analysis</h3>
             </div>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{aiReport}</p>
           </div>
