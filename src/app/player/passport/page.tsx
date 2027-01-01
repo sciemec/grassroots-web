@@ -836,7 +836,7 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                       )
                     }
                     placeholder="e.g. Term 1 2026"
-                    className="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
+                    className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                   />
                   <input
                     type="text"
@@ -847,14 +847,14 @@ Output exactly 3 sentences. No bullet points. No headers.`,
                       )
                     }
                     placeholder="Grade / %"
-                    className="w-24 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
+                    className="w-24 shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-[#f0b429]/60"
                   />
                   <button
                     type="button"
                     onClick={() =>
                       setTermHistory((prev) => prev.filter((r) => r.id !== row.id))
                     }
-                    className="rounded-lg border border-zinc-700 bg-zinc-800 p-1.5 text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition-colors"
+                    className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 p-1.5 text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
