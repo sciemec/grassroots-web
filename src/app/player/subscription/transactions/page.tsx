@@ -108,7 +108,25 @@ export default function TransactionsPage() {
           </div>
         ) : (
           <>
-            <div className="rounded-xl border bg-card overflow-hidden">
+            {/* Smaller screens: the table is too wide, so each payment is a card */}
+            <ul className="space-y-3 xl:hidden">
+              {data.data.map((tx) => (
+                <li key={tx.id} className="rounded-xl border bg-card px-4 py-3 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-lg font-bold">${Number(tx.amount_usd).toFixed(2)}</span>
+                    <StatusBadge status={tx.status} />
+                  </div>
+                  <p className="mt-1 text-muted-foreground">
+                    {METHOD_LABELS[tx.payment_method] ?? tx.payment_method} · {formatDate(tx.attempted_at)}
+                  </p>
+                  <p className="mt-1 break-all text-xs text-muted-foreground">
+                    Reference: <span className="font-mono">{tx.reference_number}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden rounded-xl border bg-card overflow-hidden xl:block">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/40 text-xs text-muted-foreground uppercase tracking-wide">
