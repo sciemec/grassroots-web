@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { ArrowLeft, TrendingUp, Calendar, Award, LineChart, Activity } from "lucide-react";
 import {
@@ -8,52 +8,41 @@ import {
   Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
 import { useAuthStore } from "@/lib/auth-store";
+import api from "@/lib/api";
+import { safeArray } from "@/lib/safe-array";
 
-interface TrainingSession {
-  overallForm: number;
-  explosivePower: number;
-  symmetryScore: number;
-  kneeAngle: number;
-  kneeRating: string;
-  timestamp: string;
-  duration: number;
+// One scored fitness test (Talent ID or Weekly Session), newest first from the server
+interface TestSession {
+  id: string;
+  session_date: string;
+  aq_score: number;
+  tier: string | null;
 }
+
+const formatDate = (date: string) =>
+  new Date(date).toLocaleDateString("en-ZW", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export default function PlayerProgressPage() {
   const user = useAuthStore((s) => s.user);
-  const [sessions, setSessions] = useState<TrainingSession[]>([]);
-  const [latestBiometric, setLatestBiometric] = useState<TrainingSession | null>(null);
-  const [improvement, setImprovement] = useState(0);
+  const userId = user?.id;
+  const [sessions, setSessions] = useState<TestSession[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  const loadSessions = useCallback(() => {
+    return api.get("/player/test-sessions")
+      .then((res) => {
+        setSessions(safeArray<TestSession>(res.data));
+        setStatus("ready");
+      })
+      .catch(() => setStatus("error"));
+  }, []);
 
   useEffect(() => {
-    // Load training sessions
-    const stored = localStorage.getItem(`training_sessions_${user?.id}`);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      setSessions(parsed);
-      
-      if (parsed.length > 0) {
-        setLatestBiometric(parsed[0]);
-        
-        // Calculate improvement from first to last
-        if (parsed.length >= 2) {
-          const first = parsed[parsed.length - 1];
-          const last = parsed[0];
-          const improvementPercent = ((last.overallForm - first.overallForm) / first.overallForm) * 100;
-          setImprovement(Math.round(improvementPercent));
-        }
-      }
-    }
-  }, [user?.id]);
+    if (userId) void loadSessions();
+  }, [userId, loadSessions]);
 
-  // Get rating color
-  const getRatingColor = (rating: string) => {
-    switch(rating) {
-      case 'ELITE': return 'text-emerald-950';
-      case 'GOOD': return 'text-blue-950';
-      default: return 'text-red-950';
-    }
-  };
+  const latest = sessions[0];
+  const change = sessions.length >= 2 ? latest.aq_score - sessions[sessions.length - 1].aq_score : null;
 
   // Get form score color
   const getFormColor = (score: number) => {
@@ -83,54 +72,71 @@ export default function PlayerProgressPage() {
           <div className="mb-6 rounded-2xl bg-gradient-to-r from-emerald-900/40 to-blue-900/40 p-5 border border-emerald-800/30">
             <h1 className="text-xl font-black" style={{ color: "#111827" }}>My Progress</h1>
             <p className="text-sm text-gray-900 mt-1">
-              Track your improvement over time. Scouts see this graph on your profile.
+              Track your improvement over time
             </p>
           </div>
 
+          {status === "loading" && (
+            <div className="mb-6 rounded-2xl border border-gray-800 bg-gray-900/30 p-8 text-center">
+              <p className="text-sm text-gray-900">Loading your scores…</p>
+            </div>
+          )}
+
+          {status === "error" && (
+            <div role="alert" className="mb-6 rounded-2xl border border-gray-800 bg-gray-900/30 p-8 text-center">
+              <p className="text-sm text-gray-900">Couldn&apos;t load your scores. Check your connection and try again.</p>
+              <button
+                onClick={() => { setStatus("loading"); void loadSessions(); }}
+                className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
           {/* Stats Summary */}
-          {latestBiometric && (
+          {status === "ready" && latest && (
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
-                <p className="text-[10px] text-gray-900 uppercase">Current Form</p>
-                <p className={`text-2xl font-black ${getFormColor(latestBiometric.overallForm)}`}>
-                  {latestBiometric.overallForm}
+                <p className="text-[10px] text-gray-900 uppercase">Latest Score</p>
+                <p className={`text-2xl font-black ${getFormColor(latest.aq_score)}`}>
+                  {latest.aq_score}
                 </p>
                 <p className="text-[10px] text-gray-900">out of 100</p>
               </div>
               <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
-                <p className="text-[10px] text-gray-900 uppercase">Total Sessions</p>
+                <p className="text-[10px] text-gray-900 uppercase">Tests Done</p>
                 <p className="text-2xl font-black" style={{ color: "#111827" }}>{sessions.length}</p>
-                <p className="text-[10px] text-gray-900">training sessions logged</p>
+                <p className="text-[10px] text-gray-900">{sessions.length === 1 ? "fitness test" : "fitness tests"}</p>
               </div>
               <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
                 <p className="text-[10px] text-gray-900 uppercase">Improvement</p>
-                <p className={`text-2xl font-black ${improvement >= 0 ? 'text-emerald-950' : 'text-red-950'}`}>
-                  {improvement >= 0 ? '+' : ''}{improvement}%
+                <p className={`text-2xl font-black ${change === null ? 'text-gray-900' : change >= 0 ? 'text-emerald-950' : 'text-red-950'}`}>
+                  {change === null ? '—' : `${change > 0 ? '+' : ''}${change}`}
                 </p>
-                <p className="text-[10px] text-gray-900">since first session</p>
+                <p className="text-[10px] text-gray-900">{change === null ? "take another test to see this" : "points since your first test"}</p>
               </div>
             </div>
           )}
 
           {/* Performance Graph */}
-          {sessions.length >= 2 ? (
+          {status === "ready" && sessions.length >= 2 && (
             <div className="mb-6 rounded-2xl border border-gray-800 bg-gray-900/30 p-5">
               <div className="flex items-center gap-2 mb-4">
                 <LineChart className="h-4 w-4 text-emerald-950" />
-                <h2 className="text-sm font-bold" style={{ color: "#111827" }}>Form Score Trend</h2>
+                <h2 className="text-sm font-bold" style={{ color: "#111827" }}>Score Trend</h2>
               </div>
 
               <ResponsiveContainer width="100%" height={220}>
                 <ReLineChart
                   data={sessions.slice().reverse().map((s, i) => ({
-                    session: `S${i + 1}`,
-                    form:    s.overallForm,
-                    power:   s.explosivePower,
+                    test:  `T${i + 1}`,
+                    score: s.aq_score,
                   }))}
                   margin={{ top: 4, right: 8, left: -20, bottom: 0 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                  <XAxis dataKey="session" tick={{ fill: "#111827", fontSize: 10 }} />
+                  <XAxis dataKey="test" tick={{ fill: "#111827", fontSize: 10 }} />
                   <YAxis domain={[0, 100]} tick={{ fill: "#111827", fontSize: 10 }} />
                   <Tooltip
                     contentStyle={{ background: "#111827", border: "1px solid #374151", borderRadius: 8 }}
@@ -139,42 +145,39 @@ export default function PlayerProgressPage() {
                   />
                   <Legend wrapperStyle={{ fontSize: 11 }} formatter={(name) => <span style={{ color: "#111827" }}>{name}</span>} />
                   <Line
-                    type="monotone" dataKey="form" name="Form score"
+                    type="monotone" dataKey="score" name="Test score"
                     stroke="#10b981" strokeWidth={2} dot={{ r: 3, fill: "#10b981" }}
                     activeDot={{ r: 5 }}
-                  />
-                  <Line
-                    type="monotone" dataKey="power" name="Explosive power %"
-                    stroke="#f0b429" strokeWidth={2} dot={{ r: 3, fill: "#f0b429" }}
-                    strokeDasharray="4 2" activeDot={{ r: 5 }}
                   />
                 </ReLineChart>
               </ResponsiveContainer>
 
               <p className="mt-3 text-center text-[9px] text-gray-900">
-                Oldest → newest · Green = form score · Gold dashed = explosive power
+                Oldest → newest
               </p>
             </div>
-          ) : (
+          )}
+
+          {status === "ready" && sessions.length === 1 && (
             <div className="mb-6 rounded-2xl border border-gray-800 bg-gray-900/30 p-8 text-center">
               <Activity className="mx-auto mb-3 h-8 w-8 text-gray-900" />
               <p className="text-sm text-gray-900">Not enough data yet</p>
               <p className="text-xs text-gray-900 mt-1">
-                Complete 2+ training sessions to see your progress graph
+                Take one more fitness test to see your progress graph
               </p>
-              <Link href="/player/train" className="mt-4 inline-block rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white">
-                Start Training →
+              <Link href="/player/talent-id" className="mt-4 inline-block rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white">
+                Take a fitness test →
               </Link>
             </div>
           )}
 
-          {/* Session History */}
-          {sessions.length > 0 && (
+          {/* Test History */}
+          {status === "ready" && sessions.length > 0 && (
             <div className="rounded-2xl border border-gray-800 bg-gray-900/30 overflow-hidden">
               <div className="border-b border-gray-800 px-5 py-3">
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-emerald-950" />
-                  <h2 className="text-sm font-bold" style={{ color: "#111827" }}>Session History</h2>
+                  <h2 className="text-sm font-bold" style={{ color: "#111827" }}>Test History</h2>
                 </div>
               </div>
               <div className="overflow-x-auto">
@@ -182,26 +185,20 @@ export default function PlayerProgressPage() {
                   <thead className="border-b border-gray-800 bg-gray-900/50">
                     <tr>
                       <th className="px-4 py-3 text-[10px] text-white uppercase">Date</th>
-                      <th className="px-4 py-3 text-[10px] text-white uppercase">Form</th>
-                      <th className="px-4 py-3 text-[10px] text-white uppercase">Power</th>
-                      <th className="px-4 py-3 text-[10px] text-white uppercase">Knee</th>
-                      <th className="px-4 py-3 text-[10px] text-white uppercase">Symmetry</th>
+                      <th className="px-4 py-3 text-[10px] text-white uppercase">Score</th>
+                      <th className="px-4 py-3 text-[10px] text-white uppercase">Level</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-800">
-                    {sessions.slice(0, 20).map((session, idx) => (
-                      <tr key={idx} className="hover:bg-gray-800/30">
+                    {sessions.map((session) => (
+                      <tr key={session.id} className="hover:bg-gray-800/30">
                         <td className="px-4 py-3 text-xs text-gray-900">
-                          {new Date(session.timestamp).toLocaleDateString()}
+                          {formatDate(session.session_date)}
                         </td>
-                        <td className={`px-4 py-3 text-xs font-bold ${getFormColor(session.overallForm)}`}>
-                          {session.overallForm}
+                        <td className={`px-4 py-3 text-xs font-bold ${getFormColor(session.aq_score)}`}>
+                          {session.aq_score}
                         </td>
-                        <td className="px-4 py-3 text-xs text-gray-900">{session.explosivePower}%</td>
-                        <td className={`px-4 py-3 text-xs font-bold ${getRatingColor(session.kneeRating)}`}>
-                          {session.kneeAngle}°
-                        </td>
-                        <td className="px-4 py-3 text-xs text-gray-900">{session.symmetryScore}%</td>
+                        <td className="px-4 py-3 text-xs text-gray-900">{session.tier ?? "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -211,15 +208,15 @@ export default function PlayerProgressPage() {
           )}
 
           {/* Call to Action */}
-          {sessions.length === 0 && (
+          {status === "ready" && sessions.length === 0 && (
             <div className="mt-6 rounded-xl border border-emerald-800/30 bg-emerald-600/10 p-5 text-center">
               <Award className="mx-auto mb-2 h-8 w-8 text-emerald-950" />
-              <p className="text-sm font-bold" style={{ color: "#111827" }}>Get Your Biometric Profile</p>
+              <p className="text-sm font-bold" style={{ color: "#111827" }}>No fitness tests yet</p>
               <p className="text-xs text-gray-900 mt-1">
-                Complete a 30-second assessment to generate your athlete profile
+                Take a fitness test and your score will show here
               </p>
-              <Link href="/player/train" className="mt-4 inline-block rounded-lg bg-emerald-600 px-6 py-2 text-sm font-bold text-white">
-                Start Now →
+              <Link href="/player/talent-id" className="mt-4 inline-block rounded-lg bg-emerald-600 px-6 py-2 text-sm font-bold text-white">
+                Take a fitness test →
               </Link>
             </div>
           )}
